@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: 1.27.3
+  GO_VERSION: 1.27.5
 
 jobs:
   govulncheck:
@@ -41,7 +41,7 @@ jobs:
         # `go install ...@latest` internally with no version input. An explicit
         # version pin is the reproducible option that does not disturb the
         # module graph, so the rule is suppressed rather than satisfied.
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.7.0 # NOSONAR
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 # NOSONAR
 
       # Human-readable report, always published even when the gate passes.
       - name: Report

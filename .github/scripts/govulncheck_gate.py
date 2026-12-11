@@ -27,17 +27,19 @@ import sys
 #
 # GO-2026-4887  Moby AuthZ plugin bypass via oversized request bodies
 # GO-2026-4883  Moby off-by-one in plugin privilege validation
+# GO-2026-7067  Moby Swarm encrypted overlay network frame injection
 #
-# Both are daemon-side. smurf is a pure Docker API client: it imports only
+# All are daemon-side. smurf is a pure Docker API client: it imports only
 # client, api/types* and the jsonmessage struct, never daemon/, builder/ or
 # pkg/archive, and never creates or execs a container. The Go vulnerability
 # database carries no symbol list for these advisories, so govulncheck treats
 # every symbol in the affected packages as vulnerable and every ordinary client
-# call (ImageBuild, ImagePush, ServerVersion) shows up as a trace. Neither has a
-# fixed version published, so there is nothing to upgrade to.
+# call (ImageBuild, ImagePush, ServerVersion) shows up as a trace. None has a
+# fixed version published for github.com/docker/docker v28, so there is nothing to upgrade to.
 ALLOWLIST = {
     "GO-2026-4887",
     "GO-2026-4883",
+    "GO-2026-7067",
 }
 
 
