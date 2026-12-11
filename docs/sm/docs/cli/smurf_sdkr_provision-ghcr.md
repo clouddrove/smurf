@@ -54,7 +54,7 @@ smurf sdkr provision-ghcr [IMAGE_NAME[:TAG]] [flags]
       --no-cache                Disable build cache
       --platform string         Platform (e.g. linux/amd64)
       --target string           Target build stage
-      --timeout int             Build timeout in seconds (default 1500)
+      --timeout int             Build timeout in seconds (0 means no timeout)
   -y, --yes                     Push without confirmation
 ```
 

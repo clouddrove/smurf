@@ -24,9 +24,17 @@ func encodeAuthToBase64(authConfig registry.AuthConfig) (string, error) {
 	return base64.URLEncoding.EncodeToString(authJSON), nil
 }
 
+// timeoutContext returns a context that expires after d, or never when d <= 0.
+func timeoutContext(d time.Duration) (context.Context, context.CancelFunc) {
+	if d <= 0 {
+		return context.WithCancel(context.Background())
+	}
+	return context.WithTimeout(context.Background(), d)
+}
+
 func initDockerClient(timeout time.Duration) (*client.Client, context.Context, context.CancelFunc, error) {
 	fmt.Printf("Initializing Docker client...\n")
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := timeoutContext(timeout)
 	cli, err := client.NewClientWithOpts(clientOpts()...)
 	if err != nil {
 		cancel()

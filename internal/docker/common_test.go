@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestPushStreamErrorPayloadAbortsPush verifies that a Docker push stream
@@ -65,5 +66,21 @@ func TestPushStreamCleanSucceeds(t *testing.T) {
 	}
 	if len(layerOrder) != 1 || layerOrder[0] != "layer1" {
 		t.Fatalf("expected layerOrder to contain [layer1], got: %v", layerOrder)
+	}
+}
+
+// TestTimeoutContext verifies that a zero timeout means no deadline, so
+// long builds and pushes are not cut off unless the user asks for a limit.
+func TestTimeoutContext(t *testing.T) {
+	ctx, cancel := timeoutContext(0)
+	defer cancel()
+	if _, ok := ctx.Deadline(); ok {
+		t.Fatal("timeout 0 should not set a deadline")
+	}
+
+	ctx, cancel = timeoutContext(time.Minute)
+	defer cancel()
+	if _, ok := ctx.Deadline(); !ok {
+		t.Fatal("positive timeout should set a deadline")
 	}
 }

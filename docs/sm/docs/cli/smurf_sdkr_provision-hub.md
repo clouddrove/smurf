@@ -39,7 +39,7 @@ smurf sdkr provision-hub [IMAGE_NAME[:TAG]] [flags]
       --no-cache                Do not use cache when building the image
       --platform string         Set the platform for the image (e.g., linux/amd64)
       --target string           Set the target build stage to build
-      --timeout int             Build timeout (default 1500)
+      --timeout int             Build timeout in seconds (0 means no timeout)
   -y, --yes                     Push the image without confirmation
 ```
 

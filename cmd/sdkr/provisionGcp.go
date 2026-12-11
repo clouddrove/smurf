@@ -26,7 +26,7 @@ const (
 
 	// Default values
 	DefaultTag             = "latest"
-	DefaultTimeout         = 1500
+	DefaultTimeout         = 0
 	ArtifactRegistryFormat = "us-central1-docker.pkg.dev/%s/%s:%s"
 	GCRFormat              = "gcr.io/%s/%s:%s"
 )
@@ -404,7 +404,7 @@ func init() {
 	provisionGcpCmd.Flags().StringVarP(&configs.Target, "target", "t", "", "Set the target build stage to build")
 	provisionGcpCmd.Flags().StringVarP(&configs.Platform, "platform", "p", "", "Set the platform for the image (e.g., linux/amd64)")
 	provisionGcpCmd.Flags().StringVar(&configs.ContextDir, "context", "", "Build context directory (default: current directory)")
-	provisionGcpCmd.Flags().IntVar(&configs.BuildTimeout, "timeout", DefaultTimeout, "Build timeout in seconds")
+	provisionGcpCmd.Flags().IntVar(&configs.BuildTimeout, "timeout", DefaultTimeout, "Build timeout in seconds (0 means no timeout)")
 
 	// Behavior flags
 	provisionGcpCmd.Flags().BoolVarP(&configs.ConfirmAfterPush, "yes", "y", false, "Push the image to registry without confirmation")

@@ -58,7 +58,7 @@ func init() {
 	provisionGHCRCmd.Flags().StringArrayVar(&configs.BuildArgs, "build-arg", []string{}, "Set build-time variables (key=value). Repeat the flag or pass comma-separated pairs")
 	provisionGHCRCmd.Flags().StringVar(&configs.Target, "target", "", "Target build stage")
 	provisionGHCRCmd.Flags().StringVar(&configs.Platform, "platform", "", "Platform (e.g. linux/amd64)")
-	provisionGHCRCmd.Flags().IntVar(&configs.BuildTimeout, "timeout", 1500, "Build timeout in seconds")
+	provisionGHCRCmd.Flags().IntVar(&configs.BuildTimeout, "timeout", 0, "Build timeout in seconds (0 means no timeout)")
 	provisionGHCRCmd.Flags().StringVar(&configs.ContextDir, "context", "", "Build context (default: current directory)")
 	provisionGHCRCmd.Flags().BoolVarP(&configs.ConfirmAfterPush, "yes", "y", false, "Push without confirmation")
 	provisionGHCRCmd.Flags().BoolVarP(&configs.DeleteAfterPush, "delete", "d", false, "Delete local image after push")
@@ -231,7 +231,7 @@ func pushToGHCR(fullImage string) error {
 	pterm.Info.Printf("📦 Pushing image %s to GitHub Container Registry...\n", fullImage)
 	pushOpts := docker.PushOptions{
 		ImageName: fullImage,
-		Timeout:   1000 * time.Second,
+		Timeout:   time.Duration(configs.BuildTimeout) * time.Second,
 	}
 	if err := docker.PushToGHCR(pushOpts, useAI); err != nil {
 		pterm.Error.Printfln("Push failed: %v", err)
