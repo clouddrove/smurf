@@ -29,7 +29,7 @@ smurf sdkr build
       --no-cache                Do not use cache when building the image
       --platform string         Set the platform for the build (e.g., linux/amd64, linux/arm64)
       --target string           Set the target build stage to build
-      --timeout int             Set the build timeout in seconds (default 1500)
+      --timeout int             Set the build timeout in seconds (0 means no timeout)
 ```
 
 ### SEE ALSO

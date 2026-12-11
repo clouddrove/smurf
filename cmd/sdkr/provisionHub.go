@@ -184,8 +184,8 @@ func init() {
 	provisionHubCmd.Flags().IntVar(
 		&configs.BuildTimeout,
 		"timeout",
-		1500,
-		"Build timeout",
+		0,
+		"Build timeout in seconds (0 means no timeout)",
 	)
 	provisionHubCmd.Flags().StringVar(
 		&configs.ContextDir,

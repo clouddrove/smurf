@@ -3,7 +3,6 @@ package docker
 import (
 	"archive/tar"
 	"bufio"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -94,7 +93,7 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 	tracker := newStepTracker(3)
 
 	tracker.logStep("Initializing build...")
-	ctx, cancel := context.WithTimeout(context.Background(), opts.Timeout)
+	ctx, cancel := timeoutContext(opts.Timeout)
 	defer cancel()
 
 	cli, err := client.NewClientWithOpts(clientOpts()...)

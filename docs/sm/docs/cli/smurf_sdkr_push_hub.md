@@ -29,7 +29,7 @@ smurf sdkr push hub [IMAGE_NAME[:TAG]] [flags]
       --ai            To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
   -d, --delete        Delete the local image after pushing
   -h, --help          help for hub
-      --timeout int   Timeout for the push operation in seconds (default 1500)
+      --timeout int   Timeout for the push operation in seconds (0 means no timeout)
 ```
 
 ### SEE ALSO
