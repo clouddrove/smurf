@@ -42,6 +42,9 @@ smurf stf plan [flags]
 
     # CI/CD: exit 0 = no changes, 1 = error, 2 = changes pending
     smurf stf plan --detailed-exitcode --out=tfplan --var-file=vars.tfvars
+
+    # One JSON document on stdout, for scripts and AI agents (logs go to stderr)
+    smurf stf plan -o json
     
 ```
 
@@ -54,6 +57,7 @@ smurf stf plan [flags]
       --dir string             Specify the directory containing Terraform files (default ".")
   -h, --help                   help for plan
       --out string             Path to save the generated execution plan
+  -o, --output string          output format (table|json) (default "table")
       --refresh                Update state prior to checking for differences (default true)
       --state string           Path to read and save the Terraform state
       --target stringArray     Target specific resources, modules, or resources in modules

@@ -118,6 +118,12 @@ Calls Terraform through `tfexec` / `hashicorp/terraform-exec`.
 | `stf state-list\|-pull\|-push\|-rm` | `smurf stf state-rm [address...]` |
 | `stf provision` | init + plan + apply + output |
 
+`stf plan` and `stf drift` take `-o json`. `internal/result` prints one document
+to stdout and moves everything else to stderr for the rest of the process, so
+commands need no changes to their logging. `terraform.PlanChanges` builds the
+report and drops `no-op` entries: `resource_changes` lists every resource, so
+its length never means "changed". Attribute values are left out on purpose.
+
 ## AI assistance
 
 Every command takes `--ai`. On failure the error is redacted, truncated and

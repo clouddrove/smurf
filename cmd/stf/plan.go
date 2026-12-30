@@ -3,6 +3,7 @@ package stf
 import (
 	"os"
 
+	"github.com/clouddrove/smurf/internal/result"
 	"github.com/clouddrove/smurf/internal/terraform"
 	"github.com/spf13/cobra"
 )
@@ -16,6 +17,7 @@ var planRefresh bool
 var planState string
 var planOut string
 var planDetailedExitCode bool
+var planOutputFormat string
 
 // planCmd defines a subcommand that generates and shows an execution plan for Terraform
 var planCmd = &cobra.Command{
@@ -23,7 +25,28 @@ var planCmd = &cobra.Command{
 	Short:        "Generate and show an execution plan for Terraform",
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		hasChanges, err := terraform.Plan(planVarNameValue, planVarFile, planDir, planDestroy, planTarget, planRefresh, planState, planOut, useAI)
+		if err := result.ValidateFormat(planOutputFormat); err != nil {
+			return err
+		}
+
+		var hasChanges bool
+		var err error
+		if planOutputFormat == "json" {
+			err = result.Run("stf plan", func() (any, error) {
+				report, err := terraform.PlanChanges(terraform.PlanOptions{
+					Vars: planVarNameValue, VarFiles: planVarFile, Targets: planTarget,
+					Dir: planDir, State: planState, Out: planOut,
+					Destroy: planDestroy, NoRefresh: !planRefresh,
+				})
+				if err != nil {
+					return nil, err
+				}
+				hasChanges = report.HasChanges
+				return report, nil
+			})
+		} else {
+			hasChanges, err = terraform.Plan(planVarNameValue, planVarFile, planDir, planDestroy, planTarget, planRefresh, planState, planOut, useAI)
+		}
 		if err != nil {
 			return err
 		}
@@ -65,6 +88,9 @@ var planCmd = &cobra.Command{
 
     # CI/CD: exit 0 = no changes, 1 = error, 2 = changes pending
     smurf stf plan --detailed-exitcode --out=tfplan --var-file=vars.tfvars
+
+    # One JSON document on stdout, for scripts and AI agents (logs go to stderr)
+    smurf stf plan -o json
     `,
 }
 
@@ -79,5 +105,10 @@ func init() {
 	planCmd.Flags().StringVar(&planOut, "out", "", "Path to save the generated execution plan")
 	planCmd.Flags().BoolVar(&planDetailedExitCode, "detailed-exitcode", false, "Return exit code 2 when changes are pending (0 = no changes, 1 = error)")
 	planCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
+	planCmd.Flags().StringVarP(&planOutputFormat, "output", "o", "table", "output format (table|json)")
+	_ = planCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return []string{"table", "json"}, cobra.ShellCompDirectiveDefault
+	})
+
 	stfCmd.AddCommand(planCmd)
 }
