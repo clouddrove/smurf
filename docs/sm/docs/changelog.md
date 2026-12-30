@@ -2,6 +2,30 @@
 
 All notable changes to Smurf are documented here. For the full commit history, see the [GitHub repository](https://github.com/clouddrove/smurf).
 
+## v1.5.0
+
+### Added
+
+- `selm diff` shows what an upgrade would change, with Secret values masked. AI agents can use it through the read-only MCP tool `helm_diff`
+- `--cache`, or `sdkr.cache` in `smurf.yaml`, keeps the build cache in a registry, so a fresh CI runner reuses layers
+- `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
+- An `stf:` section in `smurf.yaml` for the directory, variable files and variables
+- `stf plan` and `stf drift` run several directories at once, for example `--dir 'infra/*'`
+- `stf plan` sets the step outputs `has_changes` and `has_destructions`
+
+### Changed
+
+- Images are built with BuildKit when buildx is installed. Use `--buildkit=false` for the classic builder
+- `stf plan` and `stf drift` reject extra arguments together with `--dir`
+- Terraform logs show the names of variables, not their values
+
+### Fixed
+
+- A failed image build reports the reason instead of the exit status
+- With BuildKit, the build timeout, labels and a Dockerfile inside `--context` work
+- A failed plan no longer repeats variable values in its JSON error
+- `stf output` prints lists and maps correctly
+
 ## v1.4.0 (2026-12-30)
 
 Two checks are stricter, so a pipeline that passed by mistake can now fail: `selm upgrade` waits for its pods, and `selm lint` fails on a broken chart.
