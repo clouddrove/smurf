@@ -1,6 +1,7 @@
 package helm
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/clouddrove/smurf/internal/ai"
@@ -11,7 +12,7 @@ import (
 // HelmLint runs Helm's built-in linting on a specified chart directory or tarball,
 // optionally merging values from given YAML files and parsing additional values,
 // passed through the --set mechanism. Upon completion, it displays any detected
-// linting messages, listing severity and location, or indicates if no issues were found
+// linting messages and returns an error if the chart has any problem of severity ERROR.
 func HelmLint(chartPath string, fileValues []string, useAI bool) error {
 	spinner, _ := pterm.DefaultSpinner.Start("Linting chart")
 	defer spinner.Stop()
@@ -26,19 +27,17 @@ func HelmLint(chartPath string, fileValues []string, useAI bool) error {
 	}
 
 	result := client.Run([]string{chartPath}, vals)
-	if len(result.Messages) > 0 {
-		for _, msg := range result.Messages {
-			pterm.FgYellow.Printfln("Severity: %v", msg.Severity)
-			pterm.FgYellow.Printfln("Path: %s", msg.Path)
-			fmt.Println(msg)
-			fmt.Println()
-		}
-		spinner.Info("Linting issues found \n")
-	} else {
-		pterm.FgGreen.Printfln("No linting issues found in the chart %s \n", chartPath)
-		spinner.Success("Linting completed successfully \n")
+	for _, msg := range result.Messages {
+		pterm.FgYellow.Println(msg)
+	}
+	// Errors also holds failures that have no message, such as a missing chart.
+	if len(result.Errors) > 0 {
+		err := fmt.Errorf("chart %s failed linting: %w", chartPath, errors.Join(result.Errors...))
+		spinner.Fail("Linting failed")
+		ai.AIExplainError(useAI, err.Error())
+		return err
 	}
 
-	pterm.Success.Printfln("Successfuly helm lint...")
+	spinner.Success("Linting completed successfully")
 	return nil
 }

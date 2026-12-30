@@ -24,7 +24,7 @@ func CreateChart(chartName, saveDir string) error {
 	}
 
 	_, err := chartutil.Create(chartName, saveDir)
-	pterm.Info.Printfln("Successfuly creates a new chart in a directory.")
+	pterm.Info.Printfln("Created the chart.")
 	if err != nil {
 		pterm.Error.Printfln("Failed to create chart '%s': %v \n", chartName, err)
 		return err

@@ -30,7 +30,7 @@ func TestClassifyImagePullFailure(t *testing.T) {
 		{
 			name:    "denied",
 			message: `pull access denied for acme/private, repository does not exist or may require authentication`,
-			want:    ImagePullUnauthorized,
+			want:    ImagePullNotFoundOrNoAccess,
 		},
 		{
 			name:    "docker hub rate limit",
@@ -70,7 +70,7 @@ func TestClassifyImagePullFailure(t *testing.T) {
 func TestClassifyImagePullFailure_AuthWinsOverNotFound(t *testing.T) {
 	message := `pull access denied for acme/private, repository does not exist or may require authentication`
 
-	if got := classifyImagePullFailure(message); got != ImagePullUnauthorized {
+	if got := classifyImagePullFailure(message); got != ImagePullNotFoundOrNoAccess {
 		t.Errorf("classifyImagePullFailure() = %q, want the credentials cause", got)
 	}
 }
