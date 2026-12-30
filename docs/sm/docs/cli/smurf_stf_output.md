@@ -19,10 +19,18 @@ smurf stf output [flags]
 ### Options
 
 ```
-      --ai              To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --dir string      Specify the Terraform directory (default ".")
-  -h, --help            help for output
-  -o, --output string   output format (table|json) (default "table")
+      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --dir string             Specify the Terraform directory (default ".")
+  -h, --help                   help for output
+  -o, --output string          output format (table|json) (default "table")
+      --var stringArray        Specify a variable in 'NAME=VALUE' format, for the refresh before reading
+      --var-file stringArray   Specify a file containing variables, for the refresh before reading
+```
+
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
 ```
 
 ### SEE ALSO

@@ -10,7 +10,8 @@ import (
 
 var planVarNameValue []string
 var planVarFile []string
-var planDir string
+var planDirs []string
+var planParallel int
 var planDestroy bool
 var planTarget []string
 var planRefresh bool
@@ -24,6 +25,7 @@ var planCmd = &cobra.Command{
 	Use:          "plan",
 	Short:        "Generate and show an execution plan for Terraform",
 	SilenceUsage: true,
+	Args:         rejectExpandedGlob,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := result.ValidateFormat(planOutputFormat); err != nil {
 			return err
@@ -31,22 +33,34 @@ var planCmd = &cobra.Command{
 
 		var hasChanges bool
 		var err error
-		if planOutputFormat == "json" {
+		opts := terraform.PlanOptions{
+			Vars: planVarNameValue, VarFiles: planVarFile, Targets: planTarget,
+			Dir: planDirs[0], State: planState, Out: planOut,
+			Destroy: planDestroy, NoRefresh: !planRefresh,
+		}
+		if terraform.SeveralDirs(planDirs) {
+			asText := planOutputFormat != "json"
+			run := func() (reports any, err error) {
+				reports, hasChanges, err = terraform.PlanDirs(cmd.Context(), planDirs, opts, planParallel, asText, useAI)
+				return reports, err
+			}
+			if asText {
+				_, err = run()
+			} else {
+				err = result.Run("stf plan", run)
+			}
+		} else if planOutputFormat == "json" {
 			err = result.Run("stf plan", func() (any, error) {
-				report, err := terraform.PlanChanges(cmd.Context(), terraform.PlanOptions{
-					Vars: planVarNameValue, VarFiles: planVarFile, Targets: planTarget,
-					Dir: planDir, State: planState, Out: planOut,
-					Destroy: planDestroy, NoRefresh: !planRefresh,
-				})
+				report, err := terraform.PlanChanges(cmd.Context(), opts)
 				if err != nil {
 					return nil, err
 				}
 				hasChanges = report.HasChanges
-				terraform.PublishPlanSummary(planDir, report)
+				terraform.PublishPlan(opts.Dir, report)
 				return report, nil
 			})
 		} else {
-			hasChanges, err = terraform.Plan(planVarNameValue, planVarFile, planDir, planDestroy, planTarget, planRefresh, planState, planOut, useAI)
+			hasChanges, err = terraform.Plan(planVarNameValue, planVarFile, opts.Dir, planDestroy, planTarget, planRefresh, planState, planOut, useAI)
 		}
 		if err != nil {
 			return err
@@ -67,6 +81,10 @@ var planCmd = &cobra.Command{
 
     # Specify a custom directory
     smurf stf plan --dir=/path/to/terraform/files
+
+    # Several directories: repeat --dir, or quote a glob
+    smurf stf plan --dir='infra/*'
+    smurf stf plan --dir=network --dir=database --parallel=2
 
     # Plan for destroy
     smurf stf plan --destroy
@@ -98,7 +116,8 @@ var planCmd = &cobra.Command{
 func init() {
 	planCmd.Flags().StringArrayVar(&planVarNameValue, "var", []string{}, "Specify a variable in 'NAME=VALUE' format")
 	planCmd.Flags().StringArrayVar(&planVarFile, "var-file", []string{}, "Specify a file containing variables")
-	planCmd.Flags().StringVar(&planDir, "dir", ".", "Specify the directory containing Terraform files")
+	planCmd.Flags().StringArrayVar(&planDirs, "dir", []string{"."}, "Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*')")
+	planCmd.Flags().IntVar(&planParallel, "parallel", 4, "How many directories to plan at the same time")
 	planCmd.Flags().BoolVar(&planDestroy, "destroy", false, "Generate a destroy plan")
 	planCmd.Flags().StringArrayVar(&planTarget, "target", []string{}, "Target specific resources, modules, or resources in modules")
 	planCmd.Flags().BoolVar(&planRefresh, "refresh", true, "Update state prior to checking for differences")

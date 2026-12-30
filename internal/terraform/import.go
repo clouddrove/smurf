@@ -47,7 +47,7 @@ func Import(address, id, dir string, vars, varFiles []string,
 	// Apply variables
 	if len(vars) > 0 {
 		for _, v := range vars {
-			Info("Applying variable: %s", v)
+			Info("Applying variable: %s", variableName(v))
 			importOptions = append(importOptions, tfexec.Var(v))
 		}
 	}

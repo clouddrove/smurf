@@ -78,7 +78,7 @@ func Plan(vars []string, varFiles []string,
 	if len(vars) > 0 {
 		Info("Setting %d variable(s)...", len(vars))
 		for _, v := range vars {
-			Info("Using variable: %s", v)
+			Info("Using variable: %s", variableName(v))
 			planOptions = append(planOptions, tfexec.Var(v))
 		}
 	}
@@ -121,9 +121,9 @@ func Plan(vars []string, varFiles []string,
 	// Execute Terraform plan and get the hasChanges boolean
 	Step("Generating Terraform plan...")
 	planFile := out
-	summarize := ci.SummaryEnabled()
+	summarize := ci.SummaryEnabled() || ci.OutputEnabled()
 	if summarize && out == "" {
-		// The summary is read from a plan file. Terraform would advise applying
+		// The summary and the step outputs are read from a plan file. Terraform would advise applying
 		// that file, which is gone in a moment, so the plan is printed from it.
 		private, remove, err := privatePlanFile()
 		if err != nil {
@@ -153,7 +153,7 @@ func Plan(vars []string, varFiles []string,
 		if err != nil {
 			return false, fmt.Errorf("failed to read plan: %w", err)
 		}
-		PublishPlanSummary(dir, newPlanReport(plan, hasChanges))
+		PublishPlan(dir, newPlanReport(plan, hasChanges))
 	}
 
 	if out != "" {

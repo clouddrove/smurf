@@ -1,6 +1,6 @@
 # smurf.yaml Configuration Reference
 
-`smurf.yaml` is the shared configuration file read by `sdkr`, `selm`, and `smurf deploy`. Its structure is defined by the `Config` struct in `configs/types.go`. If a required flag or environment variable is missing at runtime, the command falls back to the matching value in this file.
+`smurf.yaml` is the shared configuration file read by `sdkr`, `selm`, `stf`, and `smurf deploy`. Its structure is defined by the `Config` struct in `configs/types.go`. If a required flag or environment variable is missing at runtime, the command falls back to the matching value in this file.
 
 Generate a starter config with:
 
@@ -17,7 +17,7 @@ Smurf resolves credentials and defaults in this order:
 
 1. **CLI flags** passed on the command line
 2. **Environment variables** (for example `DOCKER_USERNAME`, `GITHUB_TOKEN`, `AWS_ACCESS_KEY_ID`)
-3. **`smurf.yaml`** fields (this reference)
+3. **`smurf.yaml`** fields (this reference): the chosen [environment](#environments) first, then the base sections
 4. **Cloud provider CLI defaults** (`~/.aws/credentials`, `gcloud auth`, Azure CLI session), where the underlying SDK supports it
 
 ## `${ENV_VAR}` interpolation
@@ -71,6 +71,77 @@ Only one of `awsECR` / `dockerHub` / `ghcrRepo` / `gcpRepo` should be `true` at 
 | `chartName` | string | Path to the Helm chart to install/upgrade. |
 | `fileName` | string | Path to a values file to apply; if empty, `smurf deploy` looks for `values.yaml` next to the chart. |
 | `revision` | int | Revision number used as the fallback for `smurf selm rollback` when no `[REVISION]` argument is given. Not string-interpolated (it is an integer field). |
+
+## `stf` section (`StfConfig`)
+
+Optional. The `stf` commands also work without a `smurf.yaml`.
+
+| Field (YAML key) | Type | Purpose |
+|---|---|---|
+| `dir` | string | Terraform directory, used by every `stf` command when `--dir` is not passed. Relative to the directory smurf runs in. |
+| `varFiles` | list | Variable files, used when `--var-file` is not passed. Looked up in `dir` first, then in the current directory. |
+| `vars` | map | Variables, used when neither `--var` nor `--var-file` is passed. Write lists and maps as a string: `zones: '["a", "b"]'`. |
+
+Each flag replaces its own setting completely; values are not combined. `--var-file` also replaces `vars`, because Terraform ranks variables above variable files, and a flag has to win over this file. smurf prints a warning when `vars` is set but not used.
+
+`TF_VAR_name` in the environment wins over `name` in `vars`. As always in Terraform, a variable file wins over `TF_VAR_name`.
+
+`stf apply` with a saved plan uses only `dir`, because the plan already holds its variables. A misspelled field in this section is an error.
+
+## Environments
+
+`environments` holds what differs between, for example, staging and production. Each entry can override any field of `sdkr`, `selm` and `stf`:
+
+```yaml
+sdkr:
+  ghcrRepo: true
+  imageName: "ghcr.io/acme/api:v1.0.0"
+  github_username: "acme"
+  github_token: "${GITHUB_TOKEN}"
+
+selm:
+  deployHelm: true
+  releaseName: "api"
+  chartName: "./charts/api"
+  namespace: "staging"
+  fileName: "values-staging.yaml"
+
+stf:
+  dir: "infra"
+  varFiles: ["staging.tfvars"]
+  vars:
+    region: "eu-west-1"
+
+environments:
+  staging:            # the base sections, unchanged
+  prod:
+    selm:
+      namespace: "prod"
+      fileName: "values-prod.yaml"
+    stf:
+      varFiles: ["prod.tfvars"]
+      vars:
+        replicas: "3"  # region still comes from the base
+```
+
+Choose one with `--env` or the `SMURF_ENV` variable. The flag wins.
+
+```bash
+smurf stf init --env prod
+smurf stf plan --env prod      # infra, prod.tfvars, region=eu-west-1, replicas=3
+smurf stf apply --env prod     # shows the environment and directory, then asks
+smurf deploy --env prod        # namespace prod, values-prod.yaml
+```
+
+- Only the fields an environment names change. An explicit `false`, `0`, `""` or `[]` counts and overrides the base.
+- `vars` is merged by name. `vars: {}` removes the variables of the base.
+- Without `--env` and `SMURF_ENV`, the base sections are used and `environments` is ignored.
+- An unknown name, or a misspelled field in the chosen environment, is an error. smurf never falls back to the base silently.
+- With an environment chosen, `selm` commands use its namespace and its `fileName`, even if the release and chart are arguments. `--namespace` and `--values` win over them. Without an environment, `fileName` is read only by `smurf deploy`.
+- Environments do not select a Terraform workspace or a backend. Use one directory per environment, or `stf init --reconfigure --backend-config`, to keep their states apart.
+
+!!! warning
+    In the example, both environments use the directory `infra`. They need separate state. Run `smurf stf init --reconfigure --backend-config=prod.hcl --env prod` before you switch, or give each environment its own `dir`.
 
 ## Complete annotated example
 

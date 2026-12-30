@@ -18,6 +18,12 @@ smurf selm plugin uninstall my-plugin1 my-plugin2
   -h, --help   help for uninstall
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf selm plugin](smurf_selm_plugin.md)	 - Manage Helm plugins

@@ -9,8 +9,10 @@ import (
 )
 
 var (
-	outputDir    string
-	outputFormat string
+	outputDir      string
+	outputFormat   string
+	outputVars     []string
+	outputVarFiles []string
 )
 
 // outputCmd defines a subcommand that generates output for the current state of Terraform Infrastructure.
@@ -22,7 +24,7 @@ var outputCmd = &cobra.Command{
 		if !utils.ValidOutputFormat(outputFormat, "table", "json") {
 			return fmt.Errorf("invalid output format %q: must be one of table, json", outputFormat)
 		}
-		return terraform.Output(outputDir, outputFormat, useAI)
+		return terraform.Output(outputDir, outputFormat, outputVars, outputVarFiles, useAI)
 	},
 	Example: `
 	smurf stf output
@@ -34,6 +36,8 @@ var outputCmd = &cobra.Command{
 func init() {
 	outputCmd.Flags().StringVar(&outputDir, "dir", ".", "Specify the Terraform directory")
 	outputCmd.Flags().StringVarP(&outputFormat, "output", "o", "table", "output format (table|json)")
+	outputCmd.Flags().StringArrayVar(&outputVars, "var", []string{}, "Specify a variable in 'NAME=VALUE' format, for the refresh before reading")
+	outputCmd.Flags().StringArrayVar(&outputVarFiles, "var-file", []string{}, "Specify a file containing variables, for the refresh before reading")
 	outputCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	_ = outputCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {

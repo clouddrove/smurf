@@ -13,9 +13,23 @@ import (
 
 // getTerraform locates the Terraform binary and initializes a Terraform instance
 func GetTerraform(dir string) (*tfexec.Terraform, error) {
+	if _, err := exec.LookPath("terraform"); err != nil {
+		pterm.Error.Println("Terraform binary not found in PATH. Please install Terraform.")
+		return nil, err
+	}
+
+	tf, err := newTerraform(dir)
+	if err != nil {
+		pterm.Error.Printf("Error creating Terraform instance: %v\n", err)
+	}
+	return tf, err
+}
+
+// newTerraform is GetTerraform without messages, for callers that run several
+// at once.
+func newTerraform(dir string) (*tfexec.Terraform, error) {
 	terraformBinary, err := exec.LookPath("terraform")
 	if err != nil {
-		pterm.Error.Println("Terraform binary not found in PATH. Please install Terraform.")
 		return nil, err
 	}
 
@@ -25,13 +39,7 @@ func GetTerraform(dir string) (*tfexec.Terraform, error) {
 		workingDir = dir
 	}
 
-	tf, err := tfexec.NewTerraform(workingDir, terraformBinary)
-	if err != nil {
-		pterm.Error.Printf("Error creating Terraform instance: %v\n", err)
-		return nil, err
-	}
-
-	return tf, nil
+	return tfexec.NewTerraform(workingDir, terraformBinary)
 }
 
 // CustomColorWriter is a custom io.Writer that colors lines based on their prefix

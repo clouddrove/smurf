@@ -24,6 +24,9 @@ const completionTimeout = 2 * time.Second
 // completion stays available for every argument position, not just the
 // first.
 func completeStateAddresses(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if err := applyConfig(cmd, args); err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
 	dir, _ := cmd.Flags().GetString("dir")
 
 	ctx, cancel := context.WithTimeout(context.Background(), completionTimeout)

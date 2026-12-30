@@ -13,6 +13,12 @@ Common actions include adding a repository and updating repository indexes.
   -h, --help   help for repo
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf selm](smurf_selm.md)	 - Subcommand for Helm-related actions

@@ -37,6 +37,12 @@ smurf completion bash
       --no-descriptions   disable completion descriptions
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf completion](smurf_completion.md)	 - Generate the autocompletion script for the specified shell

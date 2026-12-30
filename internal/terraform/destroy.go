@@ -40,7 +40,7 @@ func Destroy(approve bool, lock bool,
 	if len(vars) > 0 {
 		Info("Setting %d variable(s)...", len(vars))
 		for _, v := range vars {
-			Info("Using variable: %s", v)
+			Info("Using variable: %s", variableName(v))
 			planOptions = append(planOptions, tfexec.Var(v))
 		}
 	}
@@ -93,6 +93,7 @@ func Destroy(approve bool, lock bool,
 	customWriter.Write([]byte(planDetail))
 
 	// Ask for confirmation if not auto-approved
+	showTarget(dir)
 	ask := func() bool {
 		var confirmation string
 		fmt.Print("\nDo you want to destroy these resources? Only 'yes' will be accepted to approve.\nEnter a value: ")

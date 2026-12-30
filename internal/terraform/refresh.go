@@ -25,7 +25,7 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	// Handle variables
 	if vars != nil {
 		for _, v := range vars {
-			Info("Using variable: %s", v)
+			Info("Using variable: %s", variableName(v))
 			applyOptions = append(applyOptions, tfexec.Var(v))
 		}
 	}

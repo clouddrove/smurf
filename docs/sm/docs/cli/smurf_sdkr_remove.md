@@ -23,6 +23,12 @@ smurf sdkr remove [IMAGE_NAME[:TAG]] [flags]
   -h, --help   help for remove
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf sdkr](smurf_sdkr.md)	 - Subcommand for Docker-related actions
