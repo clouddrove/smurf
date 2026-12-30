@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -86,10 +87,6 @@ func decodePushStream(r io.Reader) (layerOrder []string, layerStatus map[string]
 				layerStatus[msg.ID] = append(layerStatus[msg.ID], msg.Status)
 			}
 		}
-
-		if msg.ID == "" && strings.Contains(msg.Status, "Digest:") {
-			fmt.Printf("📦 %s\n", msg.Status)
-		}
 	}
 
 	return layerOrder, layerStatus, nil
@@ -106,7 +103,8 @@ func pushImage(cli *client.Client, ctx context.Context, imageName, authStr strin
 	}
 	defer pushResp.Close()
 
-	layerOrder, layerStatus, err := decodePushStream(pushResp)
+	var stream bytes.Buffer
+	layerOrder, layerStatus, err := decodePushStream(io.TeeReader(pushResp, &stream))
 	if err != nil {
 		return err
 	}
@@ -116,6 +114,7 @@ func pushImage(cli *client.Client, ctx context.Context, imageName, authStr strin
 	fmt.Println("─────────────────────────────────────────────────────────────")
 	fmt.Printf("✅ Successfully pushed image: %s\n", imageName)
 	fmt.Printf("📦 Total layers processed: %d\n", len(layerOrder))
+	publishDigest(imageName, stream.Bytes())
 	return nil
 }
 

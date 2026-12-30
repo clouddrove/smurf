@@ -31,6 +31,20 @@ smurf sdkr scan <img_name>
 ```
 ![sdkr](gif/sdkr_scan.mov)
 
+### Stop a pipeline on vulnerabilities
+
+```bash
+smurf sdkr scan <img_name> --fail-on high --ignore-unfixed
+```
+
+This exits 1 if the image has HIGH or CRITICAL issues that already have a fix. It also fails when the operating system of the image is end of life, because such a scan finds nothing even if the image is unsafe.
+
+`-o sarif` writes a report for GitHub code scanning, and `-o json` prints the full trivy report. In both cases stdout holds only the document.
+
+### Deploy exactly the image you pushed
+
+After every push, smurf prints the digest and gives it to later steps as `digest` and `image` (`repository@sha256:...`). A tag can be moved to another image; a digest cannot. See [Use smurf in any CI system](ci.md#pass-the-pushed-image-to-later-steps).
+
 ## Using Smurf Docker in GitHub Actions
 Using Smurf Docker in GitHub Actions involves calling the Smurf shared workflow.
 To Build and Push Image to AWS ECR workflow will look like-

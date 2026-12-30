@@ -11,19 +11,23 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var scanOutputFormat string
+var (
+	scanOutputFormat  string
+	scanFailOn        string
+	scanIgnoreUnfixed bool
+)
 
 // scanCmd provides functionality to scan a Docker image for known security issues.
 // It supports both direct command-line arguments and configuration file values for the image name,
-// and optionally allows saving the scan report to a specified SARIF file.
+// and can fail when the image has issues of a given severity.
 var scanCmd = &cobra.Command{
 	Use:          "scan [IMAGE_NAME[:TAG]]",
 	Short:        "Scan a Docker image for known vulnerabilities.",
 	Args:         cobra.MaximumNArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if !utils.ValidOutputFormat(scanOutputFormat, "table", "json") {
-			return fmt.Errorf("invalid output format %q: must be one of table, json", scanOutputFormat)
+		if !utils.ValidOutputFormat(scanOutputFormat, "table", "json", "sarif") {
+			return fmt.Errorf("invalid output format %q: must be one of table, json, sarif", scanOutputFormat)
 		}
 		isTable := scanOutputFormat == "" || scanOutputFormat == "table"
 
@@ -47,15 +51,9 @@ var scanCmd = &cobra.Command{
 		if isTable {
 			pterm.Info.Printf("Scanning Docker image %q...\n", imageRef)
 		}
-		err := docker.Trivy(imageRef, scanOutputFormat, useAI)
-		if err != nil {
-			return err
-		}
-
-		if isTable {
-			pterm.Success.Println("Scan completed successfully.")
-		}
-		return nil
+		return docker.Trivy(imageRef, docker.ScanOptions{
+			Format: scanOutputFormat, FailOn: scanFailOn, IgnoreUnfixed: scanIgnoreUnfixed,
+		}, useAI)
 	},
 	Example: `
  smurf sdkr scan my-image:latest
@@ -64,15 +62,23 @@ var scanCmd = &cobra.Command{
 
  smurf sdkr scan my-image:latest -o json
  # Prints the trivy scan report as a JSON document
+
+ smurf sdkr scan my-image:latest --fail-on high --ignore-unfixed
+ # Exits 1 if the image has HIGH or CRITICAL issues that can be fixed
+
+ smurf sdkr scan my-image:latest -o sarif > scan.sarif
+ # Report for GitHub code scanning
 `,
 }
 
 func init() {
-	scanCmd.Flags().StringVarP(&scanOutputFormat, "output", "o", "table", "output format (table|json)")
+	scanCmd.Flags().StringVarP(&scanOutputFormat, "output", "o", "table", "output format (table|json|sarif)")
+	scanCmd.Flags().StringVar(&scanFailOn, "fail-on", "", "exit 1 if there are issues of this severity or higher (critical|high|medium|low), or if the OS is end of life")
+	scanCmd.Flags().BoolVar(&scanIgnoreUnfixed, "ignore-unfixed", false, "leave out vulnerabilities that have no fix yet")
 	scanCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	_ = scanCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		return []string{"table", "json"}, cobra.ShellCompDirectiveDefault
+		return []string{"table", "json", "sarif"}, cobra.ShellCompDirectiveDefault
 	})
 
 	sdkrCmd.AddCommand(scanCmd)

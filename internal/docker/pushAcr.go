@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -117,7 +118,8 @@ func PushImageToACR(subscriptionID, resourceGroupName, registryName, imageName s
 	}
 	defer pushResponse.Close()
 
-	dec := json.NewDecoder(pushResponse)
+	var stream bytes.Buffer
+	dec := json.NewDecoder(io.TeeReader(pushResponse, &stream))
 	for {
 		var event jsonmessage.JSONMessage
 		if err := dec.Decode(&event); err != nil {
@@ -140,5 +142,6 @@ func PushImageToACR(subscriptionID, resourceGroupName, registryName, imageName s
 	link := fmt.Sprintf("https://%s.azurecr.io", registryName)
 	pterm.Success.Printfln("Image pushed to ACR: %s\n", link)
 	pterm.Success.Printfln("Successfully pushed image '%s' to ACR '%s'\n", taggedImage, registryName)
+	publishDigest(taggedImage, stream.Bytes())
 	return nil
 }

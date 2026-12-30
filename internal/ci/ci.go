@@ -85,30 +85,44 @@ func annotateTo(w interface{ WriteString(string) (int, error) }, level Level, ti
 // top of the run. Failures are ignored on purpose: a summary that cannot be
 // written is not a reason to fail a deploy that otherwise succeeded.
 func Summary(markdown string) {
-	path := summaryPath()
-	if path == "" {
-		return
-	}
-	// GitHub always provides an absolute path. Refusing anything else keeps
-	// a stray relative value from writing into the working directory, which for
-	// smurf could mean a chart or Terraform directory.
-	if !filepath.IsAbs(path) {
-		return
-	}
-	// 0600 because the summary carries error output, which can include paths
-	// and cluster detail. The runner normally creates this file itself, so the
-	// mode applies only when smurf creates it first.
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 G703 -- runner-provided absolute path, validated above
-	if err != nil {
-		return
-	}
-	defer func() { _ = f.Close() }()
-
 	body := redact.Secrets(markdown)
 	if !strings.HasSuffix(body, "\n") {
 		body += "\n"
 	}
-	_, _ = f.WriteString(body)
+	appendTo(summaryPath(), body)
+}
+
+// Output hands a value to later steps of the pipeline. It goes to GitHub's step
+// outputs, or to SMURF_OUTPUT_FILE as name=value lines, which GitLab reads as a
+// dotenv report and a shell can source.
+func Output(name, value string) {
+	// A line break would let a value define further outputs.
+	if strings.ContainsAny(name+value, "\r\n") {
+		return
+	}
+	path := os.Getenv("SMURF_OUTPUT_FILE")
+	if path == "" {
+		path = os.Getenv("GITHUB_OUTPUT")
+	}
+	appendTo(path, name+"="+value+"\n")
+}
+
+func appendTo(path, text string) {
+	// CI systems provide an absolute path. Refusing anything else keeps a stray
+	// relative value from writing into the working directory, which for smurf
+	// could mean a chart or Terraform directory.
+	if !filepath.IsAbs(path) {
+		return
+	}
+	// 0600 because the text can include paths and cluster detail. The runner
+	// normally creates this file itself, so the mode applies only when smurf
+	// creates it first.
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 G703 -- path set by the CI system, validated above
+	if err != nil {
+		return
+	}
+	defer func() { _ = f.Close() }()
+	_, _ = f.WriteString(text)
 }
 
 // SummaryEnabled reports whether a job summary destination exists. Callers use

@@ -57,7 +57,6 @@ func TestPushStreamCleanSucceeds(t *testing.T) {
 		`{"status":"Preparing","id":"layer1"}`,
 		`{"status":"Pushing","id":"layer1"}`,
 		`{"status":"Pushed","id":"layer1"}`,
-		`{"status":"Digest: sha256:abcdef"}`,
 	}, "\n")
 
 	layerOrder, _, err := decodePushStream(strings.NewReader(stream))
