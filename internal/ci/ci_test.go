@@ -207,3 +207,19 @@ func TestPublishedOutputIsRedacted(t *testing.T) {
 		t.Errorf("secret was published: %s %s", data, w.String())
 	}
 }
+
+// Other CI systems have no job summary, so they name a file instead.
+func TestSummary_FileForOtherCI(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "summary.md")
+	t.Setenv("GITHUB_STEP_SUMMARY", "")
+	t.Setenv("SMURF_SUMMARY_FILE", path)
+
+	if !SummaryEnabled() {
+		t.Fatal("SMURF_SUMMARY_FILE should enable the summary")
+	}
+	Summary("### failed")
+	b, err := os.ReadFile(path) // #nosec G304 -- test temp dir
+	if err != nil || string(b) != "### failed\n" {
+		t.Errorf("summary = %q, err = %v", b, err)
+	}
+}

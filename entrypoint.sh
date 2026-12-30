@@ -1,6 +1,10 @@
 #!/bin/bash
 set -e
 
+# Stdout belongs to smurf, whose output may be JSON or the MCP protocol. Send
+# everything this script and the login tools print to stderr.
+exec 3>&1 1>&2
+
 # Debugging info
 # echo "Starting entrypoint script..."
 # echo "Current User: $(whoami)"
@@ -98,6 +102,12 @@ elif [[ "$PROVIDER" == "gcp" ]]; then
 #     echo "⚠️ Skipping cloud provider authentication."
 fi
 
+# GitLab CI, Jenkins and other systems start the image with a shell and then run
+# the job script in it. Pass that through instead of running "smurf sh".
+case "$1" in
+    sh|bash|cat|/*) exec "$@" 1>&3 3>&- ;;
+esac
+
 # Initialize command with base command
 SMURF_CMD="/usr/local/bin/smurf"
 
@@ -116,4 +126,4 @@ fi
 echo "🔹 Executing command: $SMURF_CMD"
 
 # Execute the final command
-exec $SMURF_CMD
+exec $SMURF_CMD 1>&3 3>&-

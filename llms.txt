@@ -6,6 +6,7 @@ Key facts: credentials and defaults fall back to `smurf.yaml` when flags or envi
 
 ## Docs
 
+- [Use smurf in any CI system](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/ci.md): GitLab CI, CircleCI, Jenkins and GitHub Actions examples
 - [AI agents and automation](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/ai-agents.md): the read-only MCP server (`smurf mcp`), JSON output and exit codes
 - [README](https://github.com/clouddrove/smurf/blob/master/README.md): overview, installation methods, quickstart, feature summary
 - [Configuration reference](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/configuration.md): every smurf.yaml field, env interpolation, security guidance
