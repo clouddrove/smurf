@@ -30,3 +30,15 @@ func TestScanImage_RejectsFlags(t *testing.T) {
 		}
 	}
 }
+
+// trivy finds nothing in an end-of-life Alpine image because nobody publishes
+// advisories for it any more. Reported bare, that reads as "safe".
+func TestParseScan_EndOfLifeIsNotClean(t *testing.T) {
+	r, err := parseScan("alpine:3.15", []byte(`{"Metadata":{"OS":{"Family":"alpine","Name":"3.15.11","EOSL":true}},"Results":[{}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(r.Warning, "alpine 3.15.11 is end of life") {
+		t.Errorf("Warning = %q", r.Warning)
+	}
+}

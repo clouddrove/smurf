@@ -21,6 +21,8 @@ type ScanReport struct {
 	Counts   map[string]int `json:"counts" jsonschema:"number of vulnerabilities by severity"`
 	Findings []Finding      `json:"findings"`
 	Omitted  int            `json:"omitted" jsonschema:"findings left out to keep the report short"`
+	// Warning is set when an empty result does not mean the image is safe.
+	Warning string `json:"warning,omitempty" jsonschema:"if set, the scan is incomplete: do not report the image as safe"`
 }
 
 // Finding is one vulnerable package. An empty FixedVersion means no fix exists.
@@ -55,6 +57,12 @@ func ScanImage(ctx context.Context, image string) (*ScanReport, error) {
 
 func parseScan(image string, raw []byte) (*ScanReport, error) {
 	var doc struct {
+		Metadata struct {
+			OS struct {
+				Family, Name string
+				EOSL         bool
+			}
+		}
 		Results []struct {
 			Vulnerabilities []struct {
 				VulnerabilityID, Severity, PkgName, InstalledVersion, FixedVersion string
@@ -66,6 +74,9 @@ func parseScan(image string, raw []byte) (*ScanReport, error) {
 	}
 
 	report := &ScanReport{Image: image, Counts: map[string]int{}, Findings: []Finding{}}
+	if os := doc.Metadata.OS; os.EOSL {
+		report.Warning = fmt.Sprintf("%s %s is end of life and gets no security updates, so vulnerabilities may be missing from this report; move to a supported base image", os.Family, os.Name)
+	}
 	for _, r := range doc.Results {
 		for _, v := range r.Vulnerabilities {
 			report.Counts[v.Severity]++
