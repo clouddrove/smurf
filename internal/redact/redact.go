@@ -4,7 +4,8 @@ package redact
 
 import "regexp"
 
-const credentialKey = `[a-z0-9_-]*(password|passwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key)[a-z0-9_-]*`
+// credentialKey matches a name that usually holds a credential.
+const credentialKey = `[a-z0-9_-]*(password|passwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key)[a-z0-9_-]*` // #nosec G101 -- a pattern, not a credential
 
 // redactionPatterns matches common secret shapes so they are never sent to the
 // AI provider. The set is intentionally conservative to avoid mangling
