@@ -43,6 +43,8 @@ Then ask, for example, "why is the `api` release in `prod` failing?".
 
 ## JSON output
 
+![A failed deploy as JSON, with the pod and the reason](img/json-failure.svg)
+
 `stf plan`, `stf drift`, `selm upgrade` and `deploy` accept `-o json`. Stdout holds one document and logs go to stderr:
 
 ```json
