@@ -78,6 +78,7 @@ func Apply(approve bool, vars []string,
 	}
 
 	// Approval
+	showTarget(dir)
 	if err := confirmApproval(approve, askForApproval); err != nil {
 		Warn("Operation cancelled by user.")
 		return err
@@ -130,6 +131,7 @@ func ApplyWithPlan(planFile string, vars []string,
 		return nil
 	}
 
+	showTarget(dir)
 	Step("Applying changes from plan file...")
 	tf.SetStdout(os.Stdout)
 

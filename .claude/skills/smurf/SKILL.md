@@ -44,7 +44,25 @@ sdkr:
   awsECR / dockerHub / ghcrRepo / gcpRepo   # booleans selecting the registry
 selm:
   deployHelm / releaseName / namespace / chartName / fileName / revision
+stf:
+  dir / varFiles / vars
+environments:
+  <name>: { sdkr: ..., selm: ..., stf: ... }   # overrides, chosen with --env or SMURF_ENV
 ```
+
+`configs.LoadConfig` is the only way to read the file, and it applies the
+environment (`configs/environment.go`). An environment changes only the fields
+it names, explicit `false` and `""` included. An unknown name is an error, and
+the `stf` and `environments` sections reject unknown fields.
+
+For `stf`, one hook on the group (`cmd/stf/config.go`) fills `--dir`,
+`--var-file` and `--var` from the file, so a new command with those flags needs
+nothing more. `stf` must keep working without a smurf.yaml. For `sdkr`, `selm`
+and `deploy`, `cmd.CheckEnvironment` rejects an unknown name even when the
+command never reads the file.
+
+Workspaces are left out on purpose: terraform-exec removes `TF_WORKSPACE`, and
+selecting one writes to `.terraform`, which would outlast the command.
 
 ## Command reference
 

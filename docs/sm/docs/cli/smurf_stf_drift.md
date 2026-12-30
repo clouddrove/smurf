@@ -21,10 +21,18 @@ smurf stf drift [flags]
 ### Options
 
 ```
-      --ai              To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --dir string      Specify the directory containing Terraform configuration (default ".")
-  -h, --help            help for drift
-  -o, --output string   output format (table|json) (default "table")
+      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --dir string             Specify the directory containing Terraform configuration (default ".")
+  -h, --help                   help for drift
+  -o, --output string          output format (table|json) (default "table")
+      --var stringArray        Specify a variable in 'NAME=VALUE' format
+      --var-file stringArray   Specify a file containing variables
+```
+
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
 ```
 
 ### SEE ALSO

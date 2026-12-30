@@ -30,6 +30,17 @@ smurf stf <command> [flags] [args]
 | `state-push` | Push local state to remote backend |
 | `provision` | Run init → plan → apply → output (applying requires `--auto-approve`, default `false`) |
 
+## Defaults from smurf.yaml
+
+Every command takes its directory from `stf.dir` in `smurf.yaml` when `--dir` is not given. `plan`, `apply`, `destroy`, `drift`, `refresh`, `import`, `output` and `provision` also take `varFiles` and `vars`. With `--env prod`, they use the values of that environment:
+
+```bash
+smurf stf plan --env prod
+smurf stf destroy --env prod
+```
+
+`apply` and `destroy` name the environment and the directory right before they ask for approval. See [Environments](configuration.md#environments) for the file and the exact order. Without a `smurf.yaml`, nothing changes.
+
 ## init
 
 Initialize a Terraform working directory.

@@ -15,6 +15,18 @@ var selmCmd = &cobra.Command{
 	// argument, runs the block below and exits 0. `smurf selm aply` would then
 	// look like success to a pipeline that never ran anything.
 	Args: cobra.NoArgs,
+	PersistentPreRunE: func(c *cobra.Command, args []string) error {
+		cfg, err := cmd.CheckEnvironment(c)
+		if err != nil || cfg == nil {
+			return cmd.Report(c, err)
+		}
+		// Commands given a release and chart do not read smurf.yaml. With an
+		// environment chosen they would act on the namespace "default".
+		if f := c.Flags().Lookup("namespace"); f != nil && !f.Changed && cfg.Selm.Namespace != "" {
+			return f.Value.Set(cfg.Selm.Namespace)
+		}
+		return nil
+	},
 	Run: func(cmd *cobra.Command, args []string) {
 		pterm.FgBlue.Printfln("Use 'smurf selm [command]' to run Helm-related actions")
 	},

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/ci"
 )
 
@@ -37,6 +38,27 @@ func resolveVarFiles(dir string, names []string) ([]string, error) {
 		out = append(out, path)
 	}
 	return out, nil
+}
+
+// variableName leaves the value out of the log. It can be a secret that
+// smurf.yaml took from the environment.
+func variableName(assignment string) string {
+	name, _, _ := strings.Cut(assignment, "=")
+	return name
+}
+
+// showTarget says what is about to change, right above the question whether to
+// go ahead.
+func showTarget(dir string) {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	environment := configs.EnvironmentName()
+	if environment == "" {
+		environment = "none"
+	}
+	Info("Environment: %s", environment)
+	Info("Directory: %s", dir)
 }
 
 // privatePlanFile names a plan file in a directory only this user can read. A

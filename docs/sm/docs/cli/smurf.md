@@ -20,7 +20,8 @@ smurf --help
 ### Options
 
 ```
-  -h, --help   help for smurf
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+  -h, --help         help for smurf
 ```
 
 ### SEE ALSO

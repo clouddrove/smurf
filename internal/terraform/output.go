@@ -22,7 +22,7 @@ import (
 // as a single JSON document to stdout and suppresses every other stdout
 // write (progress messages, the underlying `terraform` process output, AI
 // explanations), so pipelines consuming stdout only ever see that document.
-func Output(dir, format string, useAI bool) error {
+func Output(dir, format string, vars, varFiles []string, useAI bool) error {
 	isTable := format == "" || format == "table"
 
 	if !isTable {
@@ -51,7 +51,20 @@ func Output(dir, format string, useAI bool) error {
 	if isTable {
 		pterm.Info.Println("Refreshing Infrastructure state...")
 	}
-	if err := tf.Refresh(context.Background()); err != nil {
+	// Without the variables the refresh fails, or works out the outputs from
+	// default values and saves those in the state.
+	files, err := resolveVarFiles(dir, varFiles)
+	if err != nil {
+		return err
+	}
+	var refreshOptions []tfexec.RefreshCmdOption
+	for _, vf := range files {
+		refreshOptions = append(refreshOptions, tfexec.VarFile(vf))
+	}
+	for _, v := range vars {
+		refreshOptions = append(refreshOptions, tfexec.Var(v))
+	}
+	if err := tf.Refresh(context.Background(), refreshOptions...); err != nil {
 		if isTable {
 			pterm.Error.Println("Error refreshing state.")
 			ai.AIExplainError(useAI, err.Error())

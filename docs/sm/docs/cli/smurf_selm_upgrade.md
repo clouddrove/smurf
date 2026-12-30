@@ -62,6 +62,12 @@ smurf selm upgrade [NAME] [CHART] [flags]
       --wait                  Wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment are ready before marking success
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf selm](smurf_selm.md)	 - Subcommand for Helm-related actions

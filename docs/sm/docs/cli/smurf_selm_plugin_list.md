@@ -18,6 +18,12 @@ smurf selm plugin list
   -h, --help   help for list
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf selm plugin](smurf_selm_plugin.md)	 - Manage Helm plugins

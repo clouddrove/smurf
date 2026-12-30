@@ -10,7 +10,7 @@ import (
 
 var BuildKit bool
 
-// Config represents the structure of the configuration file
+// LoadConfig reads smurf.yaml and applies the chosen environment on top of it.
 func LoadConfig(filePath string) (*Config, error) {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
@@ -30,7 +30,16 @@ func LoadConfig(filePath string) (*Config, error) {
 		return nil, fmt.Errorf("unable to unmarshal the yaml file %v", err)
 	}
 
+	if err := applyEnvironment(data, &config, EnvironmentName()); err != nil {
+		return nil, err
+	}
+
+	dir := config.Stf.Dir
 	expandConfigEnv(&config)
+	if dir != "" && config.Stf.Dir == "" {
+		// Empty means the current directory, which is not what the file asked for.
+		return nil, fmt.Errorf("stf.dir in %s is %s, which is not set", FileName, dir)
+	}
 
 	return &config, nil
 }
@@ -77,6 +86,14 @@ func expandConfigEnv(config *Config) {
 	config.Selm.Namespace = expandBracedEnv(config.Selm.Namespace)
 	config.Selm.ChartName = expandBracedEnv(config.Selm.ChartName)
 	config.Selm.FileName = expandBracedEnv(config.Selm.FileName)
+
+	config.Stf.Dir = expandBracedEnv(config.Stf.Dir)
+	for i, name := range config.Stf.VarFiles {
+		config.Stf.VarFiles[i] = expandBracedEnv(name)
+	}
+	for name, value := range config.Stf.Vars {
+		config.Stf.Vars[name] = expandBracedEnv(value)
+	}
 }
 
 // Set the Environment Variable for the usage in the internal functions

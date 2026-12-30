@@ -65,6 +65,12 @@ smurf stf plan [flags]
       --var-file stringArray   Specify a file containing variables
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf stf](smurf_stf.md)	 - Subcommand for Terraform-related actions

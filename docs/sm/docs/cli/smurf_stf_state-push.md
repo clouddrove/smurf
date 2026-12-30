@@ -47,6 +47,12 @@ smurf stf state-push [flags]
       --lock-timeout string   Duration to retry acquiring a state lock (default "0s")
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf stf](smurf_stf.md)	 - Subcommand for Terraform-related actions

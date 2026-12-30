@@ -22,6 +22,9 @@ smurf deploy [flags]
   # Run the full build, push, and Helm deploy pipeline using smurf.yaml
   smurf deploy
 
+  # Use the "prod" environment of smurf.yaml
+  smurf deploy --env prod
+
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
 
@@ -37,6 +40,12 @@ smurf deploy [flags]
   -h, --help            help for deploy
   -o, --output string   output format (table|json) (default "table")
       --timeout int     Timeout in seconds for push and Helm operations (default 600)
+```
+
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
 ```
 
 ### SEE ALSO

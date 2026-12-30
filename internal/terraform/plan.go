@@ -78,7 +78,7 @@ func Plan(vars []string, varFiles []string,
 	if len(vars) > 0 {
 		Info("Setting %d variable(s)...", len(vars))
 		for _, v := range vars {
-			Info("Using variable: %s", v)
+			Info("Using variable: %s", variableName(v))
 			planOptions = append(planOptions, tfexec.Var(v))
 		}
 	}

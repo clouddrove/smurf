@@ -54,10 +54,15 @@ var (
 // Config struct to hold the configuration for the SDKR and SELM
 var FileName = "smurf.yaml"
 
-// Config struct to hold the configuration for the SDKR and SELM
+// Environment is the --env flag. Read it through EnvironmentName, which falls
+// back to SMURF_ENV.
+var Environment string
+
+// Config struct to hold the configuration for the SDKR, SELM and STF
 type Config struct {
 	Sdkr SdkrConfig `yaml:"sdkr"`
 	Selm SelmConfig `yaml:"selm"`
+	Stf  StfConfig  `yaml:"stf"`
 }
 
 // types for SDKR in the config file
@@ -91,6 +96,13 @@ type SelmConfig struct {
 	ChartName   string `yaml:"chartName"`
 	FileName    string `yaml:"fileName"`
 	Revision    int    `yaml:"revision"`
+}
+
+// types for STF in the config file
+type StfConfig struct {
+	Dir      string            `yaml:"dir"`
+	VarFiles []string          `yaml:"varFiles"`
+	Vars     map[string]string `yaml:"vars"`
 }
 
 // InitOptions represents all options for Terraform init
