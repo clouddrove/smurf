@@ -211,6 +211,7 @@ claude mcp add smurf -- smurf mcp
 |---|---|
 | Why is the `api` release in `prod` failing? | `helm_status` |
 | What is deployed, and at which version? | `helm_list` |
+| What would this upgrade change? | `helm_diff` |
 | What would an apply change? | `terraform_plan` |
 | Does the real infrastructure still match the code? | `terraform_drift` |
 | Which vulnerabilities does this image have? | `docker_scan` |

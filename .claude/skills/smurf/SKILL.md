@@ -10,7 +10,7 @@ ways, and each has its own failure modes: a binary, a GitHub Action
 (`action.yml`), and a Docker image bundling docker-cli, aws-cli, gcloud,
 terraform and trivy.
 
-**60 subcommands**: sdkr 15, selm 21, stf 17, plus 7 top-level.
+**61 subcommands**: sdkr 15, selm 22, stf 17, plus 7 top-level.
 
 ## Build and run
 
@@ -77,7 +77,7 @@ daemon older than the SDK's default API version.
 Useful build flags: `--file`, `--context`, `--no-cache`, `--build-arg`,
 `--target`, `--platform`, `--buildkit`, `--timeout`.
 
-### selm — Helm (21)
+### selm — Helm (22)
 
 Uses the Helm 4 Go SDK and manages releases made by Helm 3 too.
 `internal/helm/engine.go` builds every action config (`newActionConfig`) and
@@ -90,6 +90,7 @@ Changing one affects every existing release. `error.go` normalises Helm errors.
 | `selm create` | `smurf selm create [NAME]` |
 | `selm install` | `smurf selm install [RELEASE] [CHART]` |
 | `selm upgrade` | `smurf selm upgrade [NAME] [CHART]` |
+| `selm diff` | `smurf selm diff [RELEASE] [CHART]`: what an upgrade would change; `--detailed-exitcode` as for `stf plan` |
 | `selm rollback` | `smurf selm rollback [RELEASE] [REVISION]` |
 | `selm uninstall` | `smurf selm uninstall [NAME]` |
 | `selm lint` | `smurf selm lint [CHART]` |
@@ -122,11 +123,19 @@ Calls Terraform through `tfexec` / `hashicorp/terraform-exec`.
 | `stf state-list\|-pull\|-push\|-rm` | `smurf stf state-rm [address...]` |
 | `stf provision` | init + plan + apply + output |
 
-`stf plan`, `stf drift`, `selm upgrade` and `deploy` take `-o json`. `internal/result` prints one document
+`stf plan`, `stf drift`, `selm diff`, `selm upgrade` and `deploy` take `-o json`. `internal/result` prints one document
 to stdout and moves everything else to stderr for the rest of the process, so
 commands need no changes to their logging. `terraform.PlanChanges` builds the
 report and drops `no-op` entries: `resource_changes` lists every resource, so
 its length never means "changed". Attribute values are left out on purpose.
+
+## Helm diff
+
+`internal/helm/diff.go` compares the manifest stored in the deployed revision
+with the one from a server-side dry run of the same Helm upgrade action, so
+`lookup` and reused values behave as in the real upgrade. Secret values are
+replaced by `REDACTED (value N)` before the text diff is made. Mask new fields
+there, not in the printers: the JSON, terminal and MCP outputs share that text.
 
 ## MCP server
 
@@ -348,7 +357,7 @@ archive against checksums.txt, all six platforms present, the linux binary
 executed and reporting the tag, the ghcr image pulled anonymously with every
 bundled tool run, and action.yml as published installing on ubuntu and macOS.
 
-So the order is: PR CI green (which now includes the image build, all 60
+So the order is: PR CI green (which now includes the image build, all 61
 subcommands and the release rehearsal), push the tag, watch the release run,
 then confirm post-release smoke goes green rather than assuming it.
 

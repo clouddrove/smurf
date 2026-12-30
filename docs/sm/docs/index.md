@@ -134,12 +134,13 @@ smurf stf apply reviewed.tfplan --dir infra
 
 ## AI agents can look, but not change anything
 
-`smurf mcp` gives Claude Code, Cursor, Copilot and other agents five read-only tools. Scripts get the same answers with `-o json`.
+`smurf mcp` gives Claude Code, Cursor, Copilot and other agents six read-only tools. Scripts get the same answers with `-o json`.
 
 | You ask | The agent uses |
 |---|---|
 | Why is the `api` release in `prod` failing? | `helm_status` |
 | What is deployed, and at which version? | `helm_list` |
+| What would this upgrade change? | `helm_diff` |
 | What would an apply change? | `terraform_plan` |
 | Does the real infrastructure still match the code? | `terraform_drift` |
 | Which vulnerabilities does this image have? | `docker_scan` |

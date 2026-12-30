@@ -61,11 +61,12 @@ jobs:
 | `plugin list` | List all installed Helm plugins |
 | `plugin uninstall` | Uninstall one or multiple Helm plugins |
 | `debug` | Debug Helm repository configuration |
+| `diff` | Show what an upgrade would change, without changing it |
 | `history` | Show revision history for a release |
 
 ## JSON output for scripts and AI agents
 
-`selm upgrade` and `smurf deploy` accept `-o json`. Stdout then holds exactly one JSON document and every log line goes to stderr. Exit codes do not change.
+`selm diff`, `selm upgrade` and `smurf deploy` accept `-o json`. Stdout then holds exactly one JSON document and every log line goes to stderr. Exit codes do not change.
 
 ```bash
 smurf selm upgrade api ./chart --install -o json 2>/dev/null
