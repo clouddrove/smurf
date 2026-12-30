@@ -172,7 +172,6 @@ func isPodInFailureState(pod *corev1.Pod) bool {
 func handleInstallationSuccess(rel *release.Release, namespace string) error {
 	if rel != nil {
 		// Monitor resources and get detailed information
-		fmt.Printf("👀 Monitoring resources...\n")
 		err := monitorEssentialResources(rel, namespace)
 		if err != nil {
 			chartInfo := rel.Chart
@@ -200,11 +199,10 @@ func monitorEssentialResources(rel *release.Release, namespace string) error {
 
 	// Print final summary
 	fmt.Println()
-	fmt.Println("🎉  Installation Summary")
-	fmt.Println("------------------------")
+	fmt.Println("📦 Release")
 	fmt.Printf("   Release Name:   %s\n", pterm.Green(rel.Name))
 	fmt.Printf("   Namespace:      %s\n", pterm.Green(rel.Namespace))
-	fmt.Printf("   Version:        %s\n", pterm.Green(fmt.Sprintf("%d", rel.Version)))
+	fmt.Printf("   Revision:       %s\n", pterm.Green(fmt.Sprintf("%d", rel.Version)))
 	fmt.Printf("   Status:         %s\n", pterm.Green(rel.Info.Status.String()))
 	fmt.Printf("   Chart:          %s\n", pterm.Green(rel.Chart.Metadata.Name))
 	fmt.Printf("   Chart Version:  %s\n", pterm.Green(rel.Chart.Metadata.Version))

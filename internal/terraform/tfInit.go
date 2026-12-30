@@ -89,6 +89,12 @@ func InitWithOptions(opts configs.InitOptions) error {
 		return err
 	}
 
+	// tfexec asks for the version before its first command and copies the JSON
+	// answer to stdout. Asking now caches it, before stdout is connected.
+	if _, _, err := tf.Version(context.Background(), false); err != nil {
+		return fmt.Errorf("failed to read the Terraform version: %w", err)
+	}
+
 	// Setup logging
 	logger := &CustomLogger{writer: os.Stdout}
 	tf.SetStdout(logger)
@@ -247,7 +253,7 @@ func displayBackendInfo(opts configs.InitOptions) {
 	Info("\nNext steps:")
 	Info("  1. Review infrastructure changes: smurf stf plan")
 	Info("  2. Apply infrastructure changes: smurf stf apply")
-	Info("  3. Check resource state: smurf stf state list")
+	Info("  3. Check resource state: smurf stf state-list")
 }
 
 // Init - Simplified version for backward compatibility
