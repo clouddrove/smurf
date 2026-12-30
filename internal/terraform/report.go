@@ -2,9 +2,12 @@ package terraform
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"sort"
 
+	"github.com/clouddrove/smurf/internal/redact"
 	"github.com/hashicorp/terraform-exec/tfexec"
 	tfjson "github.com/hashicorp/terraform-json"
 )
@@ -24,6 +27,12 @@ type PlanReport struct {
 	Changes       []PlanChange   `json:"changes"`
 	OutputChanges []OutputChange `json:"output_changes"`
 	PlanFile      string         `json:"plan_file,omitempty"`
+}
+
+// destroys reports whether anything would be deleted, on its own or as part of
+// a replacement.
+func (r *PlanReport) destroys() bool {
+	return r.Summary.Delete+r.Summary.Replace > 0
 }
 
 // PlanSummary counts changes by action. A replacement counts once, under
@@ -56,17 +65,28 @@ func PlanChanges(ctx context.Context, opts PlanOptions) (*PlanReport, error) {
 	if err != nil {
 		return nil, err
 	}
+	report, _, err := planChanges(ctx, tf, opts, false)
+	if err != nil {
+		// The report goes to scripts and AI agents. Values stay in the log.
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		return nil, errors.New(redact.Secrets(withoutValues(err.Error())))
+	}
+	return report, nil
+}
 
+// planChanges also returns the plan as Terraform prints it, if withText is set.
+// That text holds attribute values, so it is only for the terminal.
+func planChanges(ctx context.Context, tf *tfexec.Terraform, opts PlanOptions, withText bool) (*PlanReport, string, error) {
 	planOptions, err := buildPlanOptions(opts.Dir, opts.Vars, opts.VarFiles, opts.Targets, opts.State)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	planFile := opts.Out
 	if planFile == "" {
 		private, remove, err := privatePlanFile()
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		defer remove()
 		planFile = private
@@ -76,16 +96,23 @@ func PlanChanges(ctx context.Context, opts PlanOptions) (*PlanReport, error) {
 
 	hasChanges, err := tf.Plan(ctx, planOptions...)
 	if err != nil {
-		return nil, tidyError(err)
+		return nil, "", tidyError(err)
 	}
 	plan, err := tf.ShowPlanFile(ctx, planFile)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read plan: %w", err)
+		return nil, "", fmt.Errorf("failed to read plan: %w", err)
 	}
 
 	report := newPlanReport(plan, hasChanges)
 	report.PlanFile = opts.Out
-	return report, nil
+	if !withText {
+		return report, "", nil
+	}
+	text, err := tf.ShowPlanFileRaw(ctx, planFile)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to read plan: %w", err)
+	}
+	return report, text, nil
 }
 
 // newPlanReport keeps only entries Terraform would act on. resource_changes

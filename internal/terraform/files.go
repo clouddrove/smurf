@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/ci"
 )
 
@@ -37,6 +39,27 @@ func resolveVarFiles(dir string, names []string) ([]string, error) {
 		out = append(out, path)
 	}
 	return out, nil
+}
+
+// variableName leaves the value out of the log. It can be a secret that
+// smurf.yaml took from the environment.
+func variableName(assignment string) string {
+	name, _, _ := strings.Cut(assignment, "=")
+	return name
+}
+
+// showTarget says what is about to change, right above the question whether to
+// go ahead.
+func showTarget(dir string) {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	environment := configs.EnvironmentName()
+	if environment == "" {
+		environment = "none"
+	}
+	Info("Environment: %s", environment)
+	Info("Directory: %s", dir)
 }
 
 // privatePlanFile names a plan file in a directory only this user can read. A
@@ -69,12 +92,19 @@ func tidyError(err error) error {
 	return commandError{err}
 }
 
-// PublishPlanSummary adds a plan to the CI job summary, so a reviewer sees what
-// would change without opening the log. It does nothing outside CI.
-func PublishPlanSummary(dir string, report *PlanReport) {
+// PublishPlan adds a plan to the CI job summary, so a reviewer sees what would
+// change without opening the log, and tells later steps whether anything would
+// change or be destroyed. It does nothing outside CI.
+func PublishPlan(dir string, report *PlanReport) {
 	if ci.SummaryEnabled() {
 		ci.Summary(planSummary(dir, report))
 	}
+	publishPlanOutputs(report.HasChanges, report.destroys())
+}
+
+func publishPlanOutputs(hasChanges, hasDestructions bool) {
+	ci.Output("has_changes", strconv.FormatBool(hasChanges))
+	ci.Output("has_destructions", strconv.FormatBool(hasDestructions))
 }
 
 // planSummary never contains attribute values, because they can be secrets.
@@ -86,13 +116,19 @@ func planSummary(dir string, r *PlanReport) string {
 		return fmt.Sprintf("## ✅ Terraform plan: no changes\n\n**Directory:** `%s`\n", dir)
 	}
 	icon := "📝"
-	if r.Summary.Delete+r.Summary.Replace > 0 {
+	if r.destroys() {
 		icon = "⚠️"
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s Terraform plan: %d to create, %d to update, %d to replace, %d to delete\n\n**Directory:** `%s`\n\n",
 		icon, r.Summary.Create, r.Summary.Update, r.Summary.Replace, r.Summary.Delete, dir)
+	b.WriteString(changesTable(r))
+	return b.String()
+}
 
+// changesTable lists what would change, without attribute values.
+func changesTable(r *PlanReport) string {
+	var b strings.Builder
 	const maxRows = 100
 	var rows [][]string
 	// What destroys something comes first, so a long plan cannot hide it.

@@ -30,6 +30,17 @@ smurf stf <command> [flags] [args]
 | `state-push` | Push local state to remote backend |
 | `provision` | Run init → plan → apply → output (applying requires `--auto-approve`, default `false`) |
 
+## Defaults from smurf.yaml
+
+Every command takes its directory from `stf.dir` in `smurf.yaml` when `--dir` is not given. `plan`, `apply`, `destroy`, `drift`, `refresh`, `import`, `output` and `provision` also take `varFiles` and `vars`. With `--env prod`, they use the values of that environment:
+
+```bash
+smurf stf plan --env prod
+smurf stf destroy --env prod
+```
+
+`apply` and `destroy` name the environment and the directory right before they ask for approval. See [Environments](configuration.md#environments) for the file and the exact order. Without a `smurf.yaml`, nothing changes.
+
 ## init
 
 Initialize a Terraform working directory.
@@ -84,6 +95,8 @@ smurf stf plan [flags]
 | `--destroy` | Create a destroy plan |
 | `--target` | Target specific resource |
 | `--refresh` | Refresh state before planning |
+| `--parallel` | How many directories to plan at the same time (default 4) |
+| `--detailed-exitcode` | Exit 2 when changes are pending |
 
 ```bash
 smurf stf plan --dir=./infra --var="region=us-east-1"
@@ -96,6 +109,39 @@ smurf stf plan -o json
 `--out` is relative to `--dir`. A file named with `--var-file` is looked up in `--dir` first, then in the current directory.
 
 In CI, the plan also appears as a table in the job summary. See [Terraform plan summary](ci.md#terraform-plan-summary).
+
+### Several directories
+
+`stf plan` and `stf drift` accept `--dir` more than once, or a glob in quotes. A glob matches only directories that contain `.tf` files. Run `stf init` in each directory first.
+
+```bash
+smurf stf plan --dir 'infra/*'
+smurf stf plan --dir network --dir database --parallel 2
+smurf stf drift --dir 'infra/*' -o json
+```
+
+- Each directory is printed as one block, in order, followed by one line per directory.
+- One failure does not stop the others. The exit code is `1` if any directory failed. With `--detailed-exitcode`, `stf plan` exits `2` if any has changes and none failed.
+- `--var`, `--var-file` and `--target` apply to every directory. A variable file is looked up in each directory first.
+- `--out` is an error, because a plan file belongs to one directory.
+- `stf.dir` in `smurf.yaml` can be a glob too. Commands other than `plan` and `drift` then need `--dir`.
+
+With `-o json`, `data` holds a `directories` list. This also applies when a glob matches a single directory:
+
+```json
+{
+  "schema_version": 1,
+  "command": "stf plan",
+  "status": "error",
+  "data": {
+    "directories": [
+      { "dir": "infra/app", "status": "ok", "report": { "has_changes": true, "summary": { "create": 1, "update": 0, "replace": 0, "delete": 0, "other": 0 }, "changes": [ { "address": "terraform_data.app", "type": "terraform_data", "action": "create" } ], "output_changes": [] } },
+      { "dir": "infra/db", "status": "error", "error": "No value for required variable ..." }
+    ]
+  },
+  "error": "1 of 2 directories failed: infra/db"
+}
+```
 
 ## apply
 
@@ -177,6 +223,7 @@ smurf stf drift [flags]
 ```bash
 smurf stf drift --dir=./infra
 smurf stf drift --dir=./infra -o json
+smurf stf drift --dir='infra/*'          # several directories, see plan
 ```
 
 ![No drift detected](img/drift.svg){ .term }

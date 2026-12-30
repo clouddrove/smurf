@@ -38,6 +38,12 @@ smurf selm repo add [NAME] [URL] [flags]
       --username string      Chart repository username
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf selm repo](smurf_selm_repo.md)	 - Add, update, or manage chart repositories

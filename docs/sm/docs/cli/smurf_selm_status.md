@@ -33,6 +33,12 @@ smurf selm status [NAME] [flags]
   -o, --output string      output format (table|json|yaml) (default "table")
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf selm](smurf_selm.md)	 - Subcommand for Helm-related actions

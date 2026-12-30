@@ -25,6 +25,12 @@ smurf selm provision my-release ./mychart -n custom-namespace
   -n, --namespace string   Specify the namespace to provision the Helm chart
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf selm](smurf_selm.md)	 - Subcommand for Helm-related actions

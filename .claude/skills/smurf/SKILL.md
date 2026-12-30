@@ -44,7 +44,25 @@ sdkr:
   awsECR / dockerHub / ghcrRepo / gcpRepo   # booleans selecting the registry
 selm:
   deployHelm / releaseName / namespace / chartName / fileName / revision
+stf:
+  dir / varFiles / vars
+environments:
+  <name>: { sdkr: ..., selm: ..., stf: ... }   # overrides, chosen with --env or SMURF_ENV
 ```
+
+`configs.LoadConfig` is the only way to read the file, and it applies the
+environment (`configs/environment.go`). An environment changes only the fields
+it names, explicit `false` and `""` included. An unknown name is an error, and
+the `stf` and `environments` sections reject unknown fields.
+
+For `stf`, one hook on the group (`cmd/stf/config.go`) fills `--dir`,
+`--var-file` and `--var` from the file, so a new command with those flags needs
+nothing more. `stf` must keep working without a smurf.yaml. For `sdkr`, `selm`
+and `deploy`, `cmd.CheckEnvironment` rejects an unknown name even when the
+command never reads the file.
+
+Workspaces are left out on purpose: terraform-exec removes `TF_WORKSPACE`, and
+selecting one writes to `.terraform`, which would outlast the command.
 
 ## Command reference
 
@@ -132,6 +150,16 @@ to stdout and moves everything else to stderr for the rest of the process, so
 commands need no changes to their logging. `terraform.PlanChanges` builds the
 report and drops `no-op` entries: `resource_changes` lists every resource, so
 its length never means "changed". Attribute values are left out on purpose.
+
+`stf plan` and `stf drift` take several directories: `--dir` repeated, or a
+quoted glob. `internal/terraform/multi.go` runs them, `--parallel` at a time, and
+prints each as one block. `SeveralDirs` decides by how `--dir` was written, not
+by how many directories match, so the JSON shape (`data.directories`) does not
+flip when a directory is added. One plain `--dir` takes the old path unchanged.
+Never call `Info` or `Success` from the goroutines: their output would mix.
+
+`stf plan` publishes `has_changes` and `has_destructions` through `ci.Output`,
+and publishes neither when any directory failed.
 
 ## Helm diff
 

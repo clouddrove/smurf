@@ -26,6 +26,12 @@ smurf stf fmt [flags]
   -t, --timeout duration   Timeout for the formatting process (e.g., 30s, 2m, 1h). Zero means no timeout.
 ```
 
+### Options inherited from parent commands
+
+```
+      --env string   Environment defined in smurf.yaml to use (default: the SMURF_ENV variable)
+```
+
 ### SEE ALSO
 
 * [smurf stf](smurf_stf.md)	 - Subcommand for Terraform-related actions

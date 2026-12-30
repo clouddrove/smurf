@@ -34,6 +34,16 @@ This is what a reviewer sees:
 > | update | `terraform_data.network` |
 > | update | `output.network` |
 
+With [several directories](stf.md#several-directories), the summary starts with one table that has a row per directory, followed by the changes of each:
+
+> **⚠️ Terraform plan by directory**
+>
+> | Directory | Create | Update | Replace | Delete | Result |
+> |---|---|---|---|---|---|
+> | `infra/app` | 1 | 0 | 0 | 0 | changes |
+> | `infra/db` | 0 | 0 | 1 | 0 | changes |
+> | `infra/net` | 0 | 0 | 0 | 0 | no changes |
+
 To apply exactly the plan that was reviewed, save it and hand the file over:
 
 ```bash
@@ -42,6 +52,24 @@ smurf stf apply reviewed.tfplan --dir infra
 ```
 
 A plan file holds secrets in clear text. Store it only where the state is allowed to be.
+
+## Pass the plan result to later steps
+
+`smurf stf plan` hands over two values, for one or several directories:
+
+| Name | Value |
+|---|---|
+| `has_changes` | `true` if anything would change |
+| `has_destructions` | `true` if anything would be deleted or replaced |
+
+```yaml
+- id: plan
+  run: smurf stf plan --dir 'infra/*'
+- if: steps.plan.outputs.has_destructions == 'true'
+  run: echo "This plan destroys something. Review it first."
+```
+
+If the plan fails in any directory, neither value is set. Outside GitHub Actions they go to `SMURF_OUTPUT_FILE`, as described below.
 
 ## Pass the pushed image to later steps
 

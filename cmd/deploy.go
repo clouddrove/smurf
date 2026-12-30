@@ -27,6 +27,10 @@ new image repository and tag.
 
 Use --timeout to control how long the push and Helm operations are allowed to run.`,
 	SilenceUsage: true,
+	PreRunE: func(cmd *cobra.Command, args []string) error {
+		_, err := CheckEnvironment(cmd)
+		return Report(cmd, err)
+	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := result.ValidateFormat(deployOutputFormat); err != nil {
 			return err
@@ -42,6 +46,9 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
 	Example: `
   # Run the full build, push, and Helm deploy pipeline using smurf.yaml
   smurf deploy
+
+  # Use the "prod" environment of smurf.yaml
+  smurf deploy --env prod
 
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
