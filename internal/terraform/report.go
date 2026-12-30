@@ -53,7 +53,7 @@ type OutputChange struct {
 }
 
 // PlanChanges runs terraform plan and reports what would change.
-func PlanChanges(opts PlanOptions) (*PlanReport, error) {
+func PlanChanges(ctx context.Context, opts PlanOptions) (*PlanReport, error) {
 	tf, err := GetTerraform(opts.Dir)
 	if err != nil {
 		return nil, err
@@ -78,11 +78,11 @@ func PlanChanges(opts PlanOptions) (*PlanReport, error) {
 	planOptions = append(planOptions,
 		tfexec.Out(planFile), tfexec.Destroy(opts.Destroy), tfexec.Refresh(!opts.NoRefresh))
 
-	hasChanges, err := tf.Plan(context.Background(), planOptions...)
+	hasChanges, err := tf.Plan(ctx, planOptions...)
 	if err != nil {
 		return nil, err
 	}
-	plan, err := tf.ShowPlanFile(context.Background(), planFile)
+	plan, err := tf.ShowPlanFile(ctx, planFile)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read plan: %w", err)
 	}

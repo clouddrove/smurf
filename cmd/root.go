@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"os"
 
 	"github.com/pterm/pterm"
@@ -35,7 +36,7 @@ func Execute() {
 	// only complete once here.
 	wireAIExplain(RootCmd)
 
-	err := RootCmd.Execute()
+	err := RootCmd.ExecuteContext(context.Background())
 	if err != nil {
 		os.Exit(1)
 	}

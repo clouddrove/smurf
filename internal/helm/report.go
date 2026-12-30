@@ -83,3 +83,42 @@ func releasePodFailures(namespace, releaseName string) ([]PodFailure, error) {
 	}
 	return failures, nil
 }
+
+// ReleaseSummary is one line of a release listing.
+type ReleaseSummary struct {
+	Release      string `json:"release"`
+	Namespace    string `json:"namespace"`
+	Revision     int    `json:"revision"`
+	HelmStatus   string `json:"helm_status"`
+	Chart        string `json:"chart"`
+	ChartVersion string `json:"chart_version"`
+	Updated      string `json:"updated"`
+}
+
+// Releases lists releases without printing. An empty namespace means all.
+func Releases(namespace string) ([]ReleaseSummary, error) {
+	actionConfig, err := initActionConfig(namespace, false)
+	if err != nil {
+		return nil, err
+	}
+	list := action.NewList(actionConfig)
+	list.AllNamespaces = namespace == ""
+	list.StateMask = action.ListAll
+	releases, err := list.Run()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list releases: %w", err)
+	}
+	out := make([]ReleaseSummary, 0, len(releases))
+	for _, rel := range releases {
+		s := ReleaseSummary{Release: rel.Name, Namespace: rel.Namespace, Revision: rel.Version}
+		if rel.Info != nil {
+			s.HelmStatus = rel.Info.Status.String()
+			s.Updated = rel.Info.LastDeployed.UTC().Format(time.RFC3339)
+		}
+		if rel.Chart != nil && rel.Chart.Metadata != nil {
+			s.Chart, s.ChartVersion = rel.Chart.Metadata.Name, rel.Chart.Metadata.Version
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}

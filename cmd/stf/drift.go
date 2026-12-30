@@ -20,7 +20,7 @@ var driftCmd = &cobra.Command{
 		}
 		if driftOutputFormat == "json" {
 			return result.Run("stf drift", func() (any, error) {
-				report, err := terraform.PlanChanges(terraform.PlanOptions{Dir: driftDir})
+				report, err := terraform.PlanChanges(cmd.Context(), terraform.PlanOptions{Dir: driftDir})
 				if err != nil {
 					return nil, err
 				}

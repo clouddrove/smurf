@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/clouddrove/smurf/internal/ai"
@@ -11,7 +12,7 @@ import (
 func DetectDrift(dir string, useAI bool) error {
 	Info("Starting Terraform drift detection...")
 
-	report, err := PlanChanges(PlanOptions{Dir: dir})
+	report, err := PlanChanges(context.Background(), PlanOptions{Dir: dir})
 	if err != nil {
 		Error("Failed to check for drift: %v", err)
 		ai.AIExplainError(useAI, err.Error())
