@@ -1,6 +1,7 @@
 package stf
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/pterm/pterm"
@@ -57,6 +58,15 @@ func applyConfig(c *cobra.Command, args []string) error {
 	}
 	if len(cfg.Stf.Vars) > 0 && (varGiven || fileGiven) {
 		pterm.Warning.WithWriter(os.Stderr).Println("The flags replace stf.vars of smurf.yaml, which is not used.")
+	}
+	return nil
+}
+
+// rejectExpandedGlob catches --dir infra/* without quotes. The shell turns that
+// into one --dir and further arguments, and only the first directory would run.
+func rejectExpandedGlob(c *cobra.Command, args []string) error {
+	if len(args) > 0 && c.Flags().Changed("dir") {
+		return fmt.Errorf("unexpected argument %q: repeat --dir, or quote the pattern as in --dir 'infra/*'", args[0])
 	}
 	return nil
 }

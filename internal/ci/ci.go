@@ -100,11 +100,20 @@ func Output(name, value string) {
 	if strings.ContainsAny(name+value, "\r\n") {
 		return
 	}
-	path := os.Getenv("SMURF_OUTPUT_FILE")
-	if path == "" {
-		path = os.Getenv("GITHUB_OUTPUT")
+	appendTo(outputPath(), name+"="+value+"\n")
+}
+
+// OutputEnabled reports whether later steps can receive values, so callers can
+// skip work whose result would be discarded.
+func OutputEnabled() bool {
+	return outputPath() != ""
+}
+
+func outputPath() string {
+	if path := os.Getenv("SMURF_OUTPUT_FILE"); path != "" {
+		return path
 	}
-	appendTo(path, name+"="+value+"\n")
+	return os.Getenv("GITHUB_OUTPUT")
 }
 
 func appendTo(path, text string) {

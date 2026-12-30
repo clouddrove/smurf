@@ -21,6 +21,10 @@ smurf stf plan [flags]
     # Specify a custom directory
     smurf stf plan --dir=/path/to/terraform/files
 
+    # Several directories: repeat --dir, or quote a glob
+    smurf stf plan --dir='infra/*'
+    smurf stf plan --dir=network --dir=database --parallel=2
+
     # Plan for destroy
     smurf stf plan --destroy
 
@@ -54,10 +58,11 @@ smurf stf plan [flags]
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --destroy                Generate a destroy plan
       --detailed-exitcode      Return exit code 2 when changes are pending (0 = no changes, 1 = error)
-      --dir string             Specify the directory containing Terraform files (default ".")
+      --dir stringArray        Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])
   -h, --help                   help for plan
       --out string             Path to save the generated execution plan
   -o, --output string          output format (table|json) (default "table")
+      --parallel int           How many directories to plan at the same time (default 4)
       --refresh                Update state prior to checking for differences (default true)
       --state string           Path to read and save the Terraform state
       --target stringArray     Target specific resources, modules, or resources in modules

@@ -146,6 +146,16 @@ commands need no changes to their logging. `terraform.PlanChanges` builds the
 report and drops `no-op` entries: `resource_changes` lists every resource, so
 its length never means "changed". Attribute values are left out on purpose.
 
+`stf plan` and `stf drift` take several directories: `--dir` repeated, or a
+quoted glob. `internal/terraform/multi.go` runs them, `--parallel` at a time, and
+prints each as one block. `SeveralDirs` decides by how `--dir` was written, not
+by how many directories match, so the JSON shape (`data.directories`) does not
+flip when a directory is added. One plain `--dir` takes the old path unchanged.
+Never call `Info` or `Success` from the goroutines: their output would mix.
+
+`stf plan` publishes `has_changes` and `has_destructions` through `ci.Output`,
+and publishes neither when any directory failed.
+
 ## MCP server
 
 `internal/mcpserver` holds the tools and `cmd/mcp.go` starts them on stdio.

@@ -61,6 +61,8 @@ Then ask, for example, "why is the `api` release in `prod` failing?".
 }
 ```
 
+With several directories, `stf plan` and `stf drift` put a `directories` list in `data`. See [Several directories](stf.md#several-directories).
+
 Fields may be added at any time. `schema_version` changes only when a field is removed or changes meaning.
 
 ```bash

@@ -19,9 +19,14 @@ func DetectDrift(opts PlanOptions, useAI bool) error {
 		return err
 	}
 
+	printDrift(report)
+	return nil
+}
+
+func printDrift(report *PlanReport) {
 	if !report.HasChanges {
 		Success("No drift detected. Your infrastructure is in sync.")
-		return nil
+		return
 	}
 
 	Warn("Drift detected in your infrastructure:")
@@ -32,5 +37,4 @@ func DetectDrift(opts PlanOptions, useAI bool) error {
 		fmt.Printf("  - output.%s: %s\n", o.Name, o.Action)
 	}
 	Warn("Run 'smurf stf apply' to reconcile.")
-	return nil
 }

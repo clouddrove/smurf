@@ -13,6 +13,9 @@ smurf stf drift [flags]
 	smurf stf drift
 	smurf stf drift --dir=/path/to/terraform
 
+	# Several directories: repeat --dir, or quote a glob
+	smurf stf drift --dir='infra/*'
+
 	# One JSON document on stdout, for scripts and AI agents (logs go to stderr)
 	smurf stf drift -o json
 	
@@ -22,9 +25,10 @@ smurf stf drift [flags]
 
 ```
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --dir string             Specify the directory containing Terraform configuration (default ".")
+      --dir stringArray        Specify the directory containing Terraform configuration (can be repeated, or a quoted glob such as 'infra/*') (default [.])
   -h, --help                   help for drift
   -o, --output string          output format (table|json) (default "table")
+      --parallel int           How many directories to check at the same time (default 4)
       --var stringArray        Specify a variable in 'NAME=VALUE' format
       --var-file stringArray   Specify a file containing variables
 ```

@@ -47,3 +47,17 @@ func TestApplyConfig_FlagsReplaceTheirSetting(t *testing.T) {
 		})
 	}
 }
+
+func TestRejectExpandedGlob(t *testing.T) {
+	c := &cobra.Command{Use: "plan"}
+	c.Flags().StringArray("dir", []string{"."}, "")
+	if err := rejectExpandedGlob(c, []string{"x"}); err != nil {
+		t.Errorf("without --dir an argument is ignored as before: %v", err)
+	}
+	if err := c.ParseFlags([]string{"--dir", "infra/a"}); err != nil {
+		t.Fatal(err)
+	}
+	if rejectExpandedGlob(c, []string{"infra/b"}) == nil {
+		t.Error("infra/b would be left out without a word")
+	}
+}
