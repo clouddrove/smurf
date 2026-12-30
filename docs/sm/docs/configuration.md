@@ -53,6 +53,7 @@ sdkr:
 | `awsSecretKey` | string | Reserved for AWS secret access key; same caveat as `awsAccessKey` above. |
 | `awsRegion` | string | Reserved for AWS region; same caveat as `awsAccessKey` above. |
 | `dockerfile` | string | Reserved for a Dockerfile path. Currently only interpolated; no command reads it back. Use the `--file`/`-f` flag (or its default of `Dockerfile` in the build context) instead. |
+| `cache` | string | Image reference that keeps the build cache in a registry, used by `build`, every `provision-*` command and `smurf deploy` when `--cache` is not passed. |
 | `awsECR` | bool | When `true`, `smurf deploy` pushes to AWS ECR. |
 | `dockerHub` | bool | When `true`, `smurf deploy` pushes to Docker Hub. |
 | `ghcrRepo` | bool | When `true`, `smurf deploy` pushes to GitHub Container Registry. |
@@ -90,6 +91,7 @@ sdkr:
   awsSecretKey: "${AWS_SECRET_ACCESS_KEY}"
   awsRegion: "us-east-1"
   dockerfile: "Dockerfile"
+  cache: "ghcr.io/my-org/my-application:buildcache"
   awsECR: false
   dockerHub: false
   ghcrRepo: false

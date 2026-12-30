@@ -10,6 +10,25 @@ import (
 
 var BuildKit bool
 
+// BuildCache backs the --cache flag of the commands that build an image.
+var BuildCache string
+
+// BuildCacheRef returns the registry cache for a build: the --cache flag, or
+// sdkr.cache from smurf.yaml. Building without a smurf.yaml is normal.
+func BuildCacheRef() (string, error) {
+	if BuildCache != "" {
+		return BuildCache, nil
+	}
+	if _, err := os.Stat(FileName); os.IsNotExist(err) {
+		return "", nil
+	}
+	config, err := LoadConfig(FileName)
+	if err != nil {
+		return "", err
+	}
+	return config.Sdkr.Cache, nil
+}
+
 // Config represents the structure of the configuration file
 func LoadConfig(filePath string) (*Config, error) {
 	data, err := os.ReadFile(filePath)
@@ -72,6 +91,7 @@ func expandConfigEnv(config *Config) {
 	config.Sdkr.AwsSecretKey = expandBracedEnv(config.Sdkr.AwsSecretKey)
 	config.Sdkr.AwsRegion = expandBracedEnv(config.Sdkr.AwsRegion)
 	config.Sdkr.Dockerfile = expandBracedEnv(config.Sdkr.Dockerfile)
+	config.Sdkr.Cache = expandBracedEnv(config.Sdkr.Cache)
 
 	config.Selm.ReleaseName = expandBracedEnv(config.Selm.ReleaseName)
 	config.Selm.Namespace = expandBracedEnv(config.Selm.Namespace)

@@ -76,7 +76,13 @@ var provisionAcrCmd = &cobra.Command{
 			configs.DockerfilePath = filepath.Join(configs.ContextDir, configs.DockerfilePath)
 		}
 
+		cache, err := configs.BuildCacheRef()
+		if err != nil {
+			return err
+		}
+
 		buildOpts := docker.BuildOptions{
+			Cache:          cache,
 			ContextDir:     configs.ContextDir,
 			DockerfilePath: configs.DockerfilePath,
 			NoCache:        configs.NoCache,
@@ -154,5 +160,6 @@ func init() {
 	provisionAcrCmd.Flags().BoolVarP(&configs.ConfirmAfterPush, "yes", "y", false, "Push the image to ACR without confirmation")
 	provisionAcrCmd.Flags().BoolVarP(&configs.DeleteAfterPush, "delete", "d", false, "Delete the local image after pushing")
 	provisionAcrCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
+	addCacheFlag(provisionAcrCmd)
 	sdkrCmd.AddCommand(provisionAcrCmd)
 }

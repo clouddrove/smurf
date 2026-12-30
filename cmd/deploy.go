@@ -160,7 +160,13 @@ func prepareDockerBuild() (docker.BuildOptions, error) {
 		return docker.BuildOptions{}, err
 	}
 
+	cache, err := configs.BuildCacheRef()
+	if err != nil {
+		return docker.BuildOptions{}, err
+	}
+
 	return docker.BuildOptions{
+		Cache:          cache,
 		ContextDir:     contextDir,
 		DockerfilePath: dockerfilePath,
 		NoCache:        configs.NoCache,

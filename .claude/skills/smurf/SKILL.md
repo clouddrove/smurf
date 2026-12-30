@@ -39,7 +39,7 @@ sdkr:
   github_username / github_token
   provisionAcrRegistryName / provisionAcrResourceGroup / provisionAcrSubscriptionID
   provisionGcrProjectID / google_application_credentials
-  imageName / targetImageTag / dockerfile
+  imageName / targetImageTag / dockerfile / cache
   awsAccessKey / awsSecretKey / awsRegion
   awsECR / dockerHub / ghcrRepo / gcpRepo   # booleans selecting the registry
 selm:
@@ -75,7 +75,11 @@ daemon older than the SDK's default API version.
 | `sdkr provision-hub\|-acr\|-ecr\|-gcp\|-ghcr` | build + scan + push for one registry |
 
 Useful build flags: `--file`, `--context`, `--no-cache`, `--build-arg`,
-`--target`, `--platform`, `--buildkit`, `--timeout`.
+`--target`, `--platform`, `--cache`, `--buildkit`, `--timeout`.
+
+BuildKit runs whenever buildx is installed (`internal/docker/buildkit.go`); the
+classic builder is the fallback. `--cache REF`, or `sdkr.cache`, stores the
+layers in a registry so a fresh runner reuses them.
 
 ### selm — Helm (21)
 

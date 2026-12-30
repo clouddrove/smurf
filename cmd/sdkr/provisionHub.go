@@ -97,7 +97,13 @@ var provisionHubCmd = &cobra.Command{
 			configs.DockerfilePath = filepath.Join(configs.ContextDir, configs.DockerfilePath)
 		}
 
+		cache, err := configs.BuildCacheRef()
+		if err != nil {
+			return err
+		}
+
 		buildOpts := docker.BuildOptions{
+			Cache:          cache,
 			DockerfilePath: configs.DockerfilePath,
 			NoCache:        configs.NoCache,
 			BuildArgs:      buildArgsMap,
@@ -207,5 +213,6 @@ func init() {
 	)
 	provisionHubCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
+	addCacheFlag(provisionHubCmd)
 	sdkrCmd.AddCommand(provisionHubCmd)
 }

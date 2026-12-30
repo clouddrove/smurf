@@ -24,6 +24,7 @@ RUN apk add --no-cache \
     git \
     jq \
     docker-cli \
+    docker-cli-buildx \
     aws-cli \
     python3
 
