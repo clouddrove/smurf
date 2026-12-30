@@ -22,6 +22,7 @@ RUN apk add --no-cache \
     curl \
     unzip \
     git \
+    jq \
     docker-cli \
     aws-cli \
     python3

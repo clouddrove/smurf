@@ -1,0 +1,106 @@
+# Use smurf in any CI system
+
+smurf is one binary and one container image, so it runs the same way everywhere. Configuration comes from `smurf.yaml`, flags and environment variables, never from the CI system.
+
+| CI system | How to run smurf | Where failures show up |
+|---|---|---|
+| GitHub Actions | `clouddrove/smurf` action | Annotations and job summary |
+| GitLab CI | Container image | Log and report file |
+| CircleCI | Container image | Log and report file |
+| Jenkins | Container image | Log and report file |
+| Anything else | Container image or binary | Log and report file |
+
+The image is `ghcr.io/clouddrove/smurf`, for `linux/amd64`. It includes Terraform, Trivy, the Docker CLI, the AWS CLI and gcloud. On ARM runners, install the binary instead.
+
+Pin a version, such as `ghcr.io/clouddrove/smurf:v1.3.0`, so that a pipeline does not change on its own.
+
+## Failure report
+
+Set `SMURF_SUMMARY_FILE` to an absolute path, and smurf writes a Markdown report there when a Helm release fails: each unhealthy pod, its state and the reason. The file is created only if there is something to report. On GitHub Actions this goes to the job summary and needs no setup.
+
+`SMURF_SUMMARY_FILE` and `jq` in the image need a smurf release newer than v1.3.0.
+
+## GitLab CI
+
+```yaml
+plan:
+  image:
+    name: ghcr.io/clouddrove/smurf:v1.3.0
+    entrypoint: [""]
+  variables:
+    SMURF_SUMMARY_FILE: $CI_PROJECT_DIR/smurf-summary.md
+  script:
+    - smurf stf init --dir infra
+    - smurf stf plan --dir infra
+  artifacts:
+    when: always
+    paths: [smurf-summary.md]
+```
+
+## CircleCI
+
+```yaml
+version: 2.1
+jobs:
+  plan:
+    docker:
+      - image: ghcr.io/clouddrove/smurf:v1.3.0
+    environment:
+      SMURF_SUMMARY_FILE: /tmp/smurf-summary.md
+    steps:
+      - checkout
+      - run: smurf stf init --dir infra
+      - run: smurf stf plan --dir infra
+      - store_artifacts:
+          path: /tmp/smurf-summary.md
+workflows:
+  main:
+    jobs: [plan]
+```
+
+## Jenkins
+
+Needs the Docker Pipeline plugin.
+
+```groovy
+pipeline {
+  agent {
+    docker {
+      image 'ghcr.io/clouddrove/smurf:v1.3.0'
+      args '--entrypoint='
+    }
+  }
+  environment {
+    HOME = "${WORKSPACE}"
+    SMURF_SUMMARY_FILE = "${WORKSPACE}/smurf-summary.md"
+  }
+  stages {
+    stage('Plan') {
+      steps {
+        sh 'smurf stf init --dir infra'
+        sh 'smurf stf plan --dir infra'
+      }
+    }
+  }
+  post {
+    always { archiveArtifacts artifacts: 'smurf-summary.md', allowEmptyArchive: true }
+  }
+}
+```
+
+`HOME` is set because Jenkins runs the container as its own user, which has no home directory in the image.
+
+## Stop on destructive changes
+
+This works in any system, because the plan is one JSON document on stdout. It needs `jq`.
+
+```bash
+smurf stf plan --dir infra -o json > plan.json
+jq -e '.data.summary.delete == 0 and .data.summary.replace == 0' plan.json
+```
+
+See [AI agents and automation](ai-agents.md) for the format and exit codes.
+
+## Building images
+
+`smurf sdkr` talks to a Docker daemon, so the job needs one: `docker:dind` as a service on GitLab, `setup_remote_docker` on CircleCI, or the host socket on Jenkins. Access to the host socket is equivalent to root on that host, so use it only on runners you trust.

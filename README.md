@@ -180,6 +180,11 @@ $ smurf selm upgrade api ./chart --namespace prod --ai
 3. Re-run the upgrade
 ```
 
+### In any CI system
+
+GitHub Actions, GitLab CI, CircleCI, Jenkins or anything that runs a container.
+See [Use smurf in any CI system](docs/sm/docs/ci.md) for ready-made examples.
+
 ### For AI agents
 
 `smurf mcp` lets Claude Code, Cursor, Copilot and other agents inspect your

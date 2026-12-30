@@ -57,4 +57,14 @@ jobs:
             aws --version
             docker --version
             git --version
+            jq --version
           '
+
+      # The image is also used as a job image by GitLab CI and others, which
+      # start a shell in it, and by scripts that read JSON from stdout.
+      - name: Smoke test the entrypoint
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm smurf:ci sh -c 'echo ok')" = ok
+          docker run --rm smurf:ci stf plan -o json --dir /nope 2>/dev/null > out.json || true
+          jq -e '.schema_version == 1 and .status == "error"' out.json

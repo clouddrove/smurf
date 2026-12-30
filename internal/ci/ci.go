@@ -85,11 +85,11 @@ func annotateTo(w interface{ WriteString(string) (int, error) }, level Level, ti
 // top of the run. Failures are ignored on purpose: a summary that cannot be
 // written is not a reason to fail a deploy that otherwise succeeded.
 func Summary(markdown string) {
-	path := os.Getenv("GITHUB_STEP_SUMMARY")
+	path := summaryPath()
 	if path == "" {
 		return
 	}
-	// The runner always provides an absolute path. Refusing anything else keeps
+	// GitHub always provides an absolute path. Refusing anything else keeps
 	// a stray relative value from writing into the working directory, which for
 	// smurf could mean a chart or Terraform directory.
 	if !filepath.IsAbs(path) {
@@ -114,7 +114,16 @@ func Summary(markdown string) {
 // SummaryEnabled reports whether a job summary destination exists. Callers use
 // it to skip assembling markdown that would be discarded.
 func SummaryEnabled() bool {
-	return os.Getenv("GITHUB_STEP_SUMMARY") != ""
+	return summaryPath() != ""
+}
+
+// summaryPath is where the summary goes. SMURF_SUMMARY_FILE gives CI systems
+// without a job summary the same report as a file they can keep as an artifact.
+func summaryPath() string {
+	if path := os.Getenv("SMURF_SUMMARY_FILE"); path != "" {
+		return path
+	}
+	return os.Getenv("GITHUB_STEP_SUMMARY")
 }
 
 // Table renders a markdown table, or an empty string when there are no rows so
