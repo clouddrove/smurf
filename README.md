@@ -35,7 +35,7 @@ any OpenAI-compatible provider with your own key.
 </p>
 
 <p align="center">
-Smurf is a Go CLI that wraps Docker, Helm, Kubernetes and Terraform behind one consistent interface, using each tool's native Go SDK instead of shelling out. One binary, one config file, unified commands: build and push images to any major registry, install and upgrade Helm releases, plan and apply Terraform, or chain the whole pipeline with a single <code>smurf deploy</code>. When something fails, <code>--ai</code> explains why in plain terms, and in GitHub Actions the cause is published to the job summary rather than buried in the log. Less context switching, fewer one-off scripts, the same commands locally and in CI.
+Smurf is a Go CLI that wraps Docker, Helm, Kubernetes and Terraform behind one consistent interface, using the Go SDKs of Docker and Helm and your installed Terraform. One binary, one config file, unified commands: build and push images to any major registry, install and upgrade Helm releases, plan and apply Terraform, or chain the whole pipeline with a single <code>smurf deploy</code>. When something fails, <code>--ai</code> explains why in plain terms, and in GitHub Actions the cause is published to the job summary rather than buried in the log. Less context switching, fewer one-off scripts, the same commands locally and in CI.
 </p>
 
 <p align="center">
@@ -107,7 +107,7 @@ See the [installation guide](docs/sm/docs/installation.md) for building from sou
 ## Quickstart 🏁
 
 ```bash
-# Scaffold a smurf.yaml with both sdkr and selm sections (0600, refuses to overwrite)
+# Write a starter smurf.yaml with both sdkr and selm sections (0600, refuses to overwrite)
 smurf init
 
 # Build the Docker image described in smurf.yaml
@@ -203,9 +203,25 @@ infrastructure through smurf. Every tool is read-only.
 claude mcp add smurf -- smurf mcp
 ```
 
-Ask "why is the api release in prod failing?" and the agent gets the failing pods
-and the reason. Scripts can use `-o json` on `stf plan`, `stf drift`,
-`selm upgrade` and `deploy`. See [AI agents and automation](docs/sm/docs/ai-agents.md).
+| Ask | Tool |
+|---|---|
+| Why is the `api` release in `prod` failing? | `helm_status` |
+| What is deployed, and at which version? | `helm_list` |
+| What would an apply change? | `terraform_plan` |
+| Does the real infrastructure still match the code? | `terraform_drift` |
+| Which vulnerabilities does this image have? | `docker_scan` |
+
+Scripts get the same answers with `-o json`: one document on stdout, logs on
+stderr.
+
+```console
+$ smurf stf plan -o json 2>/dev/null | jq -c .data.summary
+{"create":1,"update":0,"replace":0,"delete":0,"other":0}
+```
+
+[AGENTS.md](AGENTS.md) tells an agent how to use smurf safely and how to work on
+this repository, and [llms.txt](llms.txt) lists the documentation. Details:
+[AI agents and automation](docs/sm/docs/ai-agents.md).
 
 ### Free and offline
 

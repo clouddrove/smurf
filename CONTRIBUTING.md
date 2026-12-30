@@ -4,7 +4,7 @@ Thanks for your interest in contributing. This guide covers the development setu
 
 ## Development setup
 
-Requirements: Go 1.26 or newer, make, and git. Docker, Helm (a reachable cluster), and Terraform are only needed for integration tests.
+Requirements: Go 1.27 or newer, make, and git. Docker, Helm (a reachable cluster), and Terraform are only needed for integration tests.
 
 ```bash
 git clone https://github.com/clouddrove/smurf.git

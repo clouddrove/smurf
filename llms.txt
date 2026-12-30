@@ -1,11 +1,12 @@
 # Smurf
 
-> Smurf is a Go CLI that wraps Docker, Helm, and Terraform behind one consistent interface, using each tool's native Go SDK. It has three command groups (sdkr for Docker, selm for Helm, stf for Terraform), a top-level `smurf deploy` pipeline driven by a `smurf.yaml` config file, and ships as a binary, a Homebrew formula, a Docker image (ghcr.io/clouddrove/smurf), and a GitHub Action.
+> Smurf is a Go CLI that wraps Docker, Helm, and Terraform behind one consistent interface, using the Go SDKs of Docker and Helm 4 and the installed Terraform. It has three command groups (sdkr for Docker, selm for Helm, stf for Terraform), a top-level `smurf deploy` pipeline driven by a `smurf.yaml` config file, and ships as a binary, a Homebrew formula, a Docker image (ghcr.io/clouddrove/smurf), and a GitHub Action.
 
-Key facts: credentials and defaults fall back to `smurf.yaml` when flags or environment variables are missing; config values support `${ENV_VAR}` interpolation (braced form only); `stf provision` requires `--auto-approve` to apply; `stf plan`, `stf drift`, `selm upgrade` and `deploy` accept `-o json` and print one JSON document on stdout with logs on stderr; provision commands prompt for push confirmation on a TTY unless `--yes` is passed.
+Key facts: credentials and defaults fall back to `smurf.yaml` when flags or environment variables are missing; config values support `${ENV_VAR}` interpolation (braced form only); `stf provision` requires `--auto-approve` to apply; `stf plan`, `stf drift`, `selm upgrade` and `deploy` accept `-o json` and print one JSON document on stdout with logs on stderr; `smurf mcp` is a read-only MCP server with the tools `helm_status`, `helm_list`, `terraform_plan`, `terraform_drift` and `docker_scan`; releases made by Helm 3 can be managed; `sdkr scan --fail-on high` exits 1 on vulnerabilities; every push reports the image digest; exit codes are 0 for success, 1 for failure and 2 for `stf plan --detailed-exitcode` with changes pending; provision commands prompt for push confirmation on a TTY unless `--yes` is passed.
 
 ## Docs
 
+- [Instructions for AI agents](https://github.com/clouddrove/smurf/blob/master/AGENTS.md): how to use smurf safely and how to change it
 - [Use smurf in any CI system](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/ci.md): GitLab CI, CircleCI, Jenkins and GitHub Actions examples
 - [AI agents and automation](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/ai-agents.md): the read-only MCP server (`smurf mcp`), JSON output and exit codes
 - [README](https://github.com/clouddrove/smurf/blob/master/README.md): overview, installation methods, quickstart, feature summary

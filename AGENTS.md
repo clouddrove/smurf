@@ -1,0 +1,28 @@
+# Instructions for AI agents
+
+Smurf is a Go CLI that puts Docker (`sdkr`), Helm (`selm`) and Terraform (`stf`) behind one interface.
+
+## Using smurf
+
+- To inspect, prefer the MCP server: `smurf mcp`. All of its tools are read-only.
+- In a shell, add `-o json` to `stf plan`, `stf drift`, `selm upgrade`, `deploy`, `sdkr scan`, `selm status`, `selm list` and `selm history`. Stdout then holds one document, and logs go to stderr.
+- Trust the exit code: `0` is success and `1` is failure. `stf plan --detailed-exitcode` returns `2` when changes are pending.
+- Look before you change anything:
+
+| Before | Run |
+|---|---|
+| `smurf stf apply` | `smurf stf plan --out reviewed.tfplan`, then `smurf stf apply reviewed.tfplan` |
+| `smurf selm upgrade` | `smurf selm template` with the same `--values` files, and `smurf selm status` |
+| `smurf sdkr push` | `smurf sdkr scan <image> --fail-on high` |
+
+- Ask the person before you run `apply`, `destroy`, `upgrade`, `rollback`, `uninstall`, `push` or `deploy`, or add `--auto-approve` or `--yes`. Check the Kubernetes context and the cloud account first.
+- A plan file and `stf show --json` contain secrets in clear text. Do not print or commit them.
+
+## Changing smurf
+
+- `cmd/` holds Cobra commands without business logic. `internal/` holds the logic and never imports Cobra.
+- `make` builds, `make test` runs the unit tests, and `make vet` checks the code.
+- After changing a command, run `make docs`. The files in `docs/sm/docs/cli` are generated.
+- Start other programs with `utils.Command`, not `exec.Command`.
+- Every action on Helm goes through `newActionConfig` in `internal/helm/engine.go`. That file also holds the choices that keep Helm 3 releases working.
+- The full command reference, test layers and known pitfalls are in [.claude/skills/smurf/SKILL.md](.claude/skills/smurf/SKILL.md). The rules for pull requests are in [CONTRIBUTING.md](CONTRIBUTING.md).
