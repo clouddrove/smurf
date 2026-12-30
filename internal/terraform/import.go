@@ -90,7 +90,7 @@ func Import(address, id, dir string, vars, varFiles []string,
 	Info("Resource with ID %s has been added to Terraform state", id)
 
 	Info("Next steps:")
-	Info("  1. Review the state: smurf stf state list | grep %s", address)
+	Info("  1. Review the state: smurf stf state-list | grep %s", address)
 	Info("  2. Update your configuration to match the imported resource")
 	Info("  3. Run 'smurf stf plan' to verify there are no differences")
 

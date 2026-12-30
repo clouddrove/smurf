@@ -184,11 +184,11 @@ func HelmUpgrade(
 	upgradeEndTime := time.Now()
 	upgradeDuration := upgradeEndTime.Sub(upgradeStartTime).Round(time.Second)
 
-	// Handle successful upgrade
-	fmt.Printf("\n✅ Upgrade completed successfully (took %s)\n", upgradeDuration)
+	// Helm accepting the release says nothing about its pods, so success is only
+	// announced once they have been checked.
+	fmt.Printf("\n📨 Release sent to the cluster (took %s). Checking its pods...\n", upgradeDuration)
 
 	// IMPORTANT: Wait for pods to settle before checking status
-	fmt.Printf("\n⏳ Waiting for pods to stabilize...\n")
 	time.Sleep(5 * time.Second) // Increased wait time
 
 	// Now check the final pod status
@@ -234,7 +234,11 @@ func HelmUpgrade(
 
 	// Print total time
 	totalDuration := time.Since(startTime).Round(time.Second)
-	fmt.Printf("\n⏱️  Total upgrade time: %s\n", totalDuration)
+	if skipVerify {
+		fmt.Printf("\n⚠️  %s revision %d was applied in %s. Readiness was not checked (--skip-verify).\n", releaseName, rel.Version, totalDuration)
+	} else {
+		fmt.Printf("\n✅ %s revision %d is healthy in namespace %s (took %s)\n", releaseName, rel.Version, namespace, totalDuration)
+	}
 
 	return nil
 }
@@ -1369,12 +1373,11 @@ func printFinalPodStatus(namespace, releaseName string, debug bool) error {
 		return nil
 	}
 
-	fmt.Printf("\n📊 Final Pod Status for release '%s':\n", releaseName)
-	fmt.Println(strings.Repeat("=", 80))
+	fmt.Println("\n📊 Pods")
 
 	// Create detailed table
 	tableData := pterm.TableData{
-		{"POD NAME", "STATUS", "READY", "RESTARTS", "AGE", "NODE", "CONDITIONS"},
+		{"POD NAME", "STATUS", "READY", "RESTARTS", "AGE"},
 	}
 
 	var failedPods []string
@@ -1397,32 +1400,12 @@ func printFinalPodStatus(namespace, releaseName string, debug bool) error {
 		// Determine pod status (like kubectl)
 		status := getKubectlLikeStatus(pod)
 
-		// Get node name
-		nodeName := pod.Spec.NodeName
-		if nodeName == "" {
-			nodeName = none
-		}
-
-		// Get condition summary
-		conditions := []string{}
-		for _, cond := range pod.Status.Conditions {
-			if cond.Status == corev1.ConditionTrue {
-				conditions = append(conditions, string(cond.Type))
-			}
-		}
-		conditionStr := strings.Join(conditions, ",")
-		if conditionStr == "" {
-			conditionStr = "-"
-		}
-
 		tableData = append(tableData, []string{
 			pod.Name,
 			status,
 			fmt.Sprintf("%d/%d", readyContainers, totalContainers),
 			fmt.Sprintf("%d", getTotalRestarts(pod)),
 			age.String(),
-			nodeName,
-			conditionStr,
 		})
 
 		// Categorize pods for summary.
@@ -1471,25 +1454,13 @@ func printFinalPodStatus(namespace, releaseName string, debug bool) error {
 
 	pterm.DefaultTable.WithHasHeader().WithData(tableData).Render()
 
-	// Print summary with colors
-	fmt.Println("\n📋 Pod Status Summary:")
-	if len(runningPods) > 0 {
-		pterm.Success.Printf("  ✅ Running: %d pods\n", len(runningPods))
+	// Running and completed pods are in the table already. Only what needs
+	// attention is repeated, with the reason.
+	for _, pod := range pendingPods {
+		fmt.Printf("⏳ %s\n", pod)
 	}
-	if len(successfulPods) > 0 {
-		pterm.Success.Printf("  ✅ Completed/Succeeded: %d pods\n", len(successfulPods))
-	}
-	if len(pendingPods) > 0 {
-		pterm.Warning.Printf("  ⏳ Pending: %d pods\n", len(pendingPods))
-		for _, pod := range pendingPods {
-			pterm.Warning.Printf("     - %s\n", pod)
-		}
-	}
-	if len(failedPods) > 0 {
-		pterm.Error.Printf("  ❌ Failed: %d pods\n", len(failedPods))
-		for _, pod := range failedPods {
-			pterm.Error.Printf("     - %s\n", pod)
-		}
+	for _, pod := range failedPods {
+		fmt.Printf("❌ %s\n", pod)
 	}
 
 	// Only return error if there are failed pods (not just "not running")
@@ -1506,15 +1477,12 @@ func printFinalPodStatus(namespace, releaseName string, debug bool) error {
 
 	// If there are pending pods, return a warning but don't fail the overall operation
 	if len(pendingPods) > 0 && len(failedPods) == 0 {
-		fmt.Printf("\n⚠️  %d pods are still pending. This might be expected for some workloads.\n", len(pendingPods))
 		// Don't return error for pending pods as they might resolve
 		return nil
 	}
 
 	// Success case: all pods are either running, succeeded, or completed
 	if len(runningPods) > 0 || len(successfulPods) > 0 {
-		fmt.Printf("\n✅ All pods are in a healthy state (%d running, %d completed)\n",
-			len(runningPods), len(successfulPods))
 		return nil
 	}
 
