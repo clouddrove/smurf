@@ -11,6 +11,7 @@ require (
 	github.com/fatih/color v1.19.0
 	github.com/hashicorp/terraform-exec v0.26.0
 	github.com/hashicorp/terraform-json v0.29.0
+	github.com/moby/patternmatcher v0.6.1
 	github.com/pterm/pterm v0.12.85
 	github.com/sashabaranov/go-openai v1.44.0
 	github.com/spf13/cobra v1.10.2
