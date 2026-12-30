@@ -41,13 +41,11 @@ func Output(dir, format string, useAI bool) error {
 
 	if isTable {
 		tf.SetStdout(os.Stdout)
-		tf.SetStderr(os.Stderr)
 	} else {
 		// Keep the underlying `terraform` process' own stdout (e.g. the
 		// refresh progress text) off real stdout so it can't mix with the
 		// JSON document; discard it (outputs are read via tf.Output).
 		tf.SetStdout(io.Discard)
-		tf.SetStderr(os.Stderr)
 	}
 
 	if isTable {
@@ -55,10 +53,10 @@ func Output(dir, format string, useAI bool) error {
 	}
 	if err := tf.Refresh(context.Background()); err != nil {
 		if isTable {
-			pterm.Error.Printf("Error refreshing  state: %v\n", err)
+			pterm.Error.Println("Error refreshing state.")
 			ai.AIExplainError(useAI, err.Error())
 		}
-		return err
+		return tidyError(err)
 	}
 
 	outputs, err := tf.Output(context.Background())

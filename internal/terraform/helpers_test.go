@@ -259,7 +259,7 @@ func TestColorizeNoChanges(t *testing.T) {
 
 func TestBuildPlanOptions(t *testing.T) {
 	t.Run("counts options and rejects a missing var file", func(t *testing.T) {
-		_, err := buildPlanOptions(nil, []string{"/no/such/file.tfvars"}, nil, "")
+		_, err := buildPlanOptions("", nil, []string{"/no/such/file.tfvars"}, nil, "")
 		if err == nil {
 			t.Fatal("expected an error for a missing var file")
 		}
@@ -274,7 +274,7 @@ func TestBuildPlanOptions(t *testing.T) {
 		if err := os.WriteFile(vf, []byte("region = \"us\"\n"), 0o600); err != nil {
 			t.Fatalf("write: %v", err)
 		}
-		opts, err := buildPlanOptions([]string{"a=1", "b=2"}, []string{vf}, []string{"aws_s3_bucket.x"}, "terraform.tfstate")
+		opts, err := buildPlanOptions("", []string{"a=1", "b=2"}, []string{vf}, []string{"aws_s3_bucket.x"}, "terraform.tfstate")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -299,7 +299,7 @@ func TestBuildApplyOptions(t *testing.T) {
 
 func TestAddVarsAndFiles(t *testing.T) {
 	t.Run("missing var file errors", func(t *testing.T) {
-		_, err := addVarsAndFiles(nil, []string{"/no/such/file.tfvars"}, nil)
+		_, err := addVarsAndFiles("", nil, []string{"/no/such/file.tfvars"}, nil)
 		if err == nil || !strings.Contains(err.Error(), "variable file not found") {
 			t.Fatalf("expected missing-file error, got %v", err)
 		}
@@ -311,7 +311,7 @@ func TestAddVarsAndFiles(t *testing.T) {
 			t.Fatalf("write: %v", err)
 		}
 		base := []tfexec.ApplyOption{tfexec.Lock(true)}
-		opts, err := addVarsAndFiles([]string{"a=1"}, []string{vf}, base)
+		opts, err := addVarsAndFiles("", []string{"a=1"}, []string{vf}, base)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}

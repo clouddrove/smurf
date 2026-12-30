@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/clouddrove/smurf/internal/ai"
@@ -14,6 +13,9 @@ import (
 
 // ShowState displays the current Terraform state
 func ShowState(vars []string, varFiles []string, dir string, jsonOutput bool, useAI bool) error {
+	if jsonOutput {
+		defer logToStderr()()
+	}
 	Step("Initializing Terraform client for Show State...")
 	tf, err := GetTerraform(dir)
 	if err != nil {
@@ -66,6 +68,9 @@ func ShowState(vars []string, varFiles []string, dir string, jsonOutput bool, us
 
 // ShowResource displays a specific resource from the state
 func ShowResource(resourceAddr string, vars []string, varFiles []string, dir string, jsonOutput bool, useAI bool) error {
+	if jsonOutput {
+		defer logToStderr()()
+	}
 	Step("Initializing Terraform client for Show Resource...")
 	tf, err := GetTerraform(dir)
 	if err != nil {
@@ -131,6 +136,9 @@ func ShowResource(resourceAddr string, vars []string, varFiles []string, dir str
 
 // ShowPlan displays details of a saved plan file
 func ShowPlan(planFile string, vars []string, varFiles []string, dir string, jsonOutput bool, useAI bool) error {
+	if jsonOutput {
+		defer logToStderr()()
+	}
 	Step("Initializing Terraform client for Show Plan...")
 	tf, err := GetTerraform(dir)
 	if err != nil {
@@ -139,11 +147,10 @@ func ShowPlan(planFile string, vars []string, varFiles []string, dir string, jso
 		return err
 	}
 
-	// Check if plan file exists
-	if _, err := os.Stat(planFile); os.IsNotExist(err) {
-		Error("Plan file not found: %s", planFile)
-		ai.AIExplainError(useAI, fmt.Sprintf("Plan file not found: %s", planFile))
-		return fmt.Errorf("plan file not found: %s", planFile)
+	planFile, err = resolveFile("plan file", dir, planFile)
+	if err != nil {
+		ai.AIExplainError(useAI, err.Error())
+		return err
 	}
 
 	Step("Showing plan from file: %s", planFile)
@@ -157,12 +164,14 @@ func ShowPlan(planFile string, vars []string, varFiles []string, dir string, jso
 	}
 
 	if jsonOutput {
-		// Get raw JSON output
-		output, err := tf.ShowPlanFileRaw(context.Background(), planFile)
+		plan, err := tf.ShowPlanFile(context.Background(), planFile)
 		if err != nil {
-			Error("Failed to read plan: %v", err)
 			ai.AIExplainError(useAI, err.Error())
-			return err
+			return tidyError(err)
+		}
+		output, err := json.MarshalIndent(plan, "", "  ")
+		if err != nil {
+			return fmt.Errorf("failed to encode plan: %w", err)
 		}
 		fmt.Println(string(output))
 	} else {

@@ -42,6 +42,7 @@ var planCmd = &cobra.Command{
 					return nil, err
 				}
 				hasChanges = report.HasChanges
+				terraform.PublishPlanSummary(planDir, report)
 				return report, nil
 			})
 		} else {

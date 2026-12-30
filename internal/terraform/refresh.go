@@ -32,7 +32,11 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 
 	// Handle variable files
 	if varFiles != nil {
-		for _, vf := range varFiles {
+		files, err := resolveVarFiles(dir, varFiles)
+		if err != nil {
+			return err
+		}
+		for _, vf := range files {
 			Info("Using variable file: %s", vf)
 			applyOptions = append(applyOptions, tfexec.VarFile(vf))
 		}
@@ -58,10 +62,9 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	// Execute refresh
 	err = tf.Refresh(context.Background(), applyOptions...)
 	if err != nil {
-		Error("Terraform refresh failed: %v", err)
-		Error("The above error occurred while Terraform attempted to refresh the state file.")
+		Error("Terraform refresh failed.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 
 	// Display updated state info

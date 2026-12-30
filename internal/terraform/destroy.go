@@ -25,10 +25,16 @@ func Destroy(approve bool, lock bool,
 
 	Info("Preparing Terraform destroy operation in directory: %s", dir)
 
+	planFile, removePlan, err := privatePlanFile()
+	if err != nil {
+		return err
+	}
+	defer removePlan()
+
 	// Build plan options
 	planOptions := []tfexec.PlanOption{
 		tfexec.Destroy(true),
-		tfexec.Out("plan.out"),
+		tfexec.Out(planFile),
 	}
 
 	if len(vars) > 0 {
@@ -41,38 +47,38 @@ func Destroy(approve bool, lock bool,
 
 	if len(varFiles) > 0 {
 		Info("Loading %d variable file(s)...", len(varFiles))
-		for _, vf := range varFiles {
-			if _, err := os.Stat(vf); os.IsNotExist(err) {
-				Error("Variable file not found: %s", vf)
-				ai.AIExplainError(useAI, err.Error())
-				return fmt.Errorf("variable file not found: %s", vf)
-			}
+		files, err := resolveVarFiles(dir, varFiles)
+		if err != nil {
+			ai.AIExplainError(useAI, err.Error())
+			return err
+		}
+		for _, vf := range files {
 			Info("Using var-file: %s", vf)
 			planOptions = append(planOptions, tfexec.VarFile(vf))
 		}
 	}
 
 	// Generate destroy plan
-	_, err = tf.Plan(context.Background(), planOptions...)
+	hasChanges, err := tf.Plan(context.Background(), planOptions...)
 	if err != nil {
-		Error("Failed to generate destroy plan: %v", err)
+		Error("Failed to generate destroy plan.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 
-	show, err := tf.ShowPlanFile(context.Background(), "plan.out")
+	show, err := tf.ShowPlanFile(context.Background(), planFile)
 	if err != nil {
 		Error("Failed to parse plan: %v", err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
 
-	if len(show.ResourceChanges) == 0 {
+	if !hasChanges {
 		Warn("No resources to destroy.")
 		return nil
 	}
 
-	planDetail, err := tf.ShowPlanFileRaw(context.Background(), "plan.out")
+	planDetail, err := tf.ShowPlanFileRaw(context.Background(), planFile)
 	if err != nil {
 		Error("Failed to show plan details: %v", err)
 		ai.AIExplainError(useAI, err.Error())
@@ -100,20 +106,19 @@ func Destroy(approve bool, lock bool,
 	}
 
 	tf.SetStdout(os.Stdout)
-	tf.SetStderr(os.Stderr)
 
 	// Build apply options for destroy
 	applyOptions := []tfexec.ApplyOption{
 		tfexec.Destroy(true),
-		tfexec.DirOrPlan("plan.out"),
+		tfexec.DirOrPlan(planFile),
 		tfexec.Lock(lock),
 	}
 
 	err = tf.Apply(context.Background(), applyOptions...)
 	if err != nil {
-		Error("Terraform destroy failed: %v", err)
+		Error("Terraform destroy failed.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 
 	destroyed := 0

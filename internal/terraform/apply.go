@@ -35,8 +35,6 @@ func Apply(approve bool, vars []string,
 	dir string, targets []string,
 	state string, useAI bool) error {
 
-	defer cleanupPlanFile()
-
 	Step("Initializing Terraform client...")
 	tf, err := initTerraform(dir, useAI)
 	if err != nil {
@@ -45,7 +43,13 @@ func Apply(approve bool, vars []string,
 		return err
 	}
 
-	planOptions, err := buildPlanOptions(vars, varFiles, targets, state)
+	planFile, removePlan, err := privatePlanFile()
+	if err != nil {
+		return err
+	}
+	defer removePlan()
+
+	planOptions, err := buildPlanOptions(dir, vars, varFiles, targets, state)
 	if err != nil {
 		Error("Failed to build plan: %v", err)
 		ai.AIExplainError(useAI, err.Error())
@@ -54,21 +58,21 @@ func Apply(approve bool, vars []string,
 
 	// Generate Plan
 	Step("Generating Terraform plan...")
-	_, err = tf.Plan(context.Background(), append(planOptions, tfexec.Out("plan.out"))...)
+	hasChanges, err := tf.Plan(context.Background(), append(planOptions, tfexec.Out(planFile))...)
 	if err != nil {
-		Error("Failed to generate plan: %v", err)
+		Error("Failed to generate plan.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 	Success("Terraform plan generated successfully.")
 
 	// Show Plan
-	show, err := showPlan(tf, "plan.out", useAI)
+	show, err := showPlan(tf, planFile, useAI)
 	if err != nil {
 		return err
 	}
 
-	if len(show.ResourceChanges) == 0 {
+	if !hasChanges {
 		Warn("No changes to apply. Everything is up to date.")
 		return nil
 	}
@@ -82,15 +86,14 @@ func Apply(approve bool, vars []string,
 	// Apply
 	Step("Applying changes...")
 	tf.SetStdout(os.Stdout)
-	tf.SetStderr(os.Stderr)
 
-	applyOpts := buildApplyOptions(lock, "plan.out", state, targets)
+	applyOpts := buildApplyOptions(lock, planFile, state, targets)
 
 	err = tf.Apply(context.Background(), applyOpts...)
 	if err != nil {
-		Error("Terraform apply failed: %v", err)
+		Error("Terraform apply failed.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 
 	Success("Terraform changes applied successfully.")
@@ -110,8 +113,9 @@ func ApplyWithPlan(planFile string, vars []string,
 		return err
 	}
 
-	if _, err := os.Stat(planFile); os.IsNotExist(err) {
-		return fmt.Errorf("plan file not found: %s", planFile)
+	planFile, err = resolveFile("plan file", dir, planFile)
+	if err != nil {
+		return err
 	}
 
 	Info("Applying plan from file: %s", planFile)
@@ -121,27 +125,26 @@ func ApplyWithPlan(planFile string, vars []string,
 		return err
 	}
 
-	if len(show.ResourceChanges) == 0 {
+	if report := newPlanReport(show, true); len(report.Changes)+len(report.OutputChanges) == 0 {
 		Warn("No changes to apply. Everything is up to date.")
 		return nil
 	}
 
 	Step("Applying changes from plan file...")
 	tf.SetStdout(os.Stdout)
-	tf.SetStderr(os.Stderr)
 
 	applyOpts := buildApplyOptions(lock, planFile, state, targets)
 
-	applyOpts, err = addVarsAndFiles(vars, varFiles, applyOpts)
+	applyOpts, err = addVarsAndFiles(dir, vars, varFiles, applyOpts)
 	if err != nil {
 		return err
 	}
 
 	err = tf.Apply(context.Background(), applyOpts...)
 	if err != nil {
-		Error("Terraform apply failed: %v", err)
+		Error("Terraform apply failed.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 
 	Success("Terraform changes applied successfully.")
@@ -164,7 +167,7 @@ func initTerraform(dir string, useAI bool) (*tfexec.Terraform, error) {
 	return tf, nil
 }
 
-func buildPlanOptions(vars []string, varFiles []string, targets []string, state string) ([]tfexec.PlanOption, error) {
+func buildPlanOptions(dir string, vars []string, varFiles []string, targets []string, state string) ([]tfexec.PlanOption, error) {
 	opts := []tfexec.PlanOption{}
 
 	if state != "" {
@@ -175,10 +178,11 @@ func buildPlanOptions(vars []string, varFiles []string, targets []string, state 
 		opts = append(opts, tfexec.Var(v))
 	}
 
-	for _, vf := range varFiles {
-		if _, err := os.Stat(vf); os.IsNotExist(err) {
-			return nil, fmt.Errorf("variable file not found: %s", vf)
-		}
+	files, err := resolveVarFiles(dir, varFiles)
+	if err != nil {
+		return nil, err
+	}
+	for _, vf := range files {
 		opts = append(opts, tfexec.VarFile(vf))
 	}
 
@@ -206,11 +210,12 @@ func buildApplyOptions(lock bool, planOrDir string, state string, targets []stri
 	return opts
 }
 
-func addVarsAndFiles(vars []string, varFiles []string, opts []tfexec.ApplyOption) ([]tfexec.ApplyOption, error) {
-	for _, vf := range varFiles {
-		if _, err := os.Stat(vf); os.IsNotExist(err) {
-			return nil, fmt.Errorf("variable file not found: %s", vf)
-		}
+func addVarsAndFiles(dir string, vars []string, varFiles []string, opts []tfexec.ApplyOption) ([]tfexec.ApplyOption, error) {
+	files, err := resolveVarFiles(dir, varFiles)
+	if err != nil {
+		return nil, err
+	}
+	for _, vf := range files {
 		opts = append(opts, tfexec.VarFile(vf))
 	}
 
@@ -289,10 +294,4 @@ func colorizeNoChanges(plan string) string {
 	}
 
 	return strings.Join(lines, "\n")
-}
-
-func cleanupPlanFile() {
-	if _, err := os.Stat("plan.out"); err == nil {
-		os.Remove("plan.out")
-	}
 }

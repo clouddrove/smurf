@@ -24,7 +24,6 @@ func Import(address, id, dir string, vars, varFiles []string,
 
 	// Setup output
 	tf.SetStdout(os.Stdout)
-	tf.SetStderr(os.Stderr)
 
 	// Start import process
 	Info("Starting Terraform import in directory: %s", dir)
@@ -55,7 +54,11 @@ func Import(address, id, dir string, vars, varFiles []string,
 
 	// Apply variable files
 	if len(varFiles) > 0 {
-		for _, vf := range varFiles {
+		files, err := resolveVarFiles(dir, varFiles)
+		if err != nil {
+			return err
+		}
+		for _, vf := range files {
 			Info("Loading variable file: %s", vf)
 			importOptions = append(importOptions, tfexec.VarFile(vf))
 		}
@@ -81,9 +84,9 @@ func Import(address, id, dir string, vars, varFiles []string,
 	// Execute Terraform import
 	err = tf.Import(context.Background(), address, id, importOptions...)
 	if err != nil {
-		Error("Failed to import resource: %v", err)
+		Error("Failed to import resource.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 
 	Success("Successfully imported resource: %s", address)
