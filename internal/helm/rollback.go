@@ -3,13 +3,12 @@ package helm
 import (
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/cli"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/cli"
 )
 
 // HelmRollback performs a rollback of a specified Helm release to a given revision.
@@ -31,12 +30,8 @@ func HelmRollback(releaseName string, revision int, opts RollbackOptions, histor
 	settings := cli.New()
 	settings.Debug = opts.Debug
 
-	actionConfig := new(action.Configuration)
-	if err := actionConfig.Init(settings.RESTClientGetter(), opts.Namespace, os.Getenv("HELM_DRIVER"), func(format string, v ...interface{}) {
-		if settings.Debug {
-			fmt.Printf(format, v...)
-		}
-	}); err != nil {
+	actionConfig, err := newActionConfig(settings, opts.Namespace, opts.Debug)
+	if err != nil {
 		logDetailedError("helm rollback", err, opts.Namespace, releaseName)
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to initialize Helm action configuration: %v", err)
@@ -44,9 +39,10 @@ func HelmRollback(releaseName string, revision int, opts RollbackOptions, histor
 
 	rollbackAction := action.NewRollback(actionConfig)
 	rollbackAction.Version = revision
-	rollbackAction.Force = opts.Force
+	rollbackAction.ForceReplace = opts.Force
+	rollbackAction.ServerSideApply = serverSideApply(opts.Force)
 	rollbackAction.Timeout = time.Duration(opts.Timeout) * time.Second
-	rollbackAction.Wait = opts.Wait
+	rollbackAction.WaitStrategy = waitStrategy(opts.Wait)
 	rollbackAction.MaxHistory = historyMax
 
 	if err := rollbackAction.Run(releaseName); err != nil {

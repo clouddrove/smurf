@@ -11,7 +11,7 @@ import (
 	"github.com/clouddrove/smurf/internal/helm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"helm.sh/helm/v3/pkg/repo"
+	repo "helm.sh/helm/v4/pkg/repo/v1"
 )
 
 func TestHelmInstall(t *testing.T) {

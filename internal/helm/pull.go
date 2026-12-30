@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/cli"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/registry"
+	"k8s.io/client-go/rest"
 )
 
 func Pull(chartRef, version, destination string, untar bool, untarDir string,
@@ -28,22 +31,15 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 		return fmt.Errorf("failed to create destination directory: %v", err)
 	}
 
-	// Create action configuration
-	actionConfig := new(action.Configuration)
-
-	// Initialize with proper debug logging
-	debugLog := func(format string, v ...interface{}) {
-		pterm.Debug.Printfln(format, v...)
-	}
-
-	if err := actionConfig.Init(settings.RESTClientGetter(), settings.Namespace(), os.Getenv("HELM_DRIVER"), debugLog); err != nil {
+	actionConfig, err := newActionConfig(settings, settings.Namespace(), false)
+	if err != nil {
 		pterm.Error.Printfln("✗ Failed to initialize Helm action config: %v", err)
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to initialize Helm action config: %v", err)
 	}
 
 	// Create pull action
-	pull := action.NewPullWithOpts(action.WithConfig(actionConfig))
+	pull := action.NewPull(action.WithConfig(actionConfig))
 	pull.Settings = settings
 	pull.Version = version
 	pull.DestDir = destination
@@ -57,10 +53,19 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 	pull.CertFile = certFile
 	pull.KeyFile = keyFile
 	pull.CaFile = caFile
-	pull.InsecureSkipTLSverify = insecure
+	pull.InsecureSkipTLSVerify = insecure
 	pull.PlainHTTP = plainHttp
 	pull.PassCredentialsAll = passCredentials
 	pull.Devel = devel
+
+	if registry.IsOCI(chartRef) {
+		client, err := pullRegistryClient(settings, chartRef, username, password, certFile, keyFile, caFile, insecure, plainHttp, passCredentials)
+		if err != nil {
+			pterm.Error.Printfln("✗ Failed to set up the registry client: %v", err)
+			return fmt.Errorf("failed to set up the registry client: %w", err)
+		}
+		pull.SetRegistryClient(client)
+	}
 
 	// Handle --prov flag (download provenance without verification)
 	if prov && !verify {
@@ -107,6 +112,33 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 	}
 
 	return nil
+}
+
+// pullRegistryClient applies the connection flags of "selm pull" to a registry.
+func pullRegistryClient(settings *cli.EnvSettings, chartRef, username, password, certFile, keyFile, caFile string, insecure, plainHTTP, passCredentials bool) (*registry.Client, error) {
+	var opts []registry.ClientOption
+	if username != "" || password != "" {
+		// Only the chart's own host gets the login, unless asked otherwise.
+		host, _, _ := strings.Cut(strings.TrimPrefix(chartRef, oci), "/")
+		login := registry.ClientOptBasicAuthForHost(host, username, password)
+		if passCredentials {
+			login = registry.ClientOptBasicAuthAllHosts(username, password)
+		}
+		opts = append(opts, login)
+	}
+	if plainHTTP {
+		opts = append(opts, registry.ClientOptPlainHTTP())
+	}
+	if certFile != "" || keyFile != "" || caFile != "" || insecure {
+		httpClient, err := rest.HTTPClientFor(&rest.Config{TLSClientConfig: rest.TLSClientConfig{
+			Insecure: insecure, CertFile: certFile, KeyFile: keyFile, CAFile: caFile,
+		}})
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, registry.ClientOptHTTPClient(httpClient))
+	}
+	return newOCIClient(settings, opts...)
 }
 
 // Helper function to get Helm settings

@@ -2,12 +2,11 @@ package helm
 
 import (
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
+	"helm.sh/helm/v4/pkg/action"
 )
 
 // HelmProvision orchestrates a "provisioning" workflow that checks whether a specified Helm release
@@ -15,8 +14,8 @@ import (
 // linting and template rendering for the chart. If any step fails, a consolidated error is returned.
 // Otherwise, a success message is printed.
 func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
-	actionConfig := new(action.Configuration)
-	if err := actionConfig.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER"), debugLog); err != nil {
+	actionConfig, err := newActionConfig(settings, namespace, false)
+	if err != nil {
 		pterm.Error.Printfln("Failed to initialize Helm action configuration: %v \n", err)
 		return err
 	}
@@ -104,11 +103,15 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 func checkReleaseExists(actionConfig *action.Configuration, releaseName string) (bool, error) {
 	client := action.NewList(actionConfig)
 	client.All = true // Check all namespaces
-	results, err := client.Run()
+	found, err := client.Run()
 	if err != nil {
 		return false, fmt.Errorf("failed to list releases: %v", err)
 	}
 
+	results, err := v1Releases(found)
+	if err != nil {
+		return false, err
+	}
 	for _, result := range results {
 		if result.Name == releaseName {
 			return true, nil

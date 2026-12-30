@@ -5,8 +5,8 @@ import (
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chartutil"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/common"
 )
 
 // HelmLint runs Helm's built-in linting on a specified chart directory or tarball,
@@ -21,7 +21,7 @@ func HelmLint(chartPath string, fileValues []string, useAI bool) error {
 
 	vals := make(map[string]interface{})
 	for _, f := range fileValues {
-		additionalVals, err := chartutil.ReadValuesFile(f)
+		additionalVals, err := common.ReadValuesFile(f)
 		if err != nil {
 			pterm.Error.Printfln("Failed to read values file '%s': %v \n", f, err)
 			ai.AIExplainError(useAI, err.Error())

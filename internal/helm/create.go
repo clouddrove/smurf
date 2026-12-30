@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/chartutil"
+	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
 )
 
 // CreateChart generates a new Helm chart in the specified directory using Helm's chartutil package.

@@ -145,6 +145,7 @@ Streamline Docker image workflows:
 Simplify Helm operations:
 - `create`, `install`, `lint`, `list`, `status`, `template`, `upgrade`, `uninstall`, `init`, `debug`, `plugin`
 - `provision` → runs (`install` ➝ `upgrade` ➝ `lint` ➝ `template`)
+- Built on Helm 4. Releases made with Helm 3 keep working, and people still on the Helm 3 command can manage releases made by Smurf.
 - [Helm with Smurf – Usage Guide](docs/selm/README.md)
 
 ---

@@ -115,3 +115,19 @@ smurf selm upgrade api ./chart --install -o json 2>/dev/null
 - Decide on `status`, not `helm_status`. Helm records `deployed` once the manifests are accepted, even if the pods never start.
 - `unhealthy_pods` is `null` when the pods could not be checked, and `[]` when they were checked and are healthy.
 - `smurf deploy -o json` returns `image` and `release` (the object above). If the command failed and `image` is missing, the build or push failed; if it is present, the release did.
+
+## Helm 3 and Helm 4
+
+Smurf is built on the Helm 4 SDK. You do not need the `helm` command installed, and you do not need to migrate anything:
+
+- Releases created by Helm 3 can be listed, upgraded, rolled back and uninstalled with Smurf.
+- Releases created by Smurf can still be managed with the Helm 3 command.
+- Charts with `apiVersion: v2` work unchanged.
+
+Three choices keep existing pipelines behaving as they did:
+
+| Behaviour | What Smurf does |
+|---|---|
+| Applying changes | New releases use client-side apply, as Helm 3 does. An upgrade keeps the method the release already uses. |
+| Waiting | Smurf polls for readiness, so a CI account needs no extra `watch` permission. |
+| `--force` | Replaces the resources, using client-side apply, because Helm does not allow force with server-side apply. |

@@ -6,7 +6,7 @@ import (
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
+	"helm.sh/helm/v4/pkg/action"
 )
 
 // HelmStatus retrieves and displays the status of a specified Helm release within a given namespace.
@@ -37,8 +37,8 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 		defer spinner.Stop()
 	}
 
-	actionConfig := new(action.Configuration)
-	if err := actionConfig.Init(settings.RESTClientGetter(), namespace, "secrets", nil); err != nil {
+	actionConfig, err := newActionConfig(settings, namespace, false)
+	if err != nil {
 		if isTable {
 			logDetailedError("helm status", err, namespace, releaseName)
 			ai.AIExplainError(useAI, err.Error())
@@ -47,12 +47,17 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 	}
 
 	statusAction := action.NewStatus(actionConfig)
-	rel, err := statusAction.Run(releaseName)
+	found, err := statusAction.Run(releaseName)
 	if err != nil {
 		if isTable {
 			logDetailedError("helm status", err, namespace, releaseName)
 			ai.AIExplainError(useAI, err.Error())
 		}
+		return err
+	}
+
+	rel, err := v1Release(found)
+	if err != nil {
 		return err
 	}
 
