@@ -747,9 +747,10 @@ func LoadRemoteChart(chartName, repoURL string, version string, settings *cli.En
 
 	fmt.Printf("⬇️  Downloading chart...\n")
 	chartDownloader := downloader.ChartDownloader{
-		Out:     os.Stdout,
-		Getters: getter.All(settings),
-		Options: []getter.Option{},
+		ContentCache: settings.ContentCache,
+		Out:          os.Stdout,
+		Getters:      getter.All(settings),
+		Options:      []getter.Option{},
 	}
 
 	chartPath, _, err := chartDownloader.DownloadTo(chartURL, version, settings.RepositoryCache)

@@ -28,7 +28,7 @@ updates:
         patterns:
           - "k8s.io/*"
           - "sigs.k8s.io/*"
-    # Helm v3.22.2 does not compile against k8s.io 0.38: its secret and config map
+    # Helm v4.3.3 does not compile against k8s.io 0.38: its secret and config map
     # clients lack DeleteWithResult. Remove this once the Helm SDK supports 0.38.
     ignore:
       - dependency-name: "k8s.io/*"

@@ -10,6 +10,7 @@ import (
 	commonutil "helm.sh/helm/v4/pkg/chart/common/util"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/registry"
 )
 
 // HelmTemplate renders the Helm templates for a given chart, values files, and optionally a remote repo.
@@ -29,6 +30,14 @@ func HelmTemplate(releaseName, chartPath, namespace, repoURL string, valuesFiles
 	client.Namespace = namespace
 	client.Replace = true
 	client.ChartPathOptions.RepoURL = repoURL // Set repo URL if provided
+
+	if registry.IsOCI(chartPath) {
+		ociClient, err := newOCIClient(settings)
+		if err != nil {
+			return fmt.Errorf("failed to set up the registry client: %w", err)
+		}
+		client.SetRegistryClient(ociClient)
+	}
 
 	spinner, _ := pterm.DefaultSpinner.Start("Locating chart...")
 

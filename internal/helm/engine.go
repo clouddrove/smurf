@@ -8,6 +8,7 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/kube"
+	"helm.sh/helm/v4/pkg/registry"
 	helmrelease "helm.sh/helm/v4/pkg/release"
 	release "helm.sh/helm/v4/pkg/release/v1"
 )
@@ -29,6 +30,15 @@ func newActionConfig(settings *cli.EnvSettings, namespace string, debug bool) (*
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// newOCIClient talks to a chart registry with the credentials "helm registry
+// login" saved, falling back to Docker's. Helm 4 no longer creates one itself.
+func newOCIClient(settings *cli.EnvSettings, opts ...registry.ClientOption) (*registry.Client, error) {
+	return registry.NewClient(append([]registry.ClientOption{
+		registry.ClientOptWriter(os.Stderr),
+		registry.ClientOptCredentialsFile(settings.RegistryConfig),
+	}, opts...)...)
 }
 
 // waitStrategy keeps the readiness rules of Helm 3. The Helm 4 default watches

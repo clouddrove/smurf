@@ -79,8 +79,11 @@ Useful build flags: `--file`, `--context`, `--no-cache`, `--build-arg`,
 
 ### selm — Helm (21)
 
-Uses the Helm Go SDK. `internal/helm/release.go` centralises action config,
-`error.go` normalises Helm errors.
+Uses the Helm 4 Go SDK and manages releases made by Helm 3 too.
+`internal/helm/engine.go` builds every action config (`newActionConfig`) and
+holds the compatibility choices: polling waits, client-side apply for new
+installs, and "auto" on upgrades so a release keeps the method it already uses.
+Changing one affects every existing release. `error.go` normalises Helm errors.
 
 | Command | Usage |
 |---|---|
