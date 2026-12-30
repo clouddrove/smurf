@@ -48,7 +48,7 @@ runs:
           # spent. Under `set -e -o pipefail` the grep failure exited 1 with no
           # message, which is how this failed on macOS runners while passing on
           # ubuntu. The redirect carries no such limit.
-          if ! LATEST_URL=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+          if ! LATEST_URL=$(curl -fsSLI --retry 5 -o /dev/null -w '%{url_effective}' \
               --proto '=https' --proto-redir '=https' --tlsv1.2 \
               https://github.com/clouddrove/smurf/releases/latest); then
             echo "❌ Could not reach GitHub to resolve the latest smurf release."
@@ -97,7 +97,7 @@ runs:
         # Download and extract. --proto '=https' rejects a non-HTTPS URL and
         # --proto-redir '=https' keeps every redirect hop on HTTPS, so the
         # release tarball cannot be fetched over plain HTTP via a redirect.
-        if ! curl -fsSLo smurf.tar.gz --proto '=https' --proto-redir '=https' --tlsv1.2 "$URL"; then
+        if ! curl -fsSL --retry 5 -o smurf.tar.gz --proto '=https' --proto-redir '=https' --tlsv1.2 "$URL"; then
           echo "❌ Failed to download smurf from $URL"
           exit 1
         fi
@@ -109,7 +109,7 @@ runs:
         # whole release, since they could rewrite checksums.txt with it.
         TARBALL="smurf-${VERSION}-${OS}-${ARCH}.tar.gz"
         SUMS_URL="https://github.com/clouddrove/smurf/releases/download/${VERSION}/checksums.txt"
-        if ! curl -fsSLo checksums.txt --proto '=https' --proto-redir '=https' --tlsv1.2 "$SUMS_URL"; then
+        if ! curl -fsSL --retry 5 -o checksums.txt --proto '=https' --proto-redir '=https' --tlsv1.2 "$SUMS_URL"; then
           echo "❌ Failed to download checksums from $SUMS_URL"
           exit 1
         fi
