@@ -72,7 +72,7 @@ func PlanChanges(opts PlanOptions) (*PlanReport, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to create plan directory: %w", err)
 		}
-		defer os.RemoveAll(tmp)
+		defer func() { _ = os.RemoveAll(tmp) }()
 		planFile = filepath.Join(tmp, "tfplan")
 	}
 	planOptions = append(planOptions,
