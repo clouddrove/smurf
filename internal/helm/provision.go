@@ -46,32 +46,6 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 	if exists {
 		pterm.Info.Printfln("Release %s exists, performing upgrade...", releaseName)
 
-		// First do a dry-run
-		dryRunErr := HelmUpgrade(
-			releaseName,
-			chartPath,
-			namespace,
-			nil,           // setValues
-			nil,           // valuesFiles
-			nil,           // setLiteral
-			false,         // createNamespace
-			true,          // atomic
-			5*time.Minute, // timeout
-			true,          // dry-run
-			"",            // repoURL
-			"",            // version
-			true,
-			5,
-			useAI,
-			false,
-			false, // verify readiness
-		)
-
-		if dryRunErr != nil {
-			return fmt.Errorf("upgrade dry-run failed: %v", dryRunErr)
-		}
-
-		// Actual upgrade
 		operationErr = HelmUpgrade(
 			releaseName,
 			chartPath,
@@ -82,7 +56,7 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 			false,         // createNamespace
 			true,          // atomic
 			5*time.Minute, // timeout
-			false,         // dry-run
+			false,         // debug
 			"",            // repoURL
 			"",            // version
 			true,
@@ -99,8 +73,8 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 			namespace,
 			[]string{},
 			5*time.Minute,
-			true, // createNamespace
-			true, // atomic
+			true,  // atomic
+			false, // debug
 			[]string{},
 			[]string{},
 			"",

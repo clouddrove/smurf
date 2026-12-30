@@ -390,6 +390,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 	}
 
 	timeoutDuration := timeout
+	valuesFiles := helmValuesFiles(chartPath, valuesFilePath)
 
 	exists, err := helm.HelmReleaseExists(releaseName, namespace, configs.Debug, deployUseAI)
 	if err != nil {
@@ -402,7 +403,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 			releaseName,
 			chartPath,
 			namespace,
-			configs.File,
+			valuesFiles,
 			timeoutDuration,
 			configs.Atomic,
 			configs.Debug,
@@ -421,7 +422,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		chartPath,
 		namespace,
 		configs.Set,
-		configs.File,
+		valuesFiles,
 		configs.SetLiteral,
 		true,
 		configs.Atomic,
@@ -435,6 +436,16 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		false,
 		false, // verify readiness
 	)
+}
+
+// helmValuesFiles returns the values files to pass to Helm. Helm reads the
+// chart's own values.yaml by itself; any other file, such as selm.fileName, has
+// to be passed or the image just written into it is never deployed.
+func helmValuesFiles(chartPath, valuesFilePath string) []string {
+	if filepath.Clean(valuesFilePath) == filepath.Join(chartPath, "values.yaml") {
+		return configs.File
+	}
+	return append([]string{valuesFilePath}, configs.File...)
 }
 
 // updateValuesYamlFile updates image.repository and image.tag fields in values.yaml safely.
