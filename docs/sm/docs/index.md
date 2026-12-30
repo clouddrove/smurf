@@ -1,63 +1,150 @@
-# 
-![Banner](https://github.com/clouddrove/terraform-module-template/assets/119565952/67a8a1af-2eb7-40b7-ae07-c94cde9ce062)
-<h1 align="center">
-    Smurf 🚀
-</h1>
+---
+hide: [navigation, toc]
+description: Smurf is one command line for Docker, Helm and Terraform. Build and scan images, deploy charts and plan infrastructure the same way on a laptop and in CI.
+---
 
-Smurf is a command-line interface (CLI) application built in Golang that leverages technology-specific SDKs to simplify and automate operations for essential DevOps tools such as Docker, Helm, and Terraform. It provides intuitive, unified commands to manage Docker containers, execute Helm package operations, and apply Terraform plans—all from a single interface. Whether you need to spin up environments, manage containers, or implement infrastructure as code, Smurf streamlines multi-tool workflows, enhances productivity, and minimizes context switching.
+<div class="hero" markdown>
+<div class="wrap" markdown>
+<div markdown>
 
-## 🚀 Get Started  
+# One command line for Docker, Helm and Terraform
 
-1. **Clone the repository:**
-
-   ```bash
-   git clone https://github.com/clouddrove/smurf.git
-   ```
-2. Execute the following command to build and install Smurf
+Build and scan images, deploy charts and plan infrastructure. The same commands work on your laptop, in any CI system and for AI agents.
 
 ```bash
-bash smurf/install_smurf.sh
+brew install clouddrove/homebrew-tap/smurf
 ```
-3. To check if Smurf is installed successfully, run:
+
+<div class="actions" markdown>
+[Deploy your first app](tutorial.md){ .md-button .md-button--primary }
+[Install another way](installation.md){ .md-button }
+</div>
+
+</div>
+<div markdown>
+
+=== "Helm"
+
+    ![smurf selm upgrade installing a release and listing its running pod](img/upgrade.svg){ .term }
+
+=== "Terraform"
+
+    ![smurf stf plan showing two resources that would be updated](img/plan-update.svg){ .term }
+
+=== "Docker"
+
+    ![smurf sdkr build finishing with the image size and platform](img/build.svg){ .term }
+
+</div>
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap pair" markdown>
+<div markdown>
+
+## A deploy succeeds only when its pods are ready
+
+Smurf watches the pods after an upgrade. If one does not start, the command fails and names the pod, the image and the reason, so you do not have to search with `kubectl`.
+
+[How upgrades are checked](selm.md#upgrade)
+
+</div>
+
+![A failed smurf selm upgrade that names the pod and the missing image](img/failed.svg){ .term }
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## Apply exactly the plan that was reviewed
+
+Save a plan, let someone read it, then apply that file. In CI the job summary shows what would change, with deletions first and secrets left out.
 
 ```bash
-which smurf
-smurf --help
+smurf stf plan --dir infra --out reviewed.tfplan
+smurf stf apply reviewed.tfplan --dir infra
 ```
 
-## 🌟 Why Smurf?
+[Terraform commands](stf.md)
 
-✅ Unified Interface
+</div>
+</div>
 
-Manage Docker, Helm and Terraform from a single CLI, reducing context-switching and boosting productivity.
+<div class="section" markdown>
+<div class="wrap" markdown>
 
-⚡ Simplified Workflows
+## Runs in the CI system you already have
 
-Automate complex operations with single-line commands.
+=== "GitHub Actions"
 
-🔒 Security Integrated
+    ```yaml
+    - uses: clouddrove/smurf@v1.4.0
+      with:
+        version: v1.4.0
+    - run: smurf stf init --dir infra
+    - run: smurf stf plan --dir infra
+    ```
 
-Built-in Docker image scanning before deployment ensures vulnerability-free containers.
+=== "GitLab CI"
 
-## 🛠️ Supported Tools
+    ```yaml
+    plan:
+      image:
+        name: ghcr.io/clouddrove/smurf:v1.4.0
+        entrypoint: [""]
+      script:
+        - smurf stf init --dir infra
+        - smurf stf plan --dir infra
+    ```
 
-🐳 Docker
+=== "CircleCI"
 
-Build, scan, deploy and do more with container images seamlessly.
-```sh
-smurf sdkr --help
-```
+    ```yaml
+    jobs:
+      plan:
+        docker:
+          - image: ghcr.io/clouddrove/smurf:v1.4.0
+        steps:
+          - checkout
+          - run: smurf stf init --dir infra
+          - run: smurf stf plan --dir infra
+    ```
 
-🎩 Helm
+=== "Jenkins"
 
-Deploy applications effortlessly using Helm.
-```sh
-smurf selm --help
-```
+    ```groovy
+    agent {
+      docker {
+        image 'ghcr.io/clouddrove/smurf:v1.4.0'
+        args '--entrypoint='
+      }
+    }
+    ```
 
-☁️ Terraform
+[Complete examples for each system](ci.md)
 
-Manage infrastructure with ease.
-```sh
-smurf stf --help
-```
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## AI agents can look, but not change anything
+
+`smurf mcp` gives Claude Code, Cursor, Copilot and other agents five read-only tools. Scripts get the same answers with `-o json`.
+
+| You ask | The agent uses |
+|---|---|
+| Why is the `api` release in `prod` failing? | `helm_status` |
+| What is deployed, and at which version? | `helm_list` |
+| What would an apply change? | `terraform_plan` |
+| Does the real infrastructure still match the code? | `terraform_drift` |
+| Which vulnerabilities does this image have? | `docker_scan` |
+
+[Connect your agent](ai-agents.md)
+
+</div>
+</div>

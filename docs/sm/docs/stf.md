@@ -1,55 +1,325 @@
-# Terraform using Smurf ⚙️
+# Terraform (stf)
 
-Use `smurf stf <command>` to run smurf stf commands. Supported commands include:
+The `stf` subcommand group wraps Terraform operations for infrastructure provisioning, state management, and drift detection.
 
-- **`apply`**: Apply the changes required to reach the desired state of Terraform Infrastructure.  
-- **`destroy`**: Destroy the Terraform Infrastructure.  
-- **`drift`**: Detect drift between state and infrastructure for Terraform.  
-- **`fmt`**: Format the Terraform Infrastructure.  
-- **`graph`**: Generate a visual graph of Terraform resources.  
-- **`import`**: Import existing infrastructure into Terraform state.
-- **`init`**: Initialize Terraform.  
-- **`output`**: Generate output for the current state of Terraform Infrastructure.  
-- **`plan`**: Generate and show an execution plan for Terraform.  
-- **`provision`**: Combination of `init`, `plan`, `apply`, and `output` for Terraform. Applying requires `--auto-approve` (default `false`).
-- **`refresh`**: Update the state file of your infrastructure.  
-- **`show`**: Show Terraform state or saved plan details.
-- **`state-list`**: List resources in the Terraform state.
-- **`state-pull`**: Pull and display the current remote state.
-- **`state-push`**: Push local state to remote backend.
-- **`state-rm`**: Remove resources from the Terraform state.
-
-## Using Smurf Terraform in local environment
-Suppose you want to init, plan, apply and output for Terraform with one single command-
-```bash
-smurf stf provision --auto-approve
-```
-![stf](gif/stf_provision.mov)
-
-## JSON output for scripts and AI agents
-
-`stf plan` and `stf drift` accept `-o json`. Stdout then holds exactly one JSON document and every log line goes to stderr. Exit codes do not change, including `--detailed-exitcode`.
+## Synopsis
 
 ```bash
-smurf stf plan -o json --out=tfplan 2>/dev/null | jq '.data.summary'
+smurf stf <command> [flags] [args]
 ```
 
-```json
-{
-  "schema_version": 1,
-  "command": "stf plan",
-  "status": "ok",
-  "data": {
-    "has_changes": true,
-    "summary": { "create": 0, "update": 1, "replace": 1, "delete": 0, "other": 0 },
-    "changes": [
-      { "address": "aws_db_instance.main", "type": "aws_db_instance", "action": "replace", "reason": "replace_because_cannot_update" },
-      { "address": "aws_instance.web", "type": "aws_instance", "action": "update" }
-    ],
-    "output_changes": [],
-    "plan_file": "tfplan"
-  }
-}
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `init` | Initialize a Terraform working directory |
+| `validate` | Validate Terraform configuration |
+| `plan` | Generate an execution plan |
+| `apply` | Apply changes to infrastructure |
+| `destroy` | Destroy managed infrastructure |
+| `output` | Read output values from state |
+| `show` | Show state or saved plan details |
+| `refresh` | Update state to match real infrastructure |
+| `fmt` | Format Terraform files |
+| `graph` | Generate a dependency graph |
+| `drift` | Detect configuration drift |
+| `import` | Import existing resources into state |
+| `state-list` | List resources in state |
+| `state-rm` | Remove a resource from state |
+| `state-pull` | Pull remote state to stdout |
+| `state-push` | Push local state to remote backend |
+| `provision` | Run init → plan → apply → output (applying requires `--auto-approve`, default `false`) |
+
+## init
+
+Initialize a Terraform working directory.
+
+```bash
+smurf stf init [flags]
 ```
 
-On failure `status` is `error` and `error` holds the message, with common credential formats redacted. Attribute values are never included, because they can hold secrets; use `smurf stf show --json` on a saved plan when you need them. `other` counts state-only changes such as `import` and `move`.
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--dir` | Terraform directory (default: current) |
+| `--upgrade` | Upgrade modules and providers |
+| `--reconfigure` | Reconfigure backend |
+| `--backend-config` | Backend configuration (`KEY=VALUE`) |
+
+```bash
+smurf stf init --dir=./infra
+smurf stf init --upgrade
+```
+
+## validate
+
+Validate Terraform configuration files.
+
+```bash
+smurf stf validate [flags]
+```
+
+```bash
+smurf stf validate
+smurf stf validate --dir=./infra
+```
+
+## plan
+
+Generate and display an execution plan.
+
+```bash
+smurf stf plan [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--dir` | Terraform directory |
+| `--var` | Set variable (`NAME=VALUE`) |
+| `--var-file` | Variable file path |
+| `--out` | Save plan to file |
+| `--destroy` | Create a destroy plan |
+| `--target` | Target specific resource |
+| `--refresh` | Refresh state before planning |
+
+```bash
+smurf stf plan --dir=./infra --var="region=us-east-1"
+smurf stf plan --out=reviewed.tfplan
+smurf stf plan -o json
+```
+
+![The plan creates two resources and is saved to a file](img/plan.svg){ .term }
+
+`--out` is relative to `--dir`. A file named with `--var-file` is looked up in `--dir` first, then in the current directory.
+
+In CI, the plan also appears as a table in the job summary. See [Terraform plan summary](ci.md#terraform-plan-summary).
+
+## apply
+
+Apply Terraform changes.
+
+```bash
+smurf stf apply [plan-file] [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--auto-approve` | Skip interactive approval |
+| `--dir` | Terraform directory |
+| `--var` / `--var-file` | Input variables |
+| `--target` | Target specific resource |
+
+```bash
+smurf stf apply --dir=./infra --auto-approve
+```
+
+To apply exactly the plan that was reviewed, name the file that `stf plan --out` saved:
+
+```bash
+smurf stf apply reviewed.tfplan --dir=./infra
+```
+
+![The two resources are created](img/apply.svg){ .term }
+
+A plan file holds secrets in clear text. Delete it after the apply.
+
+## destroy
+
+Destroy managed infrastructure.
+
+```bash
+smurf stf destroy [flags]
+```
+
+```bash
+smurf stf destroy --dir=./infra --auto-approve
+```
+
+## output
+
+Read output values from Terraform state.
+
+```bash
+smurf stf output [flags] [NAME]
+```
+
+## show
+
+Display Terraform state or a saved plan file.
+
+```bash
+smurf stf show [plan-file] [flags]
+```
+
+**Examples:**
+
+```bash
+smurf stf show                          # current state
+smurf stf show --json                   # state as JSON
+smurf stf show reviewed.tfplan               # saved plan
+smurf stf show --resource=aws_instance.web
+smurf stf show --dir=environments/prod
+```
+
+## drift
+
+Detect drift between state and real infrastructure.
+
+```bash
+smurf stf drift [flags]
+```
+
+```bash
+smurf stf drift --dir=./infra
+smurf stf drift --dir=./infra -o json
+```
+
+![No drift detected](img/drift.svg){ .term }
+
+## import
+
+Import existing infrastructure into Terraform state.
+
+```bash
+smurf stf import [flags] ADDRESS ID
+```
+
+**Examples:**
+
+```bash
+smurf stf import aws_instance.web i-1234567890abcdef0
+smurf stf import module.vpc.aws_vpc.main vpc-12345678
+smurf stf import --dir=./infra aws_s3_bucket.data my-bucket-name
+```
+
+## State management
+
+### state-list
+
+List all resources in the current state.
+
+```bash
+smurf stf state-list [--dir=PATH]
+```
+
+### state-rm
+
+Remove a resource from state without destroying it.
+
+```bash
+smurf stf state-rm [flags] ADDRESS
+```
+
+```bash
+smurf stf state-rm aws_instance.old
+```
+
+### state-pull
+
+Pull the remote state and output to stdout.
+
+```bash
+smurf stf state-pull [flags]
+```
+
+### state-push
+
+Push a local state file to the remote backend.
+
+```bash
+smurf stf state-push [flags] [PATH]
+```
+
+!!! warning
+    State push can overwrite remote state. Use with caution and ensure no concurrent operations are running.
+
+## provision
+
+Run the full Terraform workflow in one command: init → plan → apply → output. Applying requires `--auto-approve` (default `false`); without it, `provision` stops after generating the plan and does not apply.
+
+```bash
+smurf stf provision [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--dir` | Terraform directory |
+| `--auto-approve` | Skip interactive approval and apply the plan (default `false`) |
+| `--var` / `--var-file` | Input variables |
+| `--upgrade` | Upgrade modules during init |
+| `--out` | Save plan to file |
+
+```bash
+smurf stf provision
+smurf stf provision --dir=./infra --auto-approve
+```
+
+## fmt
+
+Format Terraform configuration files.
+
+```bash
+smurf stf fmt [flags]
+```
+
+## graph
+
+Generate a visual dependency graph of resources.
+
+```bash
+smurf stf graph [flags]
+```
+
+## AI-assisted mode
+
+Many `stf` commands support an optional `--ai` flag that enables AI-powered error analysis when `OPENAI_API_KEY` is set:
+
+```bash
+export OPENAI_API_KEY=sk-...
+smurf stf plan --ai
+smurf stf apply --ai --auto-approve
+```
+
+See [Advanced](advanced.md) for details.
+
+## GitHub Actions example
+
+```yaml
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.4.0
+        with:
+          version: v1.4.0
+
+      - name: Terraform init
+        run: smurf stf init --dir=./infra
+
+      - name: Terraform validate
+        run: smurf stf validate --dir=./infra
+
+      - name: Terraform plan
+        run: smurf stf plan --dir=./infra
+
+      - name: Terraform apply
+        if: github.ref == 'refs/heads/main'
+        run: smurf stf apply --dir=./infra --auto-approve
+```
+
+Or use the combined provision command:
+
+```yaml
+      - name: Terraform provision
+        run: smurf stf provision --dir=./infra --auto-approve
+```

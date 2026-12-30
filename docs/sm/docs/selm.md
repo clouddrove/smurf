@@ -1,120 +1,200 @@
-# Helm using Smurf 🐳
+# Helm (selm)
 
-Use `smurf selm <command>` to run smurf selm commands. Supported commands include:
+The `selm` subcommand group wraps Helm operations for chart management, deployment, and release lifecycle in Kubernetes clusters.
 
-- **`create`**: Create a new Helm chart in the specified directory.  
-- **`install`**: Install a Helm chart into a Kubernetes cluster.  
-- **`lint`**: Lint a Helm chart.  
-- **`list`**: List all Helm releases.  
-- **`provision`**: Combination of `install`, `upgrade`, `lint`, and `template` for Helm.  
-- **`repo`**: Add, update, or manage chart repositories.  
-- **`rollback`**: Roll back a release to a previous revision.  
-- **`status`**: Status of a Helm release.  
-- **`template`**: Render chart templates.  
-- **`uninstall`**: Uninstall a Helm release.  
-- **`upgrade`**: Upgrade a deployed Helm chart.
-- **`history`**: Prints historical revisions for a given release.
-- **`pull`**: Downloads a chart from a repository
-- **`init`**: Create `smurf.yaml` configuration file
-- **`plugin`**: Manage plugins (`install`, `list`, `uninstall`), which are add-on tools that extend Helm's core functionality.
-- **`debug`**: Debug Helm repository configuration.
-
-## Using Smurf Helm in local environment
-To upgrade a helm chart using smurf run the command-
-```bash
-smurf selm  upgrade smurf ./smurf -n smurf
-```
-![selm](gif/selm_upgrade.mov)
-
-## Using Smurf Helm in GitHub Actions
-Using Smurf Helm in GitHub Actions involves calling the Smurf shared workflow.
-To lint, template and deploy helm chart workflow will look like-
-```yaml
-jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Set up smurf
-        uses: clouddrove/smurf@v1.1.5
-        with:
-          version: latest
-
-      - name: Helm lint
-        run: |
-          smurf selm lint <helm_chart_path>
-
-      - name: Helm template
-        run: |
-          smurf selm template <release_name> <helm_chart_path>
-
-      - name: Helm deploy
-        run: |
-          smurf selm upgrade <release_name> --install --atomic -f <helm_chart_path>/values.yaml <helm_chart_path>
-```
-
-## Using smurf.yaml configure file for Smurf Helm
-Use the smurf.yaml configuration file to perform Smurf Helm both locally and in GitHub Actions.
-```bash
-smurf selm init
-```
-This creates the `smurf.yaml` configuration file for Helm.
-```yaml
-selm:
-  releaseName: "Release Name"
-  namespace: "default"
-  chartName: "Chart Name"
-  revision: 0
-```
-
-Once complete `smurf.yaml` file then install, upgrade, lint, and template in one workflow will look like-
-```yaml
-jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Set up smurf
-        uses: clouddrove/smurf@v1.1.5
-        with:
-          version: latest
-
-      - name: Helm lint
-        run: |
-          smurf selm provision
-```
-
-![selm](gif/selm.mov)
-
-## JSON output for scripts and AI agents
-
-`selm upgrade` and `smurf deploy` accept `-o json`. Stdout then holds exactly one JSON document and every log line goes to stderr. Exit codes do not change.
+## Synopsis
 
 ```bash
-smurf selm upgrade api ./chart --install -o json 2>/dev/null
+smurf selm <command> [flags] [args]
 ```
 
-```json
-{
-  "schema_version": 1,
-  "command": "selm upgrade",
-  "status": "error",
-  "data": {
-    "release": "api",
-    "namespace": "prod",
-    "revision": 4,
-    "helm_status": "deployed",
-    "chart": "api",
-    "chart_version": "0.3.0",
-    "unhealthy_pods": [
-      { "name": "api-7d9f", "status": "ImagePullBackOff", "reason": "image ghcr.io/acme/api:v2.3.1 does not exist in the registry" }
-    ]
-  },
-  "error": "timeout: resources not healthy after 2m0s"
-}
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `create` | Create a new Helm chart |
+| `install` | Install a chart into a cluster |
+| `upgrade` | Upgrade (or install) a release |
+| `uninstall` | Remove a release |
+| `rollback` | Roll back to a previous revision |
+| `status` | Show release status |
+| `list` | List all releases |
+| `history` | Show revision history for a release |
+| `lint` | Lint a chart |
+| `template` | Render chart templates locally |
+| `pull` | Download a chart from a repository |
+| `provision` | Run install → upgrade → lint → template |
+| `repo add` | Add a chart repository |
+| `repo update` | Update chart repositories |
+| `repo debug` | Show debug information about Helm repository configuration |
+| `plugin install` | Install a Helm plugin |
+| `plugin list` | List installed plugins |
+| `plugin uninstall` | Remove a Helm plugin |
+| `init` | Generate Helm-focused `smurf.yaml` |
+
+## install
+
+Install a Helm chart into a Kubernetes cluster.
+
+```bash
+smurf selm install [RELEASE] [CHART] [flags]
 ```
 
-- Decide on `status`, not `helm_status`. Helm records `deployed` once the manifests are accepted, even if the pods never start.
-- `unhealthy_pods` is `null` when the pods could not be checked, and `[]` when they were checked and are healthy.
-- `smurf deploy -o json` returns `image` and `release` (the object above). If the command failed and `image` is missing, the build or push failed; if it is present, the release did.
+**Common flags:**
+
+| Flag | Description |
+|------|-------------|
+| `-n, --namespace` | Target namespace |
+| `-f, --values` | Values file(s) |
+| `--set` | Set values on the command line |
+| `--atomic` | Roll back on failure |
+| `--timeout` | Operation timeout in seconds |
+| `--debug` | Enable debug output |
+
+```bash
+smurf selm install my-release ./charts/my-app -n production -f values.yaml
+```
+
+## upgrade
+
+Upgrade an existing release or install if not present.
+
+```bash
+smurf selm upgrade [RELEASE] [CHART] [flags]
+```
+
+**Common flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--install` | Install if release does not exist |
+| `--atomic` | Roll back on failure |
+| `--wait` | Wait for resources to be ready |
+| `--force` | Force resource updates |
+| `--history-max` | Maximum revision history to retain |
+| `-n, --namespace` | Target namespace |
+| `-f, --values` | Values file(s) |
+| `--set` | Set values on the command line |
+| `--timeout` | Operation timeout in seconds |
+| `--debug` | Enable debug output |
+
+```bash
+smurf selm upgrade my-release ./charts/my-app -n production --install --atomic --wait
+```
+
+![The release is deployed and its pod is running](img/upgrade.svg){ .term }
+
+After an upgrade, Smurf waits until the pods are ready or `--timeout` runs out. If a pod does not start, the command fails and names the pod, the image and the reason:
+
+![The upgrade fails and names the pod and the missing image](img/failed.svg){ .term }
+
+A slow application may need a longer `--timeout`. `--skip-verify` turns the check off.
+
+## provision
+
+Run a full Helm workflow: install, upgrade, lint, and template in one command.
+
+```bash
+smurf selm provision [RELEASE] [CHART] [flags]
+```
+
+```bash
+smurf selm provision my-release ./charts/my-app -n production
+smurf selm provision   # reads from smurf.yaml
+```
+
+## list and status
+
+```bash
+smurf selm list -n production
+smurf selm status my-app -n production
+```
+
+![A table of releases with their revision, status and chart](img/list.svg){ .term }
+
+`list`, `status` and `history` accept `-o json`.
+
+## lint
+
+Validate a chart against best practices.
+
+```bash
+smurf selm lint <CHART_PATH>
+```
+
+Exits with code 1 when the chart has an error. Notes and warnings do not fail it.
+
+![Lint output with one note and a success message](img/lint.svg){ .term }
+
+## template
+
+Render chart templates locally without installing.
+
+```bash
+smurf selm template [RELEASE] [CHART] [flags]
+```
+
+The output is plain YAML, so you can save it or compare it:
+
+```bash
+smurf selm template my-app ./charts/my-app -f values.yaml > rendered.yaml
+```
+
+## rollback
+
+Roll back a release to a previous revision.
+
+```bash
+smurf selm rollback <RELEASE> [REVISION] [flags]
+```
+
+```bash
+smurf selm rollback my-app 3 -n production
+```
+
+![Rollback output with the new revision number](img/rollback.svg){ .term }
+
+## history
+
+Show revision history for a release.
+
+```bash
+smurf selm history <RELEASE> [flags]
+```
+
+![A table of revisions with their date, status and chart](img/history.svg){ .term }
+
+Use `--history-max` on upgrade to control how many revisions are retained.
+
+## pull
+
+Download a chart from a remote repository.
+
+```bash
+smurf selm pull <CHART> [flags]
+```
+
+Supports OCI registries and traditional Helm repositories.
+
+## repo
+
+Manage Helm chart repositories.
+
+```bash
+smurf selm repo add <NAME> <URL>
+smurf selm repo update
+smurf selm repo debug
+```
+
+## plugin
+
+Manage Helm plugins.
+
+```bash
+smurf selm plugin install <PATH_OR_URL>
+smurf selm plugin list
+smurf selm plugin uninstall <PLUGIN>
+```
 
 ## Helm 3 and Helm 4
 
@@ -131,3 +211,56 @@ Three choices keep existing pipelines behaving as they did:
 | Applying changes | New releases use client-side apply, as Helm 3 does. An upgrade keeps the method the release already uses. |
 | Waiting | Smurf polls for readiness, so a CI account needs no extra `watch` permission. |
 | `--force` | Replaces the resources, using client-side apply, because Helm does not allow force with server-side apply. |
+
+## Using smurf.yaml
+
+Generate a Helm config:
+
+```bash
+smurf selm init
+```
+
+```yaml
+selm:
+  releaseName: "my-app"
+  namespace: "production"
+  chartName: "./charts/my-app"
+  revision: 0
+```
+
+Then run commands without positional arguments:
+
+```bash
+smurf selm upgrade --install --atomic
+smurf selm provision
+```
+
+## GitHub Actions example
+
+```yaml
+jobs:
+  helm-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.4.0
+        with:
+          version: v1.4.0
+
+      - name: Lint chart
+        run: smurf selm lint ./charts/my-app
+
+      - name: Render templates
+        run: smurf selm template my-app ./charts/my-app
+
+      - name: Deploy
+        run: |
+          smurf selm upgrade my-app ./charts/my-app \
+            --install --atomic --wait \
+            -n production \
+            -f ./charts/my-app/values.yaml
+```
+
+See [Configuration](configuration.md) for the full `smurf.yaml` reference.

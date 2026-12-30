@@ -10,6 +10,7 @@ on:
       - "docs/sm/**"
       - ".claude/skills/**"
       - ".github/scripts/check_skill_claims.py"
+      - ".github/scripts/check_docs_commands.py"
       - "cmd/**"
       - "internal/**"
       - ".github/workflows/docs-check.yml"
@@ -79,3 +80,10 @@ jobs:
       # cites can, and those are what go stale when code moves.
       - name: Check skill claims
         run: python3 .github/scripts/check_skill_claims.py
+
+      # Runs --help for every command shown in the docs, so an example cannot
+      # use a flag that does not exist.
+      - name: Check the commands in the docs
+        run: |
+          go build -o "$RUNNER_TEMP/smurf" .
+          PATH="$RUNNER_TEMP:$PATH" python3 .github/scripts/check_docs_commands.py

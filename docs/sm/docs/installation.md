@@ -1,12 +1,21 @@
-# Installation Guide
+# Installation
+
+Smurf **v1.4.0** supports macOS and Linux on `amd64` and `arm64` architectures.
 
 ## Prerequisites
 
-- Go 1.26 or higher
-- Git
-- Helm, Terraform and Docker Daemon installed and accessible via your PATH
+| Tool | Required for | Minimum |
+|------|--------------|---------|
+| [Go](https://go.dev/dl/) | Building from source | 1.27+ |
+| [Docker](https://docs.docker.com/get-docker/) | `smurf sdkr` | Latest stable |
+| [Trivy](https://trivy.dev) | `smurf sdkr scan` | Latest stable |
+| [Terraform](https://developer.hashicorp.com/terraform/install) | `smurf stf` | Latest stable |
+| [Git](https://git-scm.com/) | Building from source | Any recent version |
 
-## Setup using the binary installer (recommended)
+!!! note
+    You only need the tools for the commands you plan to use. Helm 4 is built in, so `smurf selm` does not need the `helm` command. Installing Smurf alone is enough to explore `--help` output.
+
+## Install with the binary installer (recommended)
 
 `install/install.sh` downloads the release archive for your OS/architecture (`.tar.gz` on Linux/macOS, `.zip` on Windows), verifies it against the release's `checksums.txt` by default, and installs the `smurf` binary to `/usr/local/bin`.
 
@@ -22,111 +31,115 @@ VERIFY_CHECKSUM=false bash install/install.sh
 
 The script prompts for `sudo` only when it needs to write to `/usr/local/bin`; nothing else in the script runs as root.
 
-## Setup using GitHub Repository
-
-1. **Clone the repository:**
-
-   ```bash
-   git clone https://github.com/clouddrove/smurf.git
-   ```
-2. Navigate into the cloned project directory
+Verify the installation:
 
 ```bash
-cd smurf
-```
-3. Build the tool using Go
-
-```bash
-go build -a \
-  -ldflags "\
-    -X 'github.com/clouddrove/smurf/cmd.version=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)' \
-    -X 'github.com/clouddrove/smurf/cmd.commit=$(git rev-parse --short HEAD)' \
-    -X 'github.com/clouddrove/smurf/cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)'" \
-  -o smurf .
-```
-4. Move the binary to `/usr/local/bin` (this is the only step that needs elevated permissions)
-
-```bash
-sudo mv smurf /usr/local/bin/
+smurf version
 ```
 
-## Setup using Installation Script
+Expected output includes `Version: v1.4.0`.
 
-1. **Clone the repository:**
-
-   ```bash
-   git clone https://github.com/clouddrove/smurf.git
-   ```
-2. Execute the following command to build and install Smurf. Run it as your normal user; it calls `sudo` internally only for the final move into `/usr/local/bin`.
-
-```bash
-bash smurf/install_smurf.sh
-```
-3. To check if Smurf is installed successfully, run:
-
-```bash
-which smurf
-smurf --help
-```
-
-## Setup using Brew
+## Install with Homebrew
 
 ```bash
 brew tap clouddrove/homebrew-tap
 brew install smurf
 ```
 
-## Shell completion
-
-`smurf` ships built-in shell completion via Cobra (`smurf completion --help` lists the supported shells). Some subcommands also complete dynamically against your current context (Helm release names, Kubernetes namespaces, Terraform state addresses), degrading to no suggestions rather than erroring if a cluster or backend isn't reachable.
-
-**bash** (requires the `bash-completion` package):
+If Smurf is already installed, update it with:
 
 ```bash
-# Current session
-source <(smurf completion bash)
-
-# Every new session (Linux)
-smurf completion bash > /etc/bash_completion.d/smurf
-
-# Every new session (macOS)
-smurf completion bash > $(brew --prefix)/etc/bash_completion.d/smurf
+brew update
+brew upgrade smurf
 ```
 
-**zsh**:
+## Build from source
+
+Clone the repository and build with Go:
 
 ```bash
-# Current session
-source <(smurf completion zsh)
+git clone https://github.com/clouddrove/smurf.git
+cd smurf
 
-# Every new session (Linux)
-smurf completion zsh > "${fpath[1]}/_smurf"
+go build -a \
+  -ldflags "\
+    -X 'github.com/clouddrove/smurf/cmd.version=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)' \
+    -X 'github.com/clouddrove/smurf/cmd.commit=$(git rev-parse --short HEAD)' \
+    -X 'github.com/clouddrove/smurf/cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)'" \
+  -o smurf .
 
-# Every new session (macOS)
-smurf completion zsh > $(brew --prefix)/share/zsh/site-functions/_smurf
+sudo mv smurf /usr/local/bin/
 ```
 
-**fish**:
+Only the final `mv` into `/usr/local/bin` needs elevated permissions.
+
+## Install with the repository script
+
+Clone the repository and run the bundled install script. Run it as your normal user; it calls `sudo` internally only for the final move into `/usr/local/bin`.
 
 ```bash
-# Current session
-smurf completion fish | source
-
-# Every new session
-smurf completion fish > ~/.config/fish/completions/smurf.fish
+git clone https://github.com/clouddrove/smurf.git
+bash smurf/install_smurf.sh
 ```
 
-**PowerShell**:
+Check that Smurf installed successfully:
 
-```powershell
-smurf completion powershell | Out-String | Invoke-Expression
+```bash
+which smurf
+smurf --help
 ```
 
-Start a new shell session for a persisted install to take effect.
+## Install in GitHub Actions
+
+Use the official composite action to install Smurf in CI pipelines. The action accepts a single input, `version` (defaults to `latest`):
+
+```yaml
+- name: Setup Smurf
+  uses: clouddrove/smurf@v1.4.0
+  with:
+    version: v1.4.0
+```
+
+See the [GitHub Actions guide](github-actions.md) for complete workflow examples.
+
+## Verify installation
+
+```bash
+which smurf
+smurf --help
+smurf version
+```
 
 ## Troubleshooting
 
-- **"go: command not found"** → Ensure Go is installed and accessible via `PATH`.
-- **"permission denied"** → Do not run the whole script with `sudo`; run `bash install_smurf.sh` as your normal user; it elevates only for the final `mv`/`chmod` into `/usr/local/bin`.
-- **"cannot move smurf: No such file or directory"** → Ensure `go build` is successful and the binary exists in the `build` directory.
-- **Checksum verification failed** → The downloaded archive does not match `checksums.txt` for that release; re-download rather than bypassing verification.
+| Problem | Solution |
+|---------|----------|
+| `go: command not found` | Install Go 1.27+ and ensure it is on your `PATH` |
+| `permission denied` when moving binary | Let the installer prompt for `sudo`, or run `sudo mv smurf /usr/local/bin/` yourself |
+| `smurf: command not found` after install | Confirm `/usr/local/bin` is in your `PATH` |
+| Checksum verification failed | The downloaded archive does not match `checksums.txt` for that release; re-download rather than bypassing verification |
+| Docker commands fail | Ensure the Docker daemon is running and your user has access |
+| Terraform commands fail | Install Terraform and confirm it is on your `PATH` |
+
+## Upgrade
+
+=== "Homebrew"
+
+    ```bash
+    brew update
+    brew upgrade smurf
+    ```
+
+=== "Binary installer"
+
+    Re-run the [binary installer](#install-with-the-binary-installer-recommended); it always fetches the latest release.
+
+=== "GitHub Actions"
+
+    Pin the action tag and the `version` input to `v1.4.0`:
+
+    ```yaml
+    uses: clouddrove/smurf@v1.4.0
+    with:
+      version: v1.4.0
+    ```
