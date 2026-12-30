@@ -32,6 +32,7 @@ smurf sdkr provision-hub [IMAGE_NAME[:TAG]] [flags]
 ```
       --ai                      To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --build-arg stringArray   Set build-time variables (key=value). Repeat the flag or pass comma-separated pairs
+      --cache string            Image reference that keeps the build cache in a registry, so a fresh CI runner reuses layers
       --context string          Build context directory (default: current directory)
   -d, --delete                  Delete the local image after pushing
   -f, --file string             Dockerfile path relative to the context directory (default: 'Dockerfile')

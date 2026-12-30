@@ -10,10 +10,15 @@ type BuildOptions struct {
 	Target         string
 	Platform       string
 	NoCache        bool
-	BuildKit       bool
-	Timeout        time.Duration
-	Excludes       []string
-	Labels         map[string]string
+	// BuildKit asks for BuildKit and fails without it. When neither this nor
+	// Classic is set, BuildKit is used if it is installed.
+	BuildKit bool
+	Classic  bool
+	// Cache is an image reference that stores the build cache in a registry.
+	Cache    string
+	Timeout  time.Duration
+	Excludes []string
+	Labels   map[string]string
 }
 
 // ImageInfo struct to hold information about a Docker image

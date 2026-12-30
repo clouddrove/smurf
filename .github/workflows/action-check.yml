@@ -84,5 +84,5 @@ jobs:
           # also match the Go version or build date and pass by accident.
           # Verified against the real v1.1.9 release, which prints
           # "Version:    v1.1.9".
-          smurf version | grep -Eq '^Version: +v1\.1\.9$' || {
+          smurf version | grep -E '^Version: +v1\.1\.9$' >/dev/null || {
             echo "expected v1.1.9 to be installed, got:"; smurf version; exit 1; }

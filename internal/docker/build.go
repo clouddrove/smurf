@@ -2,7 +2,6 @@ package docker
 
 import (
 	"archive/tar"
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,11 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
-	"github.com/clouddrove/smurf/internal/utils"
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/jsonmessage"
@@ -115,6 +112,27 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 		tracker.completeStep(true, fmt.Sprintf("Docker client initialized [version: %s, API: %s]", version.Version, version.APIVersion))
 	}
 
+	fullImageName := fmt.Sprintf("%s:%s", imageName, tag)
+
+	buildKit, err := useBuildKit(ctx, opts)
+	if err != nil {
+		tracker.completeStep(false, err.Error())
+		return err
+	}
+	if buildKit {
+		// BuildKit reads the context and .dockerignore itself.
+		tracker.total = 2
+		tracker.logStep("Running Docker build with BuildKit...")
+		cached, err := buildWithBuildKit(ctx, fullImageName, opts)
+		if err != nil {
+			tracker.completeStep(false, fmt.Sprintf("Build failed: %v", err))
+			ai.AIExplainError(useAI, err.Error())
+			return fmt.Errorf("build failed: %w", err)
+		}
+		tracker.completeStep(true, fmt.Sprintf("Docker build completed successfully [steps from cache: %d]", cached))
+		return inspectBuild(ctx, cli, tracker, fullImageName, useAI)
+	}
+
 	tracker.logStep("Creating build context...")
 	ignored, err := readDockerignore(opts.ContextDir, opts.DockerfilePath)
 	if err != nil {
@@ -178,7 +196,6 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 		}
 	}
 
-	fullImageName := fmt.Sprintf("%s:%s", imageName, tag)
 	buildOptions := types.ImageBuildOptions{
 		Tags:        []string{fullImageName},
 		Dockerfile:  relDockerfilePath,
@@ -194,117 +211,46 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 		Labels:      opts.Labels,
 	}
 
-	if opts.BuildKit {
-		os.Setenv("DOCKER_BUILDKIT", "1")
-		buildOptions.Version = types.BuilderBuildKit
-	}
-
 	tracker.logStep("Running Docker build...")
-	if opts.BuildKit {
-		args := []string{"build", "--progress=plain", "--tag", fullImageName}
-		if opts.NoCache {
-			args = append(args, "--no-cache")
-		}
-		if relDockerfilePath != "" {
-			args = append(args, "--file", relDockerfilePath)
-		}
-		for k, v := range opts.BuildArgs {
-			args = append(args, "--build-arg", fmt.Sprintf("%s=%s", k, v))
-		}
-		if opts.Target != "" {
-			args = append(args, "--target", opts.Target)
-		}
-		if platform != "" {
-			args = append(args, "--platform", platform)
-		}
-		args = append(args, opts.ContextDir)
+	resp, err := cli.ImageBuild(ctx, buildCtx, buildOptions)
+	if err != nil {
+		tracker.completeStep(false, fmt.Sprintf("Build failed: %v", err))
+		ai.AIExplainError(useAI, err.Error())
+		return fmt.Errorf("%w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
 
-		cmd := utils.Command(context.Background(), "docker", args...)
-		cmd.Env = append(os.Environ(), "DOCKER_BUILDKIT=1")
-
-		stdoutPipe, _ := cmd.StdoutPipe()
-		stderrPipe, _ := cmd.StderrPipe()
-
-		if err := cmd.Start(); err != nil {
-			tracker.completeStep(false, fmt.Sprintf("Failed to start build: %v", err))
+	decoder := json.NewDecoder(resp.Body)
+	for {
+		var msg jsonmessage.JSONMessage
+		if err := decoder.Decode(&msg); err != nil {
+			if err == io.EOF {
+				break
+			}
+			tracker.completeStep(false, fmt.Sprintf("Build error: %v", err))
 			ai.AIExplainError(useAI, err.Error())
 			return fmt.Errorf("%w", err)
 		}
-
-		// Stream output with error coloring
-		var outputWG sync.WaitGroup
-		outputWG.Add(2)
-
-		go func() {
-			defer outputWG.Done()
-			scanner := bufio.NewScanner(stdoutPipe)
-			for scanner.Scan() {
-				line := scanner.Text()
-				if strings.Contains(strings.ToLower(line), "error") {
-					fmt.Printf("%s\n", red(line))
-				} else if strings.HasPrefix(line, "=>") {
-					fmt.Printf("%s %s\n", cyan("→"), line)
-				} else {
-					fmt.Println(line)
-				}
-			}
-		}()
-
-		go func() {
-			defer outputWG.Done()
-			scanner := bufio.NewScanner(stderrPipe)
-			for scanner.Scan() {
-				fmt.Printf("%s\n", red(scanner.Text()))
-			}
-		}()
-
-		outputWG.Wait()
-
-		if err := cmd.Wait(); err != nil {
-			tracker.completeStep(false, fmt.Sprintf("BuildKit build failed: %v", err))
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("%w", err)
+		if msg.Error != nil {
+			tracker.completeStep(false, fmt.Sprintf("Build error: %v", msg.Error))
+			errMsg := fmt.Sprint(msg.Error)
+			ai.AIExplainError(useAI, errMsg)
+			return fmt.Errorf("%w", msg.Error)
 		}
-
-		tracker.completeStep(true, "Docker build completed successfully")
-	} else {
-		resp, err := cli.ImageBuild(ctx, buildCtx, buildOptions)
-		if err != nil {
-			tracker.completeStep(false, fmt.Sprintf("Build failed: %v", err))
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("%w", err)
-		}
-		defer resp.Body.Close()
-
-		decoder := json.NewDecoder(resp.Body)
-		for {
-			var msg jsonmessage.JSONMessage
-			if err := decoder.Decode(&msg); err != nil {
-				if err == io.EOF {
-					break
-				}
-				tracker.completeStep(false, fmt.Sprintf("Build error: %v", err))
-				ai.AIExplainError(useAI, err.Error())
-				return fmt.Errorf("%w", err)
-			}
-			if msg.Error != nil {
-				tracker.completeStep(false, fmt.Sprintf("Build error: %v", msg.Error))
-				errMsg := fmt.Sprint(msg.Error)
-				ai.AIExplainError(useAI, errMsg)
-				return fmt.Errorf("%w", msg.Error)
-			}
-			if msg.Stream != "" {
-				if strings.Contains(strings.ToLower(msg.Stream), "error") {
-					fmt.Printf("%s", red(msg.Stream))
-				} else {
-					fmt.Print(msg.Stream)
-				}
+		if msg.Stream != "" {
+			if strings.Contains(strings.ToLower(msg.Stream), "error") {
+				fmt.Printf("%s", red(msg.Stream))
+			} else {
+				fmt.Print(msg.Stream)
 			}
 		}
-
-		tracker.completeStep(true, "Docker build completed successfully")
 	}
 
+	tracker.completeStep(true, "Docker build completed successfully")
+	return inspectBuild(ctx, cli, tracker, fullImageName, useAI)
+}
+
+func inspectBuild(ctx context.Context, cli *client.Client, tracker *stepTracker, fullImageName string, useAI bool) error {
 	// tracker.logStep("Inspecting image...")
 	inspect, _, err := cli.ImageInspectWithRaw(ctx, fullImageName)
 	if err != nil {

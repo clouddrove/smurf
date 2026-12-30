@@ -48,7 +48,8 @@ smurf sdkr build [IMAGE[:TAG]]
 | `--target` | Multi-stage build target |
 | `--platform` | Target platform (e.g. `linux/amd64`) |
 | `--build-arg` | Build-time variables (`KEY=VALUE`) |
-| `--buildkit` | Enable BuildKit for advanced Dockerfile features |
+| `--cache` | Image reference that keeps the build cache in a registry, see [Faster builds in CI](#faster-builds-in-ci) |
+| `--buildkit` | BuildKit is used when buildx is installed. `--buildkit` fails without it, `--buildkit=false` uses the classic builder |
 | `--timeout` | Build timeout in seconds (default `1500`) |
 
 **Examples:**
@@ -60,6 +61,36 @@ smurf sdkr build   # reads imageName from smurf.yaml
 ```
 
 ![Build output ending with BUILD SUCCESS, the platform and the size](img/build.svg){ .term }
+
+### Faster builds in CI
+
+A CI runner usually starts empty, so every build repeats every step. Keep the layers in your registry instead:
+
+```bash
+smurf sdkr build ghcr.io/myorg/my-app:v1.0.0 --cache ghcr.io/myorg/my-app:buildcache
+```
+
+The next runner that builds with the same `--cache` reuses each step whose inputs did not change, including the early stages of a multi-stage build. The end of the output shows how many steps that was:
+
+```text
+✓ Docker build completed successfully [steps from cache: 2] (9.265s)
+```
+
+Set it once in `smurf.yaml` and `build`, every `provision-*` command and `smurf deploy` use it:
+
+```yaml
+sdkr:
+  imageName: ghcr.io/myorg/my-app:v1.0.0
+  cache: ghcr.io/myorg/my-app:buildcache
+```
+
+- Without a tag, the cache is stored under `:buildcache`. It can never have the same name as the image.
+- Docker must be logged in to the registry of the cache, for example with `docker login` or `docker/login-action`. The credentials in `smurf.yaml` are for pushing the image and are not used for the cache.
+- If the cache cannot be read or saved, the build still succeeds and smurf prints a warning.
+- The first time, smurf creates a buildx builder named `smurf`, because the default one cannot always store a cache in a registry. If you already selected another builder, or set `BUILDX_BUILDER`, smurf uses that one.
+- The cache holds every stage of the build. Do not copy secrets into any stage, and keep the cache as private as the image.
+
+BuildKit also allows `RUN --mount=type=cache` and `RUN --mount=type=secret` in a Dockerfile.
 
 ## scan
 

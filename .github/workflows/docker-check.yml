@@ -56,6 +56,7 @@ jobs:
             gcloud components list --only-local-state --format="value(id)" | grep -q gke-gcloud-auth-plugin
             aws --version
             docker --version
+            docker buildx version
             git --version
             jq --version
           '

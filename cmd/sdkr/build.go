@@ -81,7 +81,11 @@ var buildCmd = &cobra.Command{
 			return fmt.Errorf("dockerfile not found at %v", configs.DockerfilePath)
 		}
 
-		// In the RunE function, when creating the opts
+		cache, err := configs.BuildCacheRef()
+		if err != nil {
+			return err
+		}
+
 		opts := docker.BuildOptions{
 			ContextDir:     configs.ContextDir,
 			DockerfilePath: configs.DockerfilePath,
@@ -90,7 +94,9 @@ var buildCmd = &cobra.Command{
 			Target:         configs.Target,
 			Platform:       configs.Platform,
 			Timeout:        time.Duration(configs.BuildTimeout) * time.Second,
-			BuildKit:       configs.BuildKit,
+			BuildKit:       cmd.Flags().Changed("buildkit") && configs.BuildKit,
+			Classic:        !configs.BuildKit,
+			Cache:          cache,
 		}
 
 		err = docker.Build(imageName, tag, opts, useAI)
@@ -102,6 +108,7 @@ var buildCmd = &cobra.Command{
 	Example: `
 smurf sdkr build my-image:v1
 smurf sdkr build my-image:v1 --file Dockerfile --context ./build-context --no-cache --build-arg key1=value1,key2=value2 --target my-target --platform linux/amd64 --timeout 400
+smurf sdkr build my-image:v1 --cache ghcr.io/my-org/my-image:buildcache
 smurf sdkr build
 # In the last example, it will read "image:v1" from config and use the parsed image name and tag
 `,
@@ -115,7 +122,8 @@ func init() {
 	buildCmd.Flags().StringVar(&configs.Target, "target", "", "Set the target build stage to build")
 	buildCmd.Flags().StringVar(&configs.Platform, "platform", "", "Set the platform for the build (e.g., linux/amd64, linux/arm64)")
 	buildCmd.Flags().IntVar(&configs.BuildTimeout, "timeout", 0, "Set the build timeout in seconds (0 means no timeout)")
-	buildCmd.Flags().BoolVar(&configs.BuildKit, "buildkit", false, "Enable BuildKit for advanced Dockerfile features")
+	buildCmd.Flags().BoolVar(&configs.BuildKit, "buildkit", true, "Build with BuildKit. Without this flag it is used when buildx is installed; pass --buildkit=false for the classic builder")
+	addCacheFlag(buildCmd)
 	buildCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	sdkrCmd.AddCommand(buildCmd)
