@@ -2,9 +2,12 @@ package terraform
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"sort"
 
+	"github.com/clouddrove/smurf/internal/redact"
 	"github.com/hashicorp/terraform-exec/tfexec"
 	tfjson "github.com/hashicorp/terraform-json"
 )
@@ -63,7 +66,12 @@ func PlanChanges(ctx context.Context, opts PlanOptions) (*PlanReport, error) {
 		return nil, err
 	}
 	report, _, err := planChanges(ctx, tf, opts, false)
-	return report, err
+	if err != nil {
+		// The report goes to scripts and AI agents. Values stay in the log.
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		return nil, errors.New(redact.Secrets(withoutValues(err.Error())))
+	}
+	return report, nil
 }
 
 // planChanges also returns the plan as Terraform prints it, if withText is set.

@@ -93,9 +93,9 @@ func Output(dir, format string, vars, varFiles []string, useAI bool) error {
 	pterm.Info.Println("Outputs: ")
 	for key, value := range outputs {
 		if value.Sensitive {
-			fmt.Println(pterm.Green("%s: [sensitive value hidden]", key))
+			fmt.Println(pterm.Green(key + ": [sensitive value hidden]"))
 		} else {
-			fmt.Println(pterm.Green("%s: %v", key, value.Value))
+			fmt.Println(pterm.Green(key + ": " + outputText(value.Value)))
 		}
 	}
 
@@ -120,4 +120,14 @@ func outputsToJSON(outputs map[string]tfexec.OutputMeta) map[string]interface{} 
 		result[key] = v
 	}
 	return result
+}
+
+// outputText shows a string as it is and anything else as the JSON Terraform
+// returned.
+func outputText(raw json.RawMessage) string {
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s
+	}
+	return string(raw)
 }

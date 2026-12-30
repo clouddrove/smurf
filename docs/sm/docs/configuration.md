@@ -136,7 +136,7 @@ smurf deploy --env prod        # namespace prod, values-prod.yaml
 - `vars` is merged by name. `vars: {}` removes the variables of the base.
 - Without `--env` and `SMURF_ENV`, the base sections are used and `environments` is ignored.
 - An unknown name, or a misspelled field in the chosen environment, is an error. smurf never falls back to the base silently.
-- With an environment chosen, `selm` commands use its namespace even if the release and chart are arguments. `fileName` is read only by `smurf deploy`; pass `--values` to `selm` commands.
+- With an environment chosen, `selm` commands use its namespace and its `fileName`, even if the release and chart are arguments. `--namespace` and `--values` win over them. Without an environment, `fileName` is read only by `smurf deploy`.
 - Environments do not select a Terraform workspace or a backend. Use one directory per environment, or `stf init --reconfigure --backend-config`, to keep their states apart.
 
 !!! warning
