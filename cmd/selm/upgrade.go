@@ -102,59 +102,9 @@ func runUpgrade(args []string) (releaseName string, err error) {
 		pterm.Println("=== DEBUG MODE ENABLED ===")
 	}
 
-	if len(args) >= 1 {
-		releaseName = args[0]
-		if configs.Debug {
-			pterm.Printf("Release name from argument: %s\n", releaseName)
-		}
-	}
-	if len(args) >= 2 {
-		chartPath = args[1]
-		if configs.Debug {
-			pterm.Printf("Chart path from argument: %s\n", chartPath)
-		}
-	}
-
-	if releaseName == "" || chartPath == "" {
-		if configs.Debug {
-			pterm.Println("Loading configuration from file...")
-		}
-		data, err := configs.LoadConfig(configs.FileName)
-		if err != nil {
-			return releaseName, err
-		}
-
-		if releaseName == "" {
-			releaseName = data.Selm.ReleaseName
-			if releaseName == "" {
-				releaseName = filepath.Base(data.Selm.ChartName)
-			}
-			if configs.Debug {
-				pterm.Printf("Using release name from config: %s\n", releaseName)
-			}
-		}
-		if chartPath == "" {
-			chartPath = data.Selm.ChartName
-			if configs.Debug {
-				pterm.Printf("Using chart path from config: %s\n", chartPath)
-			}
-		}
-
-		if releaseName == "" || chartPath == "" {
-			return releaseName, errors.New("RELEASE and CHART must be provided either as arguments or in the config")
-		}
-
-		if configs.Namespace == "default" && data.Selm.Namespace != "" {
-			configs.Namespace = data.Selm.Namespace
-			if configs.Debug {
-				pterm.Printf("Using namespace from config: %s\n", configs.Namespace)
-			}
-		}
-	}
-
-	if releaseName == "" || chartPath == "" {
-		pterm.Error.Printfln("RELEASE and CHART must be provided")
-		return releaseName, errors.New("RELEASE and CHART must be provided")
+	releaseName, chartPath, err = releaseAndChart(args)
+	if err != nil {
+		return releaseName, err
 	}
 
 	timeoutDuration := time.Duration(upgradeTimeout) * time.Second
@@ -240,6 +190,67 @@ func runUpgrade(args []string) (releaseName string, err error) {
 	}
 
 	return releaseName, nil
+}
+
+// releaseAndChart takes the release and chart from the arguments, and whatever
+// is missing from smurf.yaml. It then also fills in the namespace.
+func releaseAndChart(args []string) (releaseName, chartPath string, err error) {
+	if len(args) >= 1 {
+		releaseName = args[0]
+		if configs.Debug {
+			pterm.Printf("Release name from argument: %s\n", releaseName)
+		}
+	}
+	if len(args) >= 2 {
+		chartPath = args[1]
+		if configs.Debug {
+			pterm.Printf("Chart path from argument: %s\n", chartPath)
+		}
+	}
+
+	if releaseName == "" || chartPath == "" {
+		if configs.Debug {
+			pterm.Println("Loading configuration from file...")
+		}
+		data, err := configs.LoadConfig(configs.FileName)
+		if err != nil {
+			return releaseName, chartPath, err
+		}
+
+		if releaseName == "" {
+			releaseName = data.Selm.ReleaseName
+			if releaseName == "" {
+				releaseName = filepath.Base(data.Selm.ChartName)
+			}
+			if configs.Debug {
+				pterm.Printf("Using release name from config: %s\n", releaseName)
+			}
+		}
+		if chartPath == "" {
+			chartPath = data.Selm.ChartName
+			if configs.Debug {
+				pterm.Printf("Using chart path from config: %s\n", chartPath)
+			}
+		}
+
+		if releaseName == "" || chartPath == "" {
+			return releaseName, chartPath, errors.New("RELEASE and CHART must be provided either as arguments or in the config")
+		}
+
+		if configs.Namespace == "default" && data.Selm.Namespace != "" {
+			configs.Namespace = data.Selm.Namespace
+			if configs.Debug {
+				pterm.Printf("Using namespace from config: %s\n", configs.Namespace)
+			}
+		}
+	}
+
+	if releaseName == "" || chartPath == "" {
+		pterm.Error.Printfln("RELEASE and CHART must be provided")
+		return releaseName, chartPath, errors.New("RELEASE and CHART must be provided")
+	}
+
+	return releaseName, chartPath, nil
 }
 
 func init() {

@@ -5,14 +5,14 @@ Smurf is a Go CLI that puts Docker (`sdkr`), Helm (`selm`) and Terraform (`stf`)
 ## Using smurf
 
 - To inspect, prefer the MCP server: `smurf mcp`. All of its tools are read-only.
-- In a shell, add `-o json` to `stf plan`, `stf drift`, `selm upgrade`, `deploy`, `sdkr scan`, `selm status`, `selm list` and `selm history`. Stdout then holds one document, and logs go to stderr.
-- Trust the exit code: `0` is success and `1` is failure. `stf plan --detailed-exitcode` returns `2` when changes are pending.
+- In a shell, add `-o json` to `stf plan`, `stf drift`, `selm diff`, `selm upgrade`, `deploy`, `sdkr scan`, `selm status`, `selm list` and `selm history`. Stdout then holds one document, and logs go to stderr.
+- Trust the exit code: `0` is success and `1` is failure. `stf plan` and `selm diff` return `2` when changes are pending if you add `--detailed-exitcode`.
 - Look before you change anything:
 
 | Before | Run |
 |---|---|
 | `smurf stf apply` | `smurf stf plan --out reviewed.tfplan`, then `smurf stf apply reviewed.tfplan` |
-| `smurf selm upgrade` | `smurf selm template` with the same `--values` files, and `smurf selm status` |
+| `smurf selm upgrade` | `smurf selm diff` with the same chart, `--values` and `--set`, and `smurf selm status` |
 | `smurf sdkr push` | `smurf sdkr scan <image> --fail-on high` |
 
 - Ask the person before you run `apply`, `destroy`, `upgrade`, `rollback`, `uninstall`, `push` or `deploy`, or add `--auto-approve` or `--yes`. Check the Kubernetes context and the cloud account first.
