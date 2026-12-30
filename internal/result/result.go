@@ -11,7 +11,7 @@ import (
 
 	"github.com/pterm/pterm"
 
-	"github.com/clouddrove/smurf/internal/ai"
+	"github.com/clouddrove/smurf/internal/redact"
 )
 
 // SchemaVersion changes only when a field is removed or changes meaning.
@@ -39,7 +39,7 @@ func New(command string, data any, err error) Document {
 	doc := Document{SchemaVersion: SchemaVersion, Command: command, Status: StatusOK, Data: data}
 	if err != nil {
 		doc.Status = StatusError
-		doc.Error = ai.Redact(err.Error())
+		doc.Error = redact.Secrets(err.Error())
 	}
 	return doc
 }

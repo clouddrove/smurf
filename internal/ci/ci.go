@@ -22,6 +22,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/clouddrove/smurf/internal/redact"
 )
 
 // Level maps to the GitHub workflow command of the same name.
@@ -76,7 +78,7 @@ func annotateTo(w interface{ WriteString(string) (int, error) }, level Level, ti
 	if title != "" {
 		props = " title=" + escapeProperty(title)
 	}
-	_, _ = w.WriteString(fmt.Sprintf("::%s%s::%s\n", level, props, escapeMessage(message)))
+	_, _ = w.WriteString(fmt.Sprintf("::%s%s::%s\n", level, props, escapeMessage(redact.Secrets(message))))
 }
 
 // Summary appends markdown to the job summary, which Actions renders at the
@@ -102,7 +104,7 @@ func Summary(markdown string) {
 	}
 	defer func() { _ = f.Close() }()
 
-	body := markdown
+	body := redact.Secrets(markdown)
 	if !strings.HasSuffix(body, "\n") {
 		body += "\n"
 	}
@@ -165,8 +167,11 @@ func sanitizeCell(s string) string {
 // publish its summary reports nothing at all.
 func CodeBlock(lang, body string) string {
 	const maxBody = 8000
+	// Before truncating, or a private key could lose the header that marks it.
+	body = redact.Secrets(body)
 	if len(body) > maxBody {
-		body = body[:maxBody] + "\n... output truncated ..."
+		// Keep the end: tools print the cause of a failure last.
+		body = "... output truncated ...\n" + strings.ToValidUTF8(body[len(body)-maxBody:], "")
 	}
 	return "```" + lang + "\n" + strings.TrimRight(body, "\n") + "\n```\n"
 }

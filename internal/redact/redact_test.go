@@ -1,4 +1,4 @@
-package ai
+package redact
 
 import (
 	"encoding/base64"
@@ -47,14 +47,14 @@ func TestRedact(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Redact(tc.input)
+			got := Secrets(tc.input)
 			for _, absent := range tc.wantAbsent {
 				if strings.Contains(got, absent) {
-					t.Errorf("Redact(%q) = %q, still contains secret %q", tc.input, got, absent)
+					t.Errorf("Secrets(%q) = %q, still contains secret %q", tc.input, got, absent)
 				}
 			}
 			if !strings.Contains(got, tc.wantPresent) {
-				t.Errorf("Redact(%q) = %q, want it to contain %q", tc.input, got, tc.wantPresent)
+				t.Errorf("Secrets(%q) = %q, want it to contain %q", tc.input, got, tc.wantPresent)
 			}
 		})
 	}
@@ -62,23 +62,23 @@ func TestRedact(t *testing.T) {
 
 func TestRedact_LeavesNormalTextAlone(t *testing.T) {
 	input := "Error: connection refused to api.example.com, retry after checking your kubeconfig"
-	got := Redact(input)
+	got := Secrets(input)
 	if got != input {
-		t.Errorf("Redact(%q) = %q, want unchanged text", input, got)
+		t.Errorf("Secrets(%q) = %q, want unchanged text", input, got)
 	}
 }
 
 // assertRedacted checks that every secret is gone and a placeholder is left.
 func assertRedacted(t *testing.T, input string, secrets ...string) {
 	t.Helper()
-	got := Redact(input)
+	got := Secrets(input)
 	for _, secret := range secrets {
 		if strings.Contains(got, secret) {
-			t.Errorf("Redact(%q) = %q, still contains secret %q", input, got, secret)
+			t.Errorf("Secrets(%q) = %q, still contains secret %q", input, got, secret)
 		}
 	}
 	if !strings.Contains(got, "[REDACTED]") {
-		t.Errorf("Redact(%q) = %q, want it to contain [REDACTED]", input, got)
+		t.Errorf("Secrets(%q) = %q, want it to contain [REDACTED]", input, got)
 	}
 }
 
@@ -168,8 +168,8 @@ func TestRedact_LeavesLegitimateTextAlone(t *testing.T) {
 
 	for _, input := range inputs {
 		t.Run(input, func(t *testing.T) {
-			if got := Redact(input); got != input {
-				t.Errorf("Redact(%q) = %q, want unchanged text", input, got)
+			if got := Secrets(input); got != input {
+				t.Errorf("Secrets(%q) = %q, want unchanged text", input, got)
 			}
 		})
 	}
@@ -183,9 +183,45 @@ func TestRedact_LeavesLegitimateTextAlone(t *testing.T) {
 // missing one leaks a credential to a third party. Failing closed is the right
 // trade. This test exists so the behaviour is a decision, not a surprise.
 func TestRedact_BearerOverRedactsByDesign(t *testing.T) {
-	got := Redact("Bearer authentication is required but no header was supplied")
+	got := Secrets("Bearer authentication is required but no header was supplied")
 	want := "[REDACTED] is required but no header was supplied"
 	if got != want {
-		t.Errorf("Redact() = %q, want %q", got, want)
+		t.Errorf("Secrets() = %q, want %q", got, want)
+	}
+}
+
+// Each of these reached job summaries or JSON output unmasked.
+func TestSecrets_ShapesSeenInToolErrors(t *testing.T) {
+	const secret = "hunter2hunter2"
+	for name, input := range map[string]string{
+		"yaml":              "values: password: " + secret + " is invalid",
+		"json":              `{"password": "` + secret + `"}`,
+		"json escaped":      `body {\"db_password\":\"` + secret + `\"}`,
+		"json camel case":   `{"clientSecret":"` + secret + `"}`,
+		"quoted with quote": `password="a\"` + secret + `"`,
+		"env":               "AWS_SECRET_ACCESS_KEY=" + secret,
+		"api key":           "api_key: " + secret,
+		"url":               "dial postgres://admin:" + secret + "@db:5432/app failed",
+		"private key":       "-----BEGIN RSA PRIVATE KEY-----\n" + secret + "\n-----END RSA PRIVATE KEY-----",
+		"cut private key":   "-----BEGIN PRIVATE KEY-----\n" + secret,
+	} {
+		t.Run(name, func(t *testing.T) { assertRedacted(t, input, secret) })
+	}
+	assertRedacted(t, "denied for ASIAIOSFODNN7EXAMPLE", "ASIAIOSFODNN7EXAMPLE")
+}
+
+// Masking the useful part of an error would defeat the point of showing it.
+func TestSecrets_KeepsOrdinaryErrors(t *testing.T) {
+	for _, input := range []string{
+		`secret "db-credentials" not found`,
+		"unexpected token: } at line 3",
+		"couldn't find key DB_HOST in Secret prod/api",
+		"Get \"https://ghcr.io:443/v2/\": dial tcp: i/o timeout",
+		"image ghcr.io/acme/api:v2@sha256:abc does not exist",
+		"configmap: access denied: requires secrets/get",
+	} {
+		if got := Secrets(input); got != input {
+			t.Errorf("Secrets(%q) = %q, want it unchanged", input, got)
+		}
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/clouddrove/smurf/internal/redact"
 )
 
 // promptShapedResponse is exactly what the prompt in ExplainError instructs the
@@ -145,10 +147,10 @@ func TestCommandContext(t *testing.T) {
 // containing the same secret would leak it.
 func TestExplainError_RedactsBeforeSending(t *testing.T) {
 	secret := "ghp_1234567890abcdefABCDEF1234567890"
-	if !strings.Contains(Redact("token "+secret), "[REDACTED]") {
+	if !strings.Contains(redact.Secrets("token "+secret), "[REDACTED]") {
 		t.Fatal("precondition: Redact should mask a GitHub token")
 	}
-	if strings.Contains(truncateError(Redact("token "+secret)), secret) {
+	if strings.Contains(truncateError(redact.Secrets("token "+secret)), secret) {
 		t.Error("the secret must not survive the redact-then-truncate path")
 	}
 }

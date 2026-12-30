@@ -177,12 +177,33 @@ func TestCodeBlock(t *testing.T) {
 // reports nothing at all, so long output is cut rather than risking the whole
 // thing.
 func TestCodeBlock_TruncatesLongBodies(t *testing.T) {
-	got := CodeBlock("", strings.Repeat("x", 20000))
+	got := CodeBlock("", strings.Repeat("x", 20000)+"root cause")
+
+	if !strings.Contains(got, "root cause") {
+		t.Error("the end holds the cause of a failure and must survive truncation")
+	}
 
 	if len(got) > 9000 {
 		t.Errorf("code block length = %d, want it truncated", len(got))
 	}
 	if !strings.Contains(got, "truncated") {
 		t.Error("truncation should be visible to the reader")
+	}
+}
+
+// Summaries and annotations are readable by anyone who can see the run.
+func TestPublishedOutputIsRedacted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "summary.md")
+	t.Setenv("GITHUB_STEP_SUMMARY", path)
+	Summary("login failed: password=hunter2")
+	data, err := os.ReadFile(path) // #nosec G304 -- path is this test's own t.TempDir file
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w stringWriter
+	annotateTo(&w, LevelError, "Helm", "login failed: password=hunter2")
+
+	if strings.Contains(string(data), "hunter2") || strings.Contains(w.String(), "hunter2") {
+		t.Errorf("secret was published: %s %s", data, w.String())
 	}
 }
