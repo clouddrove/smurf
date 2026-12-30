@@ -422,9 +422,9 @@ mkdocs-git-revision-date-localized-plugin==1.8.1 \
     --hash=sha256:744512e2edeef32f6fa46add4eb597cb2b53635ffc5267a5d2e26fb9fcd4ad04 \
     --hash=sha256:b0289028e2c1394fd21dae96a14649d95a8a075a7c245fcce9b97a4682983fb4
     # via requirements.in (direct dependency)
-mkdocs-material==9.8.0 \
-    --hash=sha256:19304a7263c5700428227122b3b2699aa73f432c9de8816876adaec7d7293ce3 \
-    --hash=sha256:1ed4c5edaf405a3fb62e55288b8fdff592971729361548b1ffa757bf9849fb81
+mkdocs-material==9.8.3 \
+    --hash=sha256:2f35b1ae91adb42ce98049e4c53fcadca7739a19d4037eb1968cc505114a1b4e \
+    --hash=sha256:cdee04fcd09364ce490137182a54dadb8e8b63785bc5c023943e5ec0101661d8
     # via requirements.in (direct dependency)
 mkdocs-material-extensions==1.3.1 \
     --hash=sha256:10c9511cea88f568257f960358a467d12b970e1f7b2c0e5fb2bb48cab1928443 \
