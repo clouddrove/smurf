@@ -4,31 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	helmCLI "helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/getter"
-	"helm.sh/helm/v4/pkg/helmpath"
 	repo "helm.sh/helm/v4/pkg/repo/v1"
 )
 
 func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
-	// Use Helm's default settings
-	settings := helmCLI.New()
-
-	// Configure the repository config path to be compatible with Helm CLI
-	if helmConfigDir != "" {
-		settings.RepositoryConfig = filepath.Join(helmConfigDir, "repositories.yaml")
-		settings.RepositoryCache = filepath.Join(helmConfigDir, "cache")
-	} else {
-		// Use the exact same paths as Helm CLI
-		settings.RepositoryConfig = helmpath.ConfigPath("repositories.yaml")
-		settings.RepositoryCache = helmpath.CachePath("repository")
-	}
+	settings := helmSettings(helmConfigDir)
 
 	pterm.Info.Println("Hang tight while we grab the latest from your chart repositories...")
 
@@ -59,6 +45,7 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 			ai.AIExplainError(useAI, err.Error())
 			continue
 		}
+		r.CachePath = settings.RepositoryCache
 		repos = append(repos, r)
 	}
 
