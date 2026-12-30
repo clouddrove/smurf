@@ -62,3 +62,35 @@ jobs:
 | `plugin uninstall` | Uninstall one or multiple Helm plugins |
 | `debug` | Debug Helm repository configuration |
 | `history` | Show revision history for a release |
+
+## JSON output for scripts and AI agents
+
+`selm upgrade` and `smurf deploy` accept `-o json`. Stdout then holds exactly one JSON document and every log line goes to stderr. Exit codes do not change.
+
+```bash
+smurf selm upgrade api ./chart --install -o json 2>/dev/null
+```
+
+```json
+{
+  "schema_version": 1,
+  "command": "selm upgrade",
+  "status": "error",
+  "data": {
+    "release": "api",
+    "namespace": "prod",
+    "revision": 4,
+    "helm_status": "deployed",
+    "chart": "api",
+    "chart_version": "0.3.0",
+    "unhealthy_pods": [
+      { "name": "api-7d9f", "status": "ImagePullBackOff", "reason": "image ghcr.io/acme/api:v2.3.1 does not exist in the registry" }
+    ]
+  },
+  "error": "timeout: resources not healthy after 2m0s"
+}
+```
+
+- Decide on `status`, not `helm_status`. Helm records `deployed` once the manifests are accepted, even if the pods never start.
+- `unhealthy_pods` is `null` when the pods could not be checked, and `[]` when they were checked and are healthy.
+- `smurf deploy -o json` returns `image` and `release` (the object above). If the command failed and `image` is missing, the build or push failed; if it is present, the release did.
