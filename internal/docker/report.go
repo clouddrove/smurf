@@ -43,7 +43,9 @@ func ScanImage(ctx context.Context, image string) (*ScanReport, error) {
 		return nil, fmt.Errorf("invalid image name %q", image)
 	}
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, "trivy", "image", "--quiet", "--scanners", "vuln", "--format", "json", image) // #nosec G204 -- fixed binary, image checked above
+	// Using the trivy on the PATH is intended: smurf wraps the tools the user has
+	// installed, and Go refuses a match in the current directory.
+	cmd := exec.CommandContext(ctx, "trivy", "image", "--quiet", "--scanners", "vuln", "--format", "json", image) // #nosec G204 // NOSONAR -- fixed binary, image checked above
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if errors.Is(err, exec.ErrNotFound) {
