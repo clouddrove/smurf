@@ -2,7 +2,7 @@
 
 > Smurf is a Go CLI that wraps Docker, Helm, and Terraform behind one consistent interface, using each tool's native Go SDK. It has three command groups (sdkr for Docker, selm for Helm, stf for Terraform), a top-level `smurf deploy` pipeline driven by a `smurf.yaml` config file, and ships as a binary, a Homebrew formula, a Docker image (ghcr.io/clouddrove/smurf), and a GitHub Action.
 
-Key facts: credentials and defaults fall back to `smurf.yaml` when flags or environment variables are missing; config values support `${ENV_VAR}` interpolation (braced form only); `stf provision` requires `--auto-approve` to apply; `stf plan -o json` and `stf drift -o json` print one JSON document on stdout with logs on stderr; provision commands prompt for push confirmation on a TTY unless `--yes` is passed.
+Key facts: credentials and defaults fall back to `smurf.yaml` when flags or environment variables are missing; config values support `${ENV_VAR}` interpolation (braced form only); `stf provision` requires `--auto-approve` to apply; `stf plan`, `stf drift`, `selm upgrade` and `deploy` accept `-o json` and print one JSON document on stdout with logs on stderr; provision commands prompt for push confirmation on a TTY unless `--yes` is passed.
 
 ## Docs
 

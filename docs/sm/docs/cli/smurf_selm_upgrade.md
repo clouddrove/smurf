@@ -33,6 +33,9 @@ smurf selm upgrade [NAME] [CHART] [flags]
 
 			# Force upgrade (Helm native behavior - forces delete/recreate)
 			smurf selm upgrade my-release ./mychart --force
+
+			# One JSON document on stdout, for scripts and AI agents (logs go to stderr)
+			smurf selm upgrade my-release ./mychart --install -o json
 	
 ```
 
@@ -48,6 +51,7 @@ smurf selm upgrade [NAME] [CHART] [flags]
       --history-max int       Limit the maximum number of revisions saved per release (default 10)
       --install               Install the chart if it is not already installed
   -n, --namespace string      Specify the namespace to install the release into (default "default")
+  -o, --output string         output format (table|json) (default "table")
       --repo-url string       Helm repository URL
       --set strings           Set values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)
       --set-literal strings   Set literal values on the command line (values are always treated as strings)

@@ -118,7 +118,7 @@ Calls Terraform through `tfexec` / `hashicorp/terraform-exec`.
 | `stf state-list\|-pull\|-push\|-rm` | `smurf stf state-rm [address...]` |
 | `stf provision` | init + plan + apply + output |
 
-`stf plan` and `stf drift` take `-o json`. `internal/result` prints one document
+`stf plan`, `stf drift`, `selm upgrade` and `deploy` take `-o json`. `internal/result` prints one document
 to stdout and moves everything else to stderr for the rest of the process, so
 commands need no changes to their logging. `terraform.PlanChanges` builds the
 report and drops `no-op` entries: `resource_changes` lists every resource, so

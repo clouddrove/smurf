@@ -25,14 +25,18 @@ smurf deploy [flags]
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
 
+  # One JSON document on stdout, for scripts and AI agents (logs go to stderr)
+  smurf deploy -o json
+
 ```
 
 ### Options
 
 ```
-      --ai            To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-  -h, --help          help for deploy
-      --timeout int   Timeout in seconds for push and Helm operations (default 600)
+      --ai              To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+  -h, --help            help for deploy
+  -o, --output string   output format (table|json) (default "table")
+      --timeout int     Timeout in seconds for push and Helm operations (default 600)
 ```
 
 ### SEE ALSO

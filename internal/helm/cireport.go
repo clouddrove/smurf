@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/clouddrove/smurf/internal/ci"
 )
@@ -23,9 +22,9 @@ import (
 
 // PodFailure is the part of a pod's state worth surfacing when a release fails.
 type PodFailure struct {
-	Name   string
-	Status string
-	Reason string
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // collectPodFailures returns the pods of a release that are not healthy.
@@ -151,18 +150,8 @@ func ReportFailureToCI(namespace, releaseName, stage string, helmErr error) {
 		return
 	}
 
-	var failures []PodFailure
-	if clientset, err := getKubeClient(); err == nil {
-		ctx := context.Background()
-		podList, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
-			LabelSelector: fmt.Sprintf("app.kubernetes.io/instance=%s", releaseName),
-		})
-		if err == nil {
-			failures = collectPodFailures(ctx, podList.Items, func(c context.Context, p *corev1.Pod) string {
-				return getPodFailureReason(c, clientset, p)
-			})
-		}
-	}
+	// A failed lookup leaves the list empty and the Helm error is reported alone.
+	failures, _ := releasePodFailures(namespace, releaseName)
 
 	if len(failures) > 0 {
 		annotateFailures(stage, failures)
