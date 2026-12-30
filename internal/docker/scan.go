@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os/exec"
 
 	"github.com/clouddrove/smurf/internal/ai"
+	"github.com/clouddrove/smurf/internal/utils"
 	"github.com/pterm/pterm"
 )
 
@@ -27,7 +27,7 @@ func Trivy(dockerImage, format string, useAI bool) error {
 	}
 	args := []string{"image", dockerImage, "--format", trivyFormat}
 
-	cmd := exec.CommandContext(ctx, "trivy", args...)
+	cmd := utils.Command(ctx, "trivy", args...)
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf

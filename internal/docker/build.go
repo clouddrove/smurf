@@ -3,18 +3,19 @@ package docker
 import (
 	"archive/tar"
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
+	"github.com/clouddrove/smurf/internal/utils"
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/jsonmessage"
@@ -218,7 +219,7 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 		}
 		args = append(args, opts.ContextDir)
 
-		cmd := exec.Command("docker", args...)
+		cmd := utils.Command(context.Background(), "docker", args...)
 		cmd.Env = append(os.Environ(), "DOCKER_BUILDKIT=1")
 
 		stdoutPipe, _ := cmd.StdoutPipe()

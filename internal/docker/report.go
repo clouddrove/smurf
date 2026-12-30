@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+
+	"github.com/clouddrove/smurf/internal/utils"
 )
 
 // maxFindings keeps a scan of an old base image, which can list thousands of
@@ -43,9 +45,7 @@ func ScanImage(ctx context.Context, image string) (*ScanReport, error) {
 		return nil, fmt.Errorf("invalid image name %q", image)
 	}
 	var stderr bytes.Buffer
-	// Using the trivy on the PATH is intended: smurf wraps the tools the user has
-	// installed, and Go refuses a match in the current directory.
-	cmd := exec.CommandContext(ctx, "trivy", "image", "--quiet", "--scanners", "vuln", "--format", "json", image) // #nosec G204 // NOSONAR -- fixed binary, image checked above
+	cmd := utils.Command(ctx, "trivy", "image", "--quiet", "--scanners", "vuln", "--format", "json", image)
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if errors.Is(err, exec.ErrNotFound) {

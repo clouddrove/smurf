@@ -1,17 +1,18 @@
 package selm
 
 import (
+	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 
+	"github.com/clouddrove/smurf/internal/utils"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
 
 // HelmPluginList retrieves and prints the list of installed Helm plugins.
 func HelmPluginList() error {
-	cmd := exec.Command("helm", "plugin", "list")
+	cmd := utils.Command(context.Background(), "helm", "plugin", "list")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		pterm.Error.Printfln("failed to list Helm plugins: %v", err)

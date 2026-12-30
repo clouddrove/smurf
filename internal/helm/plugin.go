@@ -1,9 +1,10 @@
 package helm
 
 import (
-	"os/exec"
+	"context"
 	"strings"
 
+	"github.com/clouddrove/smurf/internal/utils"
 	"github.com/pterm/pterm"
 )
 
@@ -18,7 +19,7 @@ func HelmPluginInstall(plugins string) error {
 		}
 
 		// Check if plugin is already installed
-		checkCmd := exec.Command("helm", "plugin", "list")
+		checkCmd := utils.Command(context.Background(), "helm", "plugin", "list")
 		output, err := checkCmd.CombinedOutput()
 		if err != nil {
 			pterm.Warning.Printfln("Failed to check existing Helm plugins: %v\n", err)
@@ -32,7 +33,7 @@ func HelmPluginInstall(plugins string) error {
 
 		// Install plugin if not found
 		pterm.Info.Printfln("Installing Helm plugin: %s\n", plugin)
-		cmd := exec.Command("helm", "plugin", "install", plugin)
+		cmd := utils.Command(context.Background(), "helm", "plugin", "install", plugin)
 		installOutput, err := cmd.CombinedOutput()
 		if err != nil {
 			pterm.Warning.Printfln("Failed to install Helm plugin: %s\nError: %v\nOutput: %s\n", plugin, err, installOutput)

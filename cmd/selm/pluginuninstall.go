@@ -1,10 +1,11 @@
 package selm
 
 import (
+	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 
+	"github.com/clouddrove/smurf/internal/utils"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
@@ -21,7 +22,7 @@ func HelmPluginUninstall(plugins []string) error {
 
 		pterm.Info.Printfln("Uninstalling Helm plugin: %s...\n", plugin)
 
-		cmd := exec.Command("helm", "plugin", "uninstall", plugin)
+		cmd := utils.Command(context.Background(), "helm", "plugin", "uninstall", plugin)
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			pterm.Warning.Printfln("❌ Failed to uninstall Helm plugin '%s': %v\n%s\n", plugin, err, string(output))
