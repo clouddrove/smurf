@@ -15,6 +15,7 @@ smurf selm <command> [flags] [args]
 | `create` | Create a new Helm chart |
 | `install` | Install a chart into a cluster |
 | `upgrade` | Upgrade (or install) a release |
+| `diff` | Show what an upgrade would change |
 | `uninstall` | Remove a release |
 | `rollback` | Roll back to a previous revision |
 | `status` | Show release status |
@@ -89,6 +90,48 @@ After an upgrade, Smurf waits until the pods are ready or `--timeout` runs out. 
 ![The upgrade fails and names the pod and the missing image](img/failed.svg){ .term }
 
 A slow application may need a longer `--timeout`. `--skip-verify` turns the check off.
+
+## diff
+
+Show what an upgrade would change, without changing it. Pass the same chart and values as for the upgrade.
+
+```bash
+smurf selm diff [RELEASE] [CHART] [flags]
+```
+
+```console
+$ smurf selm diff my-app ./charts/my-app -n production --set db.password=new
+Secret/my-app-db (namespace production) will be changed
+@@ -5,4 +5,4 @@
+ metadata:
+   name: my-app-db
+ stringData:
+-  password: REDACTED (value 1)
++  password: REDACTED (value 2)
+
+INFO: 0 to add, 1 to change, 0 to remove
+```
+
+The values of a Secret are never shown. The number only tells you that a value differs. In other objects, credentials are masked when their name or format gives them away.
+
+| Flag | Description |
+|------|-------------|
+| `-n, --namespace` | Namespace of the release |
+| `-f, --values` | Values file(s) |
+| `--set`, `--set-literal` | Set values on the command line |
+| `--repo-url`, `--version` | Chart repository and version |
+| `--detailed-exitcode` | Exit with 0 for no changes, 2 for changes and 1 for an error |
+| `-o json` | Print one JSON document |
+
+In CI, the changed objects are also listed in the job summary, removals first.
+
+Good to know:
+
+- A release that does not exist shows every object as added.
+- The comparison is with the manifest Helm stored. A change made with `kubectl` does not appear.
+- Helm hooks and the `crds` directory of a chart are not compared, so "no changes" does not cover them.
+- A chart that generates random values, such as a password, shows a change every time.
+- An object with the annotation `helm.sh/resource-policy: keep` is listed as removed, but Helm leaves it in the cluster.
 
 ## provision
 

@@ -30,6 +30,7 @@ Then ask, for example, "why is the `api` release in `prod` failing?".
 |---|---|
 | `helm_status` | Is this release healthy, and if not, which pods fail and why? |
 | `helm_list` | What is deployed, and at which version? |
+| `helm_diff` | What would this upgrade change? |
 | `terraform_plan` | What would an apply change? |
 | `terraform_drift` | Does the real infrastructure still match the code? |
 | `docker_scan` | Which vulnerabilities does this image have, and what fixes them? |
@@ -38,6 +39,7 @@ Then ask, for example, "why is the `api` release in `prod` failing?".
 
 - **Every tool is read-only.** There is no tool to apply, upgrade, push or delete.
 - **Terraform attribute values are never returned**, because they can hold secrets. Common credential formats in error text are masked.
+- **`helm_diff` masks the values of Secrets.** It still shows which keys change. A credential in another object, such as a ConfigMap, is masked only when its name or format gives it away.
 - **It uses your current access.** The server sees the kubeconfig context and cloud credentials of the shell that started it. For production, start it with read-only credentials.
 - **Planning runs code.** Terraform runs the providers and data sources in the configuration, so only point it at code you trust.
 
@@ -49,7 +51,7 @@ Then ask, for example, "why is the `api` release in `prod` failing?".
 
 ![A failed deploy as JSON, with the pod and the reason](img/json-failure.svg)
 
-`stf plan`, `stf drift`, `selm upgrade` and `deploy` accept `-o json`. Stdout holds one document and logs go to stderr:
+`stf plan`, `stf drift`, `selm diff`, `selm upgrade` and `deploy` accept `-o json`. Stdout holds one document and logs go to stderr:
 
 ```json
 {
@@ -75,4 +77,4 @@ smurf stf plan -o json --out=tfplan 2>/dev/null \
 |---|---|
 | `0` | Success |
 | `1` | Failed; `status` is `error` |
-| `2` | Only `stf plan --detailed-exitcode`: succeeded, with changes pending |
+| `2` | Only `stf plan` and `selm diff` with `--detailed-exitcode`: succeeded, with changes pending |

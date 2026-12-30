@@ -32,6 +32,7 @@ smurf selm --help
 
 * [smurf](smurf.md)	 - Smurf is a tool for automating common commands across Terraform, Docker, and more
 * [smurf selm create](smurf_selm_create.md)	 - Create a new Helm chart in the specified directory.
+* [smurf selm diff](smurf_selm_diff.md)	 - Show what an upgrade would change, without changing it
 * [smurf selm history](smurf_selm_history.md)	 - Show revision history for a release
 * [smurf selm init](smurf_selm_init.md)	 - Create a default smurf.yaml file with selm configuration
 * [smurf selm install](smurf_selm_install.md)	 - Install a Helm chart into a Kubernetes cluster.

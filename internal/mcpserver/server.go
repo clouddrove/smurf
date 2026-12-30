@@ -30,6 +30,7 @@ const instructions = `smurf inspects Terraform, Helm and container images. Every
 To investigate a failed deploy, call helm_status first: unhealthy_pods holds the cause.
 helm_status.helm_status can be "deployed" while pods are failing, so check unhealthy_pods too.
 Tools use the current kubeconfig context and cloud credentials of the machine running smurf.
+Before proposing an upgrade, call helm_diff to see what it would change.
 There is no tool to apply or deploy. Propose the smurf command and let a person run it.`
 
 type planInput struct {
@@ -51,6 +52,22 @@ type planOutput struct {
 type statusInput struct {
 	Release   string `json:"release" jsonschema:"Helm release name"`
 	Namespace string `json:"namespace" jsonschema:"namespace of the release"`
+}
+
+type diffInput struct {
+	Release     string   `json:"release" jsonschema:"Helm release name"`
+	Namespace   string   `json:"namespace" jsonschema:"namespace of the release"`
+	Chart       string   `json:"chart" jsonschema:"chart directory such as ./chart, repo/name, or an oci:// reference; paths are relative to where smurf runs"`
+	ValuesFiles []string `json:"values_files,omitempty" jsonschema:"values files of the upgrade, in the same order"`
+	Set         []string `json:"set,omitempty" jsonschema:"overrides of the upgrade, each as key=value"`
+	SetLiteral  []string `json:"set_literal,omitempty" jsonschema:"overrides whose value is always a string, each as key=value"`
+	RepoURL     string   `json:"repo_url,omitempty" jsonschema:"chart repository URL"`
+	Version     string   `json:"version,omitempty" jsonschema:"chart version"`
+}
+
+type diffOutput struct {
+	helm.DiffReport
+	Omitted int `json:"omitted" jsonschema:"changes left out to keep the result short; summary counts them all"`
 }
 
 type listInput struct {
@@ -95,6 +112,23 @@ func New(version string) *mcp.Server {
 			releases, err := helm.Releases(in.Namespace)
 			kept, omitted := limit(releases)
 			return listOutput{Releases: kept, Omitted: omitted}, err
+		})
+	add(s, "helm_diff", "Show what smurf selm upgrade would change in a release: each object, its action and a diff. Secret values are masked. Pass the same chart and values as for the upgrade.", fastTimeout,
+		func(ctx context.Context, in diffInput) (diffOutput, error) {
+			if in.Release == "" || in.Namespace == "" || in.Chart == "" {
+				return diffOutput{}, errors.New("release, namespace and chart are required")
+			}
+			report, err := helm.DiffRelease(ctx, helm.DiffOptions{
+				Release: in.Release, Chart: in.Chart, Namespace: in.Namespace,
+				ValuesFiles: in.ValuesFiles, Set: in.Set, SetLiteral: in.SetLiteral,
+				RepoURL: in.RepoURL, Version: in.Version,
+			})
+			if err != nil {
+				return diffOutput{}, err
+			}
+			out := diffOutput{DiffReport: *report}
+			out.Changes, out.Omitted = limit(report.Changes)
+			return out, nil
 		})
 	add(s, "docker_scan", "Scan a container image for known vulnerabilities, most severe first, with the version that fixes each one.", slowTimeout,
 		func(ctx context.Context, in scanInput) (*docker.ScanReport, error) {

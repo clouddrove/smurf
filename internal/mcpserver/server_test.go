@@ -32,7 +32,7 @@ func TestToolsAreReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"terraform_plan": true, "terraform_drift": true, "helm_status": true, "helm_list": true, "docker_scan": true}
+	want := map[string]bool{"terraform_plan": true, "terraform_drift": true, "helm_status": true, "helm_list": true, "helm_diff": true, "docker_scan": true}
 	if len(res.Tools) != len(want) {
 		t.Errorf("got %d tools, want %d", len(res.Tools), len(want))
 	}
@@ -57,6 +57,19 @@ func TestToolErrorsAreReportedAndRedacted(t *testing.T) {
 	}
 	b, _ := json.Marshal(res)
 	if !res.IsError || strings.Contains(string(b), "hunter2") || !strings.Contains(string(b), "login failed") {
+		t.Errorf("result = %s", b)
+	}
+}
+
+func TestHelmDiffNeedsItsInputs(t *testing.T) {
+	res, err := connect(t, New("test")).CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "helm_diff", Arguments: map[string]any{"release": "api", "namespace": "", "chart": "./chart"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(res)
+	if !res.IsError || !strings.Contains(string(b), "are required") {
 		t.Errorf("result = %s", b)
 	}
 }
