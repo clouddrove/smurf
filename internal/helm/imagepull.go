@@ -17,11 +17,12 @@ import "strings"
 type ImagePullCause string
 
 const (
-	ImagePullTagNotFound  ImagePullCause = "image or tag does not exist in the registry"
-	ImagePullUnauthorized ImagePullCause = "registry credentials are missing, wrong, or lack access"
-	ImagePullRegistryDown ImagePullCause = "the registry could not be reached"
-	ImagePullRateLimited  ImagePullCause = "the registry rate limit was exceeded"
-	ImagePullCauseUnknown ImagePullCause = ""
+	ImagePullTagNotFound        ImagePullCause = "image or tag does not exist in the registry"
+	ImagePullNotFoundOrNoAccess ImagePullCause = "the image does not exist, or the registry credentials are missing"
+	ImagePullUnauthorized       ImagePullCause = "registry credentials are missing, wrong, or lack access"
+	ImagePullRegistryDown       ImagePullCause = "the registry could not be reached"
+	ImagePullRateLimited        ImagePullCause = "the registry rate limit was exceeded"
+	ImagePullCauseUnknown       ImagePullCause = ""
 )
 
 // classifyImagePullFailure inspects a container or event message and returns
@@ -35,6 +36,9 @@ func classifyImagePullFailure(message string) ImagePullCause {
 	m := strings.ToLower(message)
 
 	switch {
+	// Docker Hub gives this answer in both cases, so neither can be stated as fact.
+	case containsAny(m, "repository does not exist or may require"):
+		return ImagePullNotFoundOrNoAccess
 	case containsAny(m, "unauthorized", "authentication required", "denied", "forbidden", "no basic auth credentials"):
 		return ImagePullUnauthorized
 	case containsAny(m, "toomanyrequests", "too many requests", "rate limit", "pull rate limit"):

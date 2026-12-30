@@ -99,7 +99,7 @@ func ParseEcrImageRef(imageRef string) (string, string, string, string, error) {
 		return "", "", "", "", fmt.Errorf("missing required ECR parameters in image reference")
 	}
 
-	pterm.Info.Printfln("Successfuly parse ECR image referance...")
+	pterm.Info.Printfln("Parsed the ECR image reference.")
 	return accountID, region, repository, tag, nil
 }
 
