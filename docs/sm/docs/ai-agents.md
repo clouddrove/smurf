@@ -41,6 +41,10 @@ Then ask, for example, "why is the `api` release in `prod` failing?".
 - **It uses your current access.** The server sees the kubeconfig context and cloud credentials of the shell that started it. For production, start it with read-only credentials.
 - **Planning runs code.** Terraform runs the providers and data sources in the configuration, so only point it at code you trust.
 
+## Instructions for your agent
+
+[AGENTS.md](https://github.com/clouddrove/smurf/blob/master/AGENTS.md) tells an agent to inspect first and to ask before it changes anything. Copy the first part into the instructions of your own repository. [llms.txt](https://smurf.clouddrove.com/llms.txt) lists this documentation for LLM tools.
+
 ## JSON output
 
 ![A failed deploy as JSON, with the pod and the reason](img/json-failure.svg)

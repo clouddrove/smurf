@@ -1,57 +1,75 @@
 site_name: Smurf
+site_description: One command line for Docker, Helm and Terraform, for people, CI systems and AI agents.
+site_url: https://smurf.clouddrove.com
+
 theme:
   name: material
+  custom_dir: overrides
   font:
-    text: Merriweather Sans
-    code: Red Hat Mono
-  logo: https://clouddrove.com/assets/images/logo.png
-  favicon: https://clouddrove.com/favicon.ico
+    text: Albert Sans
+    code: JetBrains Mono
+  logo: img/mark-light.svg
+  favicon: img/mark.svg
+  icon:
+    repo: fontawesome/brands/github
   features:
-    - navigation.expand
-    - navigation.sections
-    - toc.integrate
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - content.tabs.link
+    - search.suggest
   palette:
-    # Dark Mode
-    - scheme: slate
-      toggle:
-        icon: material/weather-sunny
-        name: Dark mode
-      primary: black
-      accent: deep purple
-    # Light Mode
-    - scheme: default
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/weather-night
-        name: Light mode
-      primary: blue
-      accent: deep orange
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
 
 nav:
   - Home: index.md
-  - Installation Guide: installation.md
-  - GitHub shared workflow with Smurf: shared_workflow_guide.md
-  - Working with Docker using Smurf: sdkr.md
-  - Working with Helm using Smurf: selm.md
-  - Working with Terraform using Smurf: stf.md
-  - smurf.yaml Configuration Reference: configuration.md
-  - Use in Any CI System: ci.md
-  - AI Agents and Automation: ai-agents.md
-  - CLI Reference: cli/smurf.md
-  - Advanced: advanced.md
+  - Get started:
+      - Install: installation.md
+      - Deploy your first app: tutorial.md
+      - Configuration: configuration.md
+  - Commands:
+      - Docker (sdkr): sdkr.md
+      - Helm (selm): selm.md
+      - Terraform (stf): stf.md
+      - Build, push and deploy: deploy.md
+      - Advanced: advanced.md
+      - All commands and flags: cli/smurf.md
+  - CI systems:
+      - Shared GitHub workflows: shared_workflow_guide.md
+      - Any CI system: ci.md
+      - GitHub Actions: github-actions.md
+  - AI agents: ai-agents.md
+  - Changelog: changelog.md
 
 plugins:
   - search
   - git-revision-date-localized:
+      # Netlify can build from an upload that has no git history.
+      enabled: !ENV [PAGE_DATES, true]
       enable_creation_date: true
 
-edit_uri: "https://github.com/clouddrove/smurf/tree/master/docs"
-
 repo_url: https://github.com/clouddrove/smurf
-repo_name: Smurf
+repo_name: clouddrove/smurf
 
 markdown_extensions:
   - attr_list
-  - md_in_html  # Enables rendering of raw HTML inside Markdown
+  - md_in_html
+  - tables
   - pymdownx.emoji:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
@@ -69,18 +87,19 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
   - admonition
+  - toc:
+      permalink: true
   - pymdownx.details
 
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/clouddrove
-    - icon: fontawesome/brands/twitter
+      link: https://github.com/clouddrove/smurf
+    - icon: fontawesome/brands/x-twitter
       link: https://twitter.com/clouddrove/
-
-  generator: false 
+  generator: false
 
 extra_css:
   - css/custom.css
 
-copyright: Copyright &copy; 2025 CloudDrove
+copyright: Copyright &copy; 2025 to 2026 CloudDrove

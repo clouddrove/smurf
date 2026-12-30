@@ -1,0 +1,95 @@
+<svg class="rich-terminal" viewBox="0 0 1141 294.0" xmlns="http://www.w3.org/2000/svg">
+    <!-- Generated with Rich https://www.textualize.io -->
+    <style>
+
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Regular"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Regular.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Regular.woff") format("woff");
+        font-style: normal;
+        font-weight: 400;
+    }
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Bold"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Bold.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Bold.woff") format("woff");
+        font-style: bold;
+        font-weight: 700;
+    }
+
+    .terminal-860472011-matrix {
+        font-family: Fira Code, monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+
+    .terminal-860472011-title {
+        font-size: 18px;
+        font-weight: bold;
+        font-family: arial;
+    }
+
+    .terminal-860472011-r1 { fill: #788caf }
+.terminal-860472011-r2 { fill: #ffffff;font-weight: bold }
+.terminal-860472011-r3 { fill: #dee8f6 }
+.terminal-860472011-r4 { fill: #3c4e6e }
+.terminal-860472011-r5 { fill: #8ce4ec }
+.terminal-860472011-r6 { fill: #7ed996 }
+    </style>
+
+    <defs>
+    <clipPath id="terminal-860472011-clip-terminal">
+      <rect x="0" y="0" width="1121.3999999999999" height="243.0" />
+    </clipPath>
+    <clipPath id="terminal-860472011-line-0">
+    <rect x="0" y="1.5" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-1">
+    <rect x="0" y="25.9" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-2">
+    <rect x="0" y="50.3" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-3">
+    <rect x="0" y="74.7" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-4">
+    <rect x="0" y="99.1" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-5">
+    <rect x="0" y="123.5" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-6">
+    <rect x="0" y="147.9" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-7">
+    <rect x="0" y="172.3" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-860472011-line-8">
+    <rect x="0" y="196.7" width="1122.4" height="24.65"/>
+            </clipPath>
+    </defs>
+
+    <rect fill="#091a3a"  x="1" y="1" width="1139" height="292" rx="8"/>
+            
+        
+    <g transform="translate(9, 41)" clip-path="url(#terminal-860472011-clip-terminal)">
+    <rect fill="#6ed6e0" x="0" y="25.9" width="109.8" height="24.65" shape-rendering="crispEdges"/><rect fill="#7ed996" x="0" y="221.1" width="109.8" height="24.65" shape-rendering="crispEdges"/>
+    <g class="terminal-860472011-matrix">
+    <text class="terminal-860472011-r1" x="0" y="20" textLength="24.4" clip-path="url(#terminal-860472011-line-0)">$&#160;</text><text class="terminal-860472011-r2" x="24.4" y="20" textLength="573.4" clip-path="url(#terminal-860472011-line-0)">smurf&#160;sdkr&#160;push&#160;hub&#160;localhost:5055/hello:v1.0.0</text><text class="terminal-860472011-r3" x="1122.4" y="20" textLength="12.2" clip-path="url(#terminal-860472011-line-0)">
+</text><text class="terminal-860472011-r4" x="0" y="44.4" textLength="109.8" clip-path="url(#terminal-860472011-line-1)">&#160;&#160;INFO&#160;&#160;&#160;</text><text class="terminal-860472011-r5" x="122" y="44.4" textLength="707.6" clip-path="url(#terminal-860472011-line-1)">Pushing&#160;image&#160;localhost:5055/hello:v1.0.0&#160;to&#160;Docker&#160;Hub...</text><text class="terminal-860472011-r3" x="1122.4" y="44.4" textLength="12.2" clip-path="url(#terminal-860472011-line-1)">
+</text><text class="terminal-860472011-r3" x="0" y="68.8" textLength="353.8" clip-path="url(#terminal-860472011-line-2)">Initializing&#160;Docker&#160;client...</text><text class="terminal-860472011-r3" x="1122.4" y="68.8" textLength="12.2" clip-path="url(#terminal-860472011-line-2)">
+</text><text class="terminal-860472011-r3" x="0" y="93.2" textLength="329.4" clip-path="url(#terminal-860472011-line-3)">Preparing&#160;authentication...</text><text class="terminal-860472011-r3" x="1122.4" y="93.2" textLength="12.2" clip-path="url(#terminal-860472011-line-3)">
+</text><text class="terminal-860472011-r1" x="0" y="117.6" textLength="36.6" clip-path="url(#terminal-860472011-line-4)">...</text><text class="terminal-860472011-r3" x="1122.4" y="117.6" textLength="12.2" clip-path="url(#terminal-860472011-line-4)">
+</text><text class="terminal-860472011-r3" x="0" y="142" textLength="683.2" clip-path="url(#terminal-860472011-line-5)">✅&#160;Successfully&#160;pushed&#160;image:&#160;localhost:5055/hello:v1.0.0</text><text class="terminal-860472011-r3" x="1122.4" y="142" textLength="12.2" clip-path="url(#terminal-860472011-line-5)">
+</text><text class="terminal-860472011-r3" x="0" y="166.4" textLength="329.4" clip-path="url(#terminal-860472011-line-6)">📦&#160;Total&#160;layers&#160;processed:&#160;9</text><text class="terminal-860472011-r3" x="1122.4" y="166.4" textLength="12.2" clip-path="url(#terminal-860472011-line-6)">
+</text><text class="terminal-860472011-r3" x="0" y="190.8" textLength="122" clip-path="url(#terminal-860472011-line-7)">📦&#160;Digest:&#160;</text><text class="terminal-860472011-r3" x="1122.4" y="190.8" textLength="12.2" clip-path="url(#terminal-860472011-line-7)">
+</text><text class="terminal-860472011-r3" x="0" y="215.2" textLength="1122.4" clip-path="url(#terminal-860472011-line-8)">localhost:5055/hello@sha256:5ce4f8a62e7910952f7f2cc473a70cdf50b6065820995d36a9ae722b15a28382</text><text class="terminal-860472011-r3" x="1122.4" y="215.2" textLength="12.2" clip-path="url(#terminal-860472011-line-8)">
+</text><text class="terminal-860472011-r4" x="0" y="239.6" textLength="109.8" clip-path="url(#terminal-860472011-line-9)">&#160;SUCCESS&#160;</text><text class="terminal-860472011-r6" x="122" y="239.6" textLength="829.6" clip-path="url(#terminal-860472011-line-9)">Successfully&#160;pushed&#160;image&#160;to&#160;Docker&#160;Hub:&#160;localhost:5055/hello:v1.0.0</text><text class="terminal-860472011-r3" x="1122.4" y="239.6" textLength="12.2" clip-path="url(#terminal-860472011-line-9)">
+</text>
+    </g>
+    </g>
+</svg>

@@ -1,0 +1,194 @@
+# Changelog
+
+All notable changes to Smurf are documented here. For the full commit history, see the [GitHub repository](https://github.com/clouddrove/smurf).
+
+## v1.4.0 (2026-12-30)
+
+Two checks are stricter, so a pipeline that passed by mistake can now fail: `selm upgrade` waits for its pods, and `selm lint` fails on a broken chart.
+
+### Added
+
+- `smurf mcp`, a read-only server that lets AI agents inspect Terraform, Helm and images
+- `-o json` for `stf plan`, `stf drift`, `selm upgrade` and `deploy`
+- Failure reports for any CI system through `SMURF_SUMMARY_FILE`
+- `sdkr scan --fail-on high` stops a pipeline on vulnerabilities, and `-o sarif` writes a report for GitHub code scanning
+- Every push reports the image digest to later CI steps
+- `stf plan` adds a table of changes to the CI job summary
+
+### Changed
+
+- Smurf uses Helm 4. Releases made by Helm 3 keep working, and nothing needs to be migrated
+
+### Fixed
+
+- `sdkr build` follows `.dockerignore`, so files such as `.env` stay out of images
+- Credentials are masked in GitHub job summaries and annotations
+- `selm provision` no longer upgrades a release twice
+- `deploy` passes the values file named in `selm.fileName` to Helm
+- `selm upgrade` reports success only after the pods are ready
+- `selm template` and `selm lint` let the last values file win, as `selm upgrade` does
+- `selm template` prints plain YAML that can be piped to `kubectl`
+- `selm repo` commands follow `HELM_REPOSITORY_CONFIG`, and the repository list is readable only by its owner
+- `stf apply` and `stf destroy` no longer leave a `plan.out` file behind. Older versions may have left one in your Terraform directories. It can hold secrets, so delete it
+- `stf apply` applies changes that only affect outputs
+- Variable files and saved plans work with `--dir`
+- `stf show --json` prints valid JSON
+- `selm lint` fails when the chart has errors. It used to print them and succeed
+- `deploy` handles image names of registries with a port, such as `localhost:5000/app:v1`
+
+## v1.3.0 (2026-12-11)
+
+- The Homebrew formula is updated by the release workflow
+- Dependency and security updates
+
+## v1.2.1 (2026-09-08)
+
+- `stf fmt` accepts `--dir`, and `stf format` works as an alias
+
+## v1.2.0 (2026-09-07)
+
+### Added
+
+- `--ai` works with any OpenAI-compatible provider, with caching and cost limits
+- Helm failures appear in the GitHub Actions summary and annotations
+
+### Fixed
+
+- An upgrade fails when its pods cannot start
+- Unknown subcommands fail instead of exiting 0
+- `sdkr` works with Docker Desktop contexts
+
+## v1.1.9 (2026-07-17)
+
+Maintenance release.
+
+## v1.1.2 — 2026-04-30
+
+### Bug fixes
+
+- Updated Go version from 1.25.5 to 1.25.8
+- Replaced ANSI escape sequences with `pterm` for safe, consistent `show` command output
+
+## v1.0.0 — 2026-01-20
+
+### Added
+
+- New Terraform state management commands:
+  - `smurf stf state-rm`
+  - `smurf stf state-pull`
+  - `smurf stf state-push`
+  - `smurf stf import`
+
+### Fixed
+
+- Updated `deploy` command
+- Updated `smurf selm install` command
+- Improved Kubernetes error handling
+
+## v0.1.3 — 2026-01-20
+
+### Added
+
+- Timeout support for `smurf stf fmt`
+
+## v0.1.2 — 2026-01-20
+
+### Added
+
+- Multi-threading support for `smurf selm upgrade`
+
+### Fixed
+
+- OCI chart loading in GitHub Actions
+
+## v0.1.0 — 2025-12-15
+
+### Added
+
+- GCP support for `smurf sdkr`
+- `--history-max` flag for `smurf selm`
+
+### Fixed
+
+- Updated Terraform provision command
+- Updated `smurf stf plan --out` flag
+
+## v0.0.9 — 2025-11-26
+
+### Added
+
+- GitHub Container Registry (GHCR) support
+- `smurf deploy` command
+- `smurf selm init` command
+
+### Fixed
+
+- Updated `smurf stf fmt` command
+- Improved GHCR provision logging
+
+## v0.0.8 — 2025-11-11
+
+### Added
+
+- Full Terraform command suite (`smurf stf`)
+
+## v0.0.7 — 2025-11-04
+
+### Added
+
+- `smurf.yaml` configuration file
+- GHCR push commands
+- Helm init and management features
+
+## v0.0.6 — 2025-10-03
+
+### Changed
+
+- Refactored `smurf selm` commands for better logging and error handling
+
+### Fixed
+
+- `selm template` issue ([#268](https://github.com/clouddrove/smurf/issues/268))
+
+## v0.0.5 — 2025-09-23
+
+### Fixed
+
+- `smurf selm template` timeout issue
+- `selm upgrade` readiness handling
+
+## v0.0.4 — 2025-09-01
+
+### Added
+
+- `--wait` flag for `smurf selm upgrade`
+
+## v0.0.3 — 2025-08-26
+
+### Added
+
+- Enhanced logging for `sdkr` and `selm`
+- `install.sh` script
+
+### Fixed
+
+- Chart repository support in upgrade command
+
+## v0.0.2 — 2025-08-21
+
+### Added
+
+- Enhanced logging structure
+- Installation script
+
+## v0.0.1 — 2025-08-20
+
+### Added
+
+- Initial release of Smurf CLI
+- Docker (`sdkr`) and Helm (`selm`) command wrappers
+- Registry support: ACR, Docker Hub, AWS ECR, GCP
+
+---
+
+[View all releases on GitHub →](https://github.com/clouddrove/smurf/releases)

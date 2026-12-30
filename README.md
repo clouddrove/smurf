@@ -106,6 +106,10 @@ See the [installation guide](docs/sm/docs/installation.md) for building from sou
 
 ## Quickstart 🏁
 
+New here? [Deploy your first app](https://smurf.clouddrove.com/tutorial/) builds an
+image, deploys it to a local cluster, breaks it and rolls it back. The full
+documentation is at [smurf.clouddrove.com](https://smurf.clouddrove.com).
+
 ```bash
 # Write a starter smurf.yaml with both sdkr and selm sections (0600, refuses to overwrite)
 smurf init
@@ -187,7 +191,7 @@ $ smurf selm upgrade api ./chart --namespace prod --ai
 
 A deploy is reported as successful only after its pods are ready.
 
-![smurf selm upgrade reporting a healthy release](docs/sm/docs/img/helm-healthy.svg)
+![smurf selm upgrade reporting a healthy release](docs/sm/docs/img/upgrade.svg)
 
 ### In any CI system
 

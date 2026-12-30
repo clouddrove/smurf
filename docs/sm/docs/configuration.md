@@ -2,8 +2,23 @@
 
 `smurf.yaml` is the shared configuration file read by `sdkr`, `selm`, and `smurf deploy`. Its structure is defined by the `Config` struct in `configs/types.go`. If a required flag or environment variable is missing at runtime, the command falls back to the matching value in this file.
 
+Generate a starter config with:
+
+```bash
+smurf init
+```
+
 > **Security warning**
 > Never commit `smurf.yaml` to version control once it holds real credentials (Docker Hub tokens, GitHub tokens, AWS keys, Azure subscription/resource-group IDs, GCP service-account paths). Prefer environment variables, or the `${ENV_VAR}` interpolation described below, over plaintext secrets. `smurf init`, `smurf sdkr init`, and `smurf selm init` all create the file with permissions `0600` (owner read/write only) precisely because it can hold secrets, and all three refuse to run if `smurf.yaml` already exists, so they never silently overwrite your configuration.
+
+## Credential fallback order
+
+Smurf resolves credentials and defaults in this order:
+
+1. **CLI flags** passed on the command line
+2. **Environment variables** (for example `DOCKER_USERNAME`, `GITHUB_TOKEN`, `AWS_ACCESS_KEY_ID`)
+3. **`smurf.yaml`** fields (this reference)
+4. **Cloud provider CLI defaults** (`~/.aws/credentials`, `gcloud auth`, Azure CLI session), where the underlying SDK supports it
 
 ## `${ENV_VAR}` interpolation
 
@@ -88,4 +103,62 @@ selm:
   revision: 0
 ```
 
-Run `smurf init` to scaffold this file (both sections at once, 0600, refuses to overwrite an existing `smurf.yaml`), or `smurf sdkr init` / `smurf selm init` to scaffold only one section.
+## Worked examples
+
+### ECR + Helm deploy
+
+```yaml
+sdkr:
+  awsECR: true
+  imageName: "123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+  dockerfile: "./Dockerfile"
+
+selm:
+  deployHelm: true
+  releaseName: "my-app"
+  namespace: "production"
+  chartName: "./charts/my-app"
+  fileName: "values.yaml"
+```
+
+```bash
+smurf deploy
+```
+
+This builds the Docker image, pushes it to ECR, updates `image.repository` and `image.tag` in the values file, and installs or upgrades the Helm release.
+
+### Docker Hub
+
+```yaml
+sdkr:
+  dockerHub: true
+  imageName: "myorg/my-app:v1.0.0"
+  docker_username: "myorg"
+  docker_password: "${DOCKER_PASSWORD}"
+```
+
+```bash
+export DOCKER_PASSWORD="${{ secrets.DOCKER_PASSWORD }}"
+smurf deploy
+```
+
+### GHCR
+
+```yaml
+sdkr:
+  ghcrRepo: true
+  imageName: "ghcr.io/myorg/my-app:v1.0.0"
+  github_username: "myorg"
+  github_token: "${GITHUB_TOKEN}"
+```
+
+## Per-subcommand init
+
+Each subcommand group can also generate a focused config, with the same `0600` permissions and overwrite protection as `smurf init`:
+
+```bash
+smurf sdkr init   # Docker-focused smurf.yaml
+smurf selm init   # Helm-focused smurf.yaml
+```
+
+Run `smurf init` to scaffold the full file (both sections at once), or `smurf sdkr init` / `smurf selm init` to scaffold only one section.

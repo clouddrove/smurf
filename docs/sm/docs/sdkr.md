@@ -1,106 +1,234 @@
-# Docker User Guide 🐳
+# Docker (sdkr)
 
-Use `smurf sdkr <command>` to run smurf sdkr commands. Supported commands include:
+The `sdkr` subcommand group wraps Docker operations for building, scanning, tagging, and pushing container images to multiple registries.
 
-- **`build`**: Builds a Docker image with the specified **name** and **tag**.  
-- **`init`**: Creates a default `smurf.yaml` file with sdkr configuration.
-- **`provision-acr`**: Builds and pushes a Docker image to **Azure Container Registry (ACR)**.  
-- **`provision-ecr`**: Builds and pushes a Docker image to **AWS Elastic Container Registry (ECR)**.  
-- **`provision-gcp`**: Builds and pushes a Docker image to **Google Container Registry or Artifact Registry**.  
-- **`provision-hub`**: Builds and pushes a Docker image to **Docker Hub**.
-- **`provision-ghcr`**: Builds and pushes a Docker image to **GitHub Container Registry**.
-- **`push`**: Pushes Docker images to **ACR, ECR, GCR,** or **Docker Hub** in one simple command.  
-- **`remove`**: Deletes a Docker image from your **local system** to free up space.  
-- **`scan`**: Analyzes a Docker image for known **security vulnerabilities** before deployment.  
-- **`tag`**: Tags a Docker image for easy **identification** and **repository management**.   
-
-Each `provision-*` command prompts `Proceed with push? [y/N]` before pushing when run on a TTY; pass `--yes` to skip the prompt (for example in CI).
-
-## Using Smurf Docker in local environment
-Suppose you want to build and push a docker image to AWS Elastic Container Registry (ECR).To do this run the command: 
-```bash
-smurf sdkr <ecr_url>
-```
-![sdkr](gif/sdkr_ecr.mov)
-
-Suppose you want to scan a docker image named smurf using smurf. 
-To do this run the command: smurf sdkr scan <img_name>
+## Synopsis
 
 ```bash
-smurf sdkr scan <img_name>
+smurf sdkr <command> [flags] [args]
 ```
-![sdkr](gif/sdkr_scan.mov)
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `build` | Build a Docker image |
+| `scan` | Scan an image for security vulnerabilities |
+| `tag` | Tag a local image |
+| `remove` | Remove a local image |
+| `push` | Push to a registry (see subcommands) |
+| `push aws` | Push to AWS ECR |
+| `push az` | Push to Azure ACR |
+| `push gcp` | Push to Google Container Registry / Artifact Registry |
+| `push hub` | Push to Docker Hub |
+| `provision-acr` | Build and push to Azure ACR |
+| `provision-ecr` | Build and push to AWS ECR |
+| `provision-gcp` | Build and push to GCP GCR / Artifact Registry |
+| `provision-hub` | Build and push to Docker Hub |
+| `provision-ghcr` | Build and push to GitHub Container Registry |
+| `init` | Generate Docker-focused `smurf.yaml` |
+
+Each `provision-*` command builds then pushes (it does not scan). When run on a TTY it prompts `Proceed with push? [y/N]` before pushing; pass `--yes` to skip the prompt, for example in CI.
+
+## build
+
+Build a Docker image from a Dockerfile.
+
+```bash
+smurf sdkr build [IMAGE[:TAG]]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--context` | Build context directory |
+| `-f, --file` | Path to Dockerfile, relative to the context directory |
+| `--no-cache` | Disable build cache |
+| `--target` | Multi-stage build target |
+| `--platform` | Target platform (e.g. `linux/amd64`) |
+| `--build-arg` | Build-time variables (`KEY=VALUE`) |
+| `--buildkit` | Enable BuildKit for advanced Dockerfile features |
+| `--timeout` | Build timeout in seconds (default `1500`) |
+
+**Examples:**
+
+```bash
+smurf sdkr build my-app:v1.0.0
+smurf sdkr build --file docker/Dockerfile --no-cache my-app:latest
+smurf sdkr build   # reads imageName from smurf.yaml
+```
+
+![Build output ending with BUILD SUCCESS, the platform and the size](img/build.svg){ .term }
+
+## scan
+
+Analyze a Docker image for known vulnerabilities before deployment.
+
+```bash
+smurf sdkr scan <IMAGE>
+```
+
+```bash
+smurf sdkr scan my-app:v1.0.0
+```
 
 ### Stop a pipeline on vulnerabilities
 
 ```bash
-smurf sdkr scan <img_name> --fail-on high --ignore-unfixed
+smurf sdkr scan hello:v1.0.0 --fail-on high --ignore-unfixed
 ```
+
+![Scan output with the number of vulnerabilities and an error at the end](img/scan.svg){ .term }
 
 This exits 1 if the image has HIGH or CRITICAL issues that already have a fix. It also fails when the operating system of the image is end of life, because such a scan finds nothing even if the image is unsafe.
 
 `-o sarif` writes a report for GitHub code scanning, and `-o json` prints the full trivy report. In both cases stdout holds only the document.
 
-### Deploy exactly the image you pushed
+## tag
 
-After every push, smurf prints the digest and gives it to later steps as `digest` and `image` (`repository@sha256:...`). A tag can be moved to another image; a digest cannot. See [Use smurf in any CI system](ci.md#pass-the-pushed-image-to-later-steps).
+Tag a local Docker image.
 
-## Using Smurf Docker in GitHub Actions
-Using Smurf Docker in GitHub Actions involves calling the Smurf shared workflow.
-To Build and Push Image to AWS ECR workflow will look like-
-```yaml
-jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
-      aws-region: us-east-1
-
-    steps:
-      - name: Set up smurf
-        uses: clouddrove/smurf@v1.1.5
-        with:
-          version: latest
-
-      - name: Build and push Docker image
-        run: |
-          smurf sdkr provision-ecr <ecr_url>
+```bash
+smurf sdkr tag <SOURCE> <TARGET>
 ```
 
-## Using smurf.yaml configure file for Smurf Docker
-Use the smurf.yaml configuration file to perform Smurf Docker both locally and in GitHub Actions.
+```bash
+smurf sdkr tag my-app:v1.0.0 ghcr.io/myorg/my-app:v1.0.0
+```
+
+## remove
+
+Delete a local Docker image.
+
+```bash
+smurf sdkr remove <IMAGE>
+```
+
+## push
+
+Push images to cloud registries. Each registry has its own subcommand:
+
+```bash
+smurf sdkr push aws <ECR_URL>
+smurf sdkr push az <ACR_URL>
+smurf sdkr push gcp <GCR_URL>
+smurf sdkr push hub <IMAGE>
+```
+
+### Deploy exactly the image you pushed
+
+After every push, smurf prints the digest and gives it to later steps as `digest` and `image` (`repository@sha256:...`). A tag can be moved to another image, a digest cannot.
+
+![Push output ending with the digest of the image](img/push.svg){ .term }
+
+ See [Use smurf in any CI system](ci.md#pass-the-pushed-image-to-later-steps).
+
+## Provision commands
+
+Provision commands combine build with push in a single step (no scan step). Each one prompts `Proceed with push? [y/N]` before pushing when run on a TTY; pass `--yes` to skip the prompt.
+
+### provision-ecr
+
+```bash
+smurf sdkr provision-ecr [ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPO:TAG]
+```
+
+Requires AWS credentials via environment variables or `smurf.yaml`.
+
+```bash
+export AWS_ACCESS_KEY_ID=...
+export AWS_SECRET_ACCESS_KEY=...
+export AWS_DEFAULT_REGION=us-east-1
+
+smurf sdkr provision-ecr 123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0
+```
+
+### provision-acr
+
+```bash
+smurf sdkr provision-acr [REGISTRY.azurecr.io/REPO:TAG]
+```
+
+Requires Azure credentials (`AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`) or config fields.
+
+### provision-gcp
+
+```bash
+smurf sdkr provision-gcp [gcr.io/PROJECT/REPO:TAG]
+```
+
+Supports `gcr.io/` and `*-docker.pkg.dev/` registries.
+
+### provision-hub
+
+Build and push to Docker Hub.
+
+```bash
+smurf sdkr provision-hub myorg/my-app:v1.0.0
+```
+
+### provision-ghcr
+
+Build and push to GitHub Container Registry.
+
+```bash
+smurf sdkr provision-ghcr ghcr.io/myorg/my-app:v1.0.0
+```
+
+## Supported registries
+
+| Registry | Push command | Provision command |
+|----------|-------------|-----------------|
+| AWS ECR | `push aws` | `provision-ecr` |
+| Azure ACR | `push az` | `provision-acr` |
+| Google GCR / Artifact Registry | `push gcp` | `provision-gcp` |
+| Docker Hub | `push hub` | `provision-hub` |
+| GitHub Container Registry | — | `provision-ghcr` |
+
+## Using smurf.yaml
+
+Generate a Docker config:
+
 ```bash
 smurf sdkr init
 ```
-it create the `smurf.yaml` configure for docker 
+
 ```yaml
 sdkr:
   imageName: "my-application"
   targetImageTag: "v1.0.0"
 ```
 
-Once the `smurf.yaml` file is configured, the workflow to build and push an image to AWS ECR will look like this:
+Then run provision without arguments:
+
+```bash
+smurf sdkr provision-ecr
+```
+
+## GitHub Actions example
+
 ```yaml
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
-      aws-region: us-east-1
-
     steps:
-      - name: Set up smurf
-        uses: clouddrove/smurf@v1.1.5
-        with:
-          version: latest
+      - uses: actions/checkout@v5
 
-      - name: Build and push Docker image
-        run: |
-          smurf sdkr provision-ecr
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.4.0
+        with:
+          version: v1.4.0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Build and push to ECR
+        run: smurf sdkr provision-ecr
 ```
 
-![sdkr](gif/sdkr_provision_ecr.mov)
+See [Configuration](configuration.md) for the full `smurf.yaml` reference.

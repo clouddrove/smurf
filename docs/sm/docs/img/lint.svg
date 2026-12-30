@@ -1,0 +1,67 @@
+<svg class="rich-terminal" viewBox="0 0 1141 123.19999999999999" xmlns="http://www.w3.org/2000/svg">
+    <!-- Generated with Rich https://www.textualize.io -->
+    <style>
+
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Regular"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Regular.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Regular.woff") format("woff");
+        font-style: normal;
+        font-weight: 400;
+    }
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Bold"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Bold.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Bold.woff") format("woff");
+        font-style: bold;
+        font-weight: 700;
+    }
+
+    .terminal-1914029949-matrix {
+        font-family: Fira Code, monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+
+    .terminal-1914029949-title {
+        font-size: 18px;
+        font-weight: bold;
+        font-family: arial;
+    }
+
+    .terminal-1914029949-r1 { fill: #788caf }
+.terminal-1914029949-r2 { fill: #ffffff;font-weight: bold }
+.terminal-1914029949-r3 { fill: #dee8f6 }
+.terminal-1914029949-r4 { fill: #f5cd6e }
+.terminal-1914029949-r5 { fill: #3c4e6e }
+.terminal-1914029949-r6 { fill: #7ed996 }
+    </style>
+
+    <defs>
+    <clipPath id="terminal-1914029949-clip-terminal">
+      <rect x="0" y="0" width="1121.3999999999999" height="72.19999999999999" />
+    </clipPath>
+    <clipPath id="terminal-1914029949-line-0">
+    <rect x="0" y="1.5" width="1122.4" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-1914029949-line-1">
+    <rect x="0" y="25.9" width="1122.4" height="24.65"/>
+            </clipPath>
+    </defs>
+
+    <rect fill="#091a3a"  x="1" y="1" width="1139" height="121.2" rx="8"/>
+            
+        
+    <g transform="translate(9, 41)" clip-path="url(#terminal-1914029949-clip-terminal)">
+    <rect fill="#7ed996" x="0" y="50.3" width="109.8" height="24.65" shape-rendering="crispEdges"/>
+    <g class="terminal-1914029949-matrix">
+    <text class="terminal-1914029949-r1" x="0" y="20" textLength="24.4" clip-path="url(#terminal-1914029949-line-0)">$&#160;</text><text class="terminal-1914029949-r2" x="24.4" y="20" textLength="280.6" clip-path="url(#terminal-1914029949-line-0)">smurf&#160;selm&#160;lint&#160;./chart</text><text class="terminal-1914029949-r3" x="1122.4" y="20" textLength="12.2" clip-path="url(#terminal-1914029949-line-0)">
+</text><text class="terminal-1914029949-r4" x="0" y="44.4" textLength="463.6" clip-path="url(#terminal-1914029949-line-1)">[INFO]&#160;Chart.yaml:&#160;icon&#160;is&#160;recommended</text><text class="terminal-1914029949-r3" x="1122.4" y="44.4" textLength="12.2" clip-path="url(#terminal-1914029949-line-1)">
+</text><text class="terminal-1914029949-r5" x="0" y="68.8" textLength="109.8" clip-path="url(#terminal-1914029949-line-2)">&#160;SUCCESS&#160;</text><text class="terminal-1914029949-r6" x="122" y="68.8" textLength="366" clip-path="url(#terminal-1914029949-line-2)">Linting&#160;completed&#160;successfully</text><text class="terminal-1914029949-r3" x="1122.4" y="68.8" textLength="12.2" clip-path="url(#terminal-1914029949-line-2)">
+</text>
+    </g>
+    </g>
+</svg>
