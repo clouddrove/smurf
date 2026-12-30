@@ -15,7 +15,8 @@ func TestParseImage(t *testing.T) {
 		{"name and tag", "nginx:1.25", "nginx", "1.25"},
 		{"no tag defaults to latest", "nginx", "nginx", "latest"},
 		{"empty defaults to latest", "", "", "latest"},
-		{"registry port splits at first colon", "myregistry:5000/img", "myregistry", "5000/img"},
+		{"registry port without a tag", "myregistry:5000/img", "myregistry:5000/img", "latest"},
+		{"registry port and tag", "myregistry:5000/img:v1", "myregistry:5000/img", "v1"},
 		{"repo path with tag", "clouddrove/smurf:v2", "clouddrove/smurf", "v2"},
 	}
 	for _, c := range cases {

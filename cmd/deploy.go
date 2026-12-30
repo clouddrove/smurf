@@ -212,9 +212,9 @@ func handleDockerHubPush(cfg *configs.Config, timeout time.Duration) (string, st
 	pterm.Info.Println("📦 Handling DockerHub push...")
 
 	imageName := cfg.Sdkr.ImageName
-	repo, tag := imageName, "latest"
-	if parts := strings.SplitN(imageName, ":", 2); len(parts) == 2 {
-		repo, tag = parts[0], parts[1]
+	repo, tag, err := configs.ParseImage(imageName)
+	if err != nil {
+		return "", "", err
 	}
 
 	envVars := map[string]string{}
@@ -259,9 +259,9 @@ func handleGHCRPush(cfg *configs.Config, timeout time.Duration) (string, string,
 		return "", "", errors.New("GHCR image must start with 'ghcr.io/'")
 	}
 
-	repo, tag := imageName, "latest"
-	if parts := strings.SplitN(imageName, ":", 2); len(parts) == 2 {
-		repo, tag = parts[0], parts[1]
+	repo, tag, err := configs.ParseImage(imageName)
+	if err != nil {
+		return "", "", err
 	}
 
 	ghcrEnvVars := map[string]string{}
@@ -302,11 +302,9 @@ func handleGCPPush(cfg *configs.Config) (string, string, error) {
 	pterm.Info.Println("📦 Handling GCP push...")
 
 	imageName := cfg.Sdkr.ImageName
-	repo, tag := imageName, "latest"
-
-	// Parse tag
-	if parts := strings.SplitN(imageName, ":", 2); len(parts) == 2 {
-		repo, tag = parts[0], parts[1]
+	repo, tag, err := configs.ParseImage(imageName)
+	if err != nil {
+		return "", "", err
 	}
 
 	// Validate GCP Registry
@@ -364,12 +362,6 @@ func helmTarget(cfg *configs.Config) (releaseName, namespace string) {
 
 func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout time.Duration) error {
 	pterm.Info.Println("Starting Helm deployment...")
-
-	if strings.Contains(imageRepo, ":") {
-		parts := strings.SplitN(imageRepo, ":", 2)
-		imageRepo = parts[0]
-		pterm.Info.Printf("🧹 Cleaned image repo: %s (removed internal tag)\n", imageRepo)
-	}
 
 	releaseName, namespace := helmTarget(data)
 	chartPath := data.Selm.ChartName

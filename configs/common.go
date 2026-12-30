@@ -12,9 +12,9 @@ import (
 // If no tag is provided, "latest" is returned.
 // used in sdkr package to parse image name and tag
 func ParseImage(image string) (string, string, error) {
-	parts := strings.SplitN(image, ":", 2)
-	if len(parts) == 2 {
-		return parts[0], parts[1], nil
+	// A colon before the last slash belongs to the registry, as in localhost:5000/app.
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		return image[:i], image[i+1:], nil
 	}
 	return image, "latest", nil
 }
