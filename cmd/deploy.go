@@ -12,6 +12,7 @@ import (
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
 	"github.com/clouddrove/smurf/internal/helm"
+	"github.com/clouddrove/smurf/internal/result"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
@@ -27,46 +28,16 @@ new image repository and tag.
 Use --timeout to control how long the push and Helm operations are allowed to run.`,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// Resolved once here and passed down explicitly. Nothing shares a
-		// package-level timeout any more, so the value a helper receives is
-		// always the one this command was given.
-		deployTimeoutDuration := time.Duration(deployTimeout) * time.Second
-
-		cfg, err := configs.LoadConfig(configs.FileName)
-		if err != nil {
+		if err := result.ValidateFormat(deployOutputFormat); err != nil {
 			return err
 		}
-
-		if cfg.Sdkr.ImageName == "" {
-			return fmt.Errorf("no image name provided in smurf.yaml or CLI argument")
+		if deployOutputFormat == "json" {
+			return result.Run("deploy", func() (any, error) {
+				return runDeploy()
+			})
 		}
-
-		var imageRepo, imageTag string
-
-		switch {
-		case cfg.Sdkr.AwsECR:
-			imageRepo, imageTag, err = handleECRPush(cfg)
-		case cfg.Sdkr.DockerHub:
-			imageRepo, imageTag, err = handleDockerHubPush(cfg, deployTimeoutDuration)
-		case cfg.Sdkr.GHCRRepo:
-			imageRepo, imageTag, err = handleGHCRPush(cfg, deployTimeoutDuration)
-		case cfg.Sdkr.GCPRepo:
-			imageRepo, imageTag, err = handleGCPPush(cfg)
-		default:
-			pterm.Warning.Println("No registry selected (awsECR/dockerHub/ghcrRepo/gcpRepo). Skipping image push.")
-		}
-
-		if err != nil {
-			return err
-		}
-
-		if cfg.Selm.HelmDeploy {
-			if err := handleHelmDeploy(cfg, imageRepo, imageTag, deployTimeoutDuration); err != nil {
-				return err
-			}
-		}
-
-		return nil
+		_, err := runDeploy()
+		return err
 	},
 	Example: `
   # Run the full build, push, and Helm deploy pipeline using smurf.yaml
@@ -74,11 +45,17 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
 
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
+
+  # One JSON document on stdout, for scripts and AI agents (logs go to stderr)
+  smurf deploy -o json
 `,
 }
 
 // deployTimeout backs the deploy command's own --timeout flag.
 var deployTimeout int
+
+// deployOutputFormat backs deploy's --output flag.
+var deployOutputFormat string
 
 // deployUseAI backs deploy's --ai flag. deploy is the pipeline most worth
 // explaining when it breaks, since a failure can come from a build, any of
@@ -86,9 +63,75 @@ var deployTimeout int
 // every internal call so AI could never fire anywhere inside it.
 var deployUseAI bool
 
+// deployReport says how far the pipeline got. On failure, a missing image means
+// the build or push failed, and a present one means the release step did.
+type deployReport struct {
+	Image   string              `json:"image,omitempty"`
+	Release *helm.ReleaseReport `json:"release,omitempty"`
+}
+
+func runDeploy() (*deployReport, error) {
+	report := &deployReport{}
+
+	// Resolved once here and passed down explicitly. Nothing shares a
+	// package-level timeout any more, so the value a helper receives is
+	// always the one this command was given.
+	deployTimeoutDuration := time.Duration(deployTimeout) * time.Second
+
+	cfg, err := configs.LoadConfig(configs.FileName)
+	if err != nil {
+		return report, err
+	}
+
+	if cfg.Sdkr.ImageName == "" {
+		return report, fmt.Errorf("no image name provided in smurf.yaml or CLI argument")
+	}
+
+	var imageRepo, imageTag string
+
+	switch {
+	case cfg.Sdkr.AwsECR:
+		imageRepo, imageTag, err = handleECRPush(cfg)
+	case cfg.Sdkr.DockerHub:
+		imageRepo, imageTag, err = handleDockerHubPush(cfg, deployTimeoutDuration)
+	case cfg.Sdkr.GHCRRepo:
+		imageRepo, imageTag, err = handleGHCRPush(cfg, deployTimeoutDuration)
+	case cfg.Sdkr.GCPRepo:
+		imageRepo, imageTag, err = handleGCPPush(cfg)
+	default:
+		pterm.Warning.Println("No registry selected (awsECR/dockerHub/ghcrRepo/gcpRepo). Skipping image push.")
+	}
+
+	if err != nil {
+		return report, err
+	}
+
+	if imageRepo != "" {
+		report.Image = imageRepo + ":" + imageTag
+	}
+
+	if cfg.Selm.HelmDeploy {
+		err := handleHelmDeploy(cfg, imageRepo, imageTag, deployTimeoutDuration)
+		// Only JSON output reads the report, and building it calls the cluster.
+		if deployOutputFormat == "json" {
+			releaseName, namespace := helmTarget(cfg)
+			report.Release = helm.NewReleaseReport(namespace, releaseName)
+		}
+		if err != nil {
+			return report, err
+		}
+	}
+
+	return report, nil
+}
+
 func init() {
 	deployCmd.Flags().IntVar(&deployTimeout, "timeout", 600, "Timeout in seconds for push and Helm operations")
 	deployCmd.Flags().BoolVar(&deployUseAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
+	deployCmd.Flags().StringVarP(&deployOutputFormat, "output", "o", "table", "output format (table|json)")
+	_ = deployCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return []string{"table", "json"}, cobra.ShellCompDirectiveDefault
+	})
 	RootCmd.AddCommand(deployCmd)
 }
 
@@ -307,6 +350,18 @@ func handleGCPPush(cfg *configs.Config) (string, string, error) {
 	return repo, tag, nil
 }
 
+// helmTarget resolves the release name and namespace a deploy acts on.
+func helmTarget(cfg *configs.Config) (releaseName, namespace string) {
+	releaseName, namespace = cfg.Selm.ReleaseName, cfg.Selm.Namespace
+	if releaseName == "" && cfg.Selm.ChartName != "" {
+		releaseName = filepath.Base(cfg.Selm.ChartName)
+	}
+	if namespace == "" {
+		namespace = "default"
+	}
+	return releaseName, namespace
+}
+
 func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout time.Duration) error {
 	pterm.Info.Println("Starting Helm deployment...")
 
@@ -316,19 +371,10 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		pterm.Info.Printf("🧹 Cleaned image repo: %s (removed internal tag)\n", imageRepo)
 	}
 
-	releaseName := data.Selm.ReleaseName
-	if releaseName == "" {
-		releaseName = filepath.Base(data.Selm.ChartName)
-	}
-
+	releaseName, namespace := helmTarget(data)
 	chartPath := data.Selm.ChartName
 	if releaseName == "" || chartPath == "" {
 		return errors.New("release name or chart path missing in config")
-	}
-
-	namespace := data.Selm.Namespace
-	if namespace == "" {
-		namespace = "default"
 	}
 
 	valuesFilePath, err := getValuesFilePath(data.Selm, chartPath)
