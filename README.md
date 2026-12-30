@@ -180,6 +180,19 @@ $ smurf selm upgrade api ./chart --namespace prod --ai
 3. Re-run the upgrade
 ```
 
+### For AI agents
+
+`smurf mcp` lets Claude Code, Cursor, Copilot and other agents inspect your
+infrastructure through smurf. Every tool is read-only.
+
+```bash
+claude mcp add smurf -- smurf mcp
+```
+
+Ask "why is the api release in prod failing?" and the agent gets the failing pods
+and the reason. Scripts can use `-o json` on `stf plan`, `stf drift`,
+`selm upgrade` and `deploy`. See [AI agents and automation](docs/sm/docs/ai-agents.md).
+
 ### Free and offline
 
 Point smurf at a local model and it costs nothing, needs no key, and sends

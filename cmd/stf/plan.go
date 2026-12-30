@@ -33,7 +33,7 @@ var planCmd = &cobra.Command{
 		var err error
 		if planOutputFormat == "json" {
 			err = result.Run("stf plan", func() (any, error) {
-				report, err := terraform.PlanChanges(terraform.PlanOptions{
+				report, err := terraform.PlanChanges(cmd.Context(), terraform.PlanOptions{
 					Vars: planVarNameValue, VarFiles: planVarFile, Targets: planTarget,
 					Dir: planDir, State: planState, Out: planOut,
 					Destroy: planDestroy, NoRefresh: !planRefresh,
