@@ -10,7 +10,7 @@ ways, and each has its own failure modes: a binary, a GitHub Action
 (`action.yml`), and a Docker image bundling docker-cli, aws-cli, gcloud,
 terraform and trivy.
 
-**59 subcommands**: sdkr 15, selm 21, stf 17, plus 6 top-level.
+**60 subcommands**: sdkr 15, selm 21, stf 17, plus 7 top-level.
 
 ## Build and run
 
@@ -55,6 +55,7 @@ selm:
 | `init` | `smurf init` — write a starter smurf.yaml |
 | `version` | `smurf version` — version, commit, build date, Go version, OS/arch |
 | `deploy` | `smurf deploy` — build, push, then optional Helm deploy, driven entirely by smurf.yaml |
+| `mcp` | `smurf mcp` — read-only MCP server on stdio, for AI agents |
 | `sdkr` / `selm` / `stf` | group commands, below |
 
 ### sdkr — Docker (15)
@@ -123,6 +124,14 @@ to stdout and moves everything else to stderr for the rest of the process, so
 commands need no changes to their logging. `terraform.PlanChanges` builds the
 report and drops `no-op` entries: `resource_changes` lists every resource, so
 its length never means "changed". Attribute values are left out on purpose.
+
+## MCP server
+
+`internal/mcpserver` holds the tools and `cmd/mcp.go` starts them on stdio.
+Register tools only through `add`, which applies the read-only annotation, the
+timeout and redaction to all of them. A test pins the tool list, so adding one
+that writes has to be a deliberate choice. Stdout is the protocol: anything
+printed there breaks the client, which is why the command moves it to stderr.
 
 ## AI assistance
 
@@ -332,7 +341,7 @@ archive against checksums.txt, all six platforms present, the linux binary
 executed and reporting the tag, the ghcr image pulled anonymously with every
 bundled tool run, and action.yml as published installing on ubuntu and macOS.
 
-So the order is: PR CI green (which now includes the image build, all 59
+So the order is: PR CI green (which now includes the image build, all 60
 subcommands and the release rehearsal), push the tag, watch the release run,
 then confirm post-release smoke goes green rather than assuming it.
 
