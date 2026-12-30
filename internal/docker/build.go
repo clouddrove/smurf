@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,6 +18,8 @@ import (
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/jsonmessage"
+	"github.com/moby/patternmatcher"
+	"github.com/moby/patternmatcher/ignorefile"
 )
 
 // Color functions
@@ -112,6 +115,13 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 	}
 
 	tracker.logStep("Creating build context...")
+	ignored, err := readDockerignore(opts.ContextDir, opts.DockerfilePath)
+	if err != nil {
+		tracker.completeStep(false, err.Error())
+		ai.AIExplainError(useAI, err.Error())
+		return err
+	}
+	opts.Excludes = append(opts.Excludes, ignored...)
 	if len(opts.Excludes) > 0 {
 		fmt.Printf("%s Excluding: %s\n", blue("ℹ"), strings.Join(opts.Excludes, ", "))
 	}
@@ -307,7 +317,40 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 	return nil
 }
 
+// readDockerignore returns the exclude patterns for a build. Like the docker
+// CLI, a <Dockerfile>.dockerignore beside the Dockerfile wins over the
+// .dockerignore at the root of the context.
+func readDockerignore(contextDir, dockerfilePath string) ([]string, error) {
+	for _, path := range []string{dockerfilePath + ".dockerignore", filepath.Join(contextDir, ".dockerignore")} {
+		f, err := os.Open(path) // #nosec G304 -- the user's own build context
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to open %s: %w", path, err)
+		}
+		patterns, err := ignorefile.ReadAll(f)
+		_ = f.Close()
+		if err != nil {
+			return nil, fmt.Errorf("failed to read %s: %w", path, err)
+		}
+
+		// Excluding the Dockerfile keeps it out of COPY, but the daemon still
+		// needs both files in the context and drops them itself.
+		if rel, err := filepath.Rel(contextDir, dockerfilePath); err == nil && len(patterns) > 0 {
+			patterns = append(patterns, "!"+filepath.ToSlash(rel), "!.dockerignore")
+		}
+		return patterns, nil
+	}
+	return nil, nil
+}
+
 func createTarball(srcDir string, excludePatterns []string) (io.ReadCloser, error) {
+	matcher, err := patternmatcher.New(excludePatterns)
+	if err != nil {
+		return nil, fmt.Errorf("invalid exclude pattern: %w", err)
+	}
+
 	pr, pw := io.Pipe()
 	tw := tar.NewWriter(pw)
 
@@ -322,20 +365,31 @@ func createTarball(srcDir string, excludePatterns []string) (io.ReadCloser, erro
 				return err
 			}
 
-			for _, pattern := range excludePatterns {
-				if matched, _ := filepath.Match(pattern, relPath); matched {
-					if fi.IsDir() {
-						return filepath.SkipDir
-					}
-					return nil
-				}
-			}
-
 			if relPath == "." {
 				return nil
 			}
 
-			hdr, err := tar.FileInfoHeader(fi, relPath)
+			excluded, err := matcher.MatchesOrParentMatches(relPath)
+			if err != nil {
+				return err
+			}
+			if excluded {
+				// A later "!" pattern can bring back a file inside an excluded
+				// directory, so only skip the whole directory without those.
+				if fi.IsDir() && !matcher.Exclusions() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+
+			var linkTarget string
+			if fi.Mode()&os.ModeSymlink != 0 {
+				if linkTarget, err = os.Readlink(file); err != nil {
+					return err
+				}
+			}
+
+			hdr, err := tar.FileInfoHeader(fi, linkTarget)
 			if err != nil {
 				return err
 			}
