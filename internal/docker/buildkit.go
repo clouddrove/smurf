@@ -34,6 +34,7 @@ type buildOutput struct {
 	cached      int    // steps that came from a cache
 	reason      string // the final error, which says more than the exit status
 	cacheFailed bool   // the registry cache could not be written
+	exportStep  string // the step that writes the cache, such as #14
 }
 
 // useBuildKit decides which builder runs. BuildKit is the default wherever
@@ -193,32 +194,35 @@ func buildWithBuildKit(ctx context.Context, image string, opts BuildOptions) (in
 // printBuildOutput copies BuildKit's progress and reads what it says.
 func printBuildOutput(r io.Reader) buildOutput {
 	var out buildOutput
-	exportStep := ""
 	br := bufio.NewReader(r)
 	for {
 		line, err := br.ReadString('\n')
 		if text := strings.TrimRight(line, "\r\n"); text != "" {
-			switch {
-			case cachedStep.MatchString(text):
-				out.cached++
-				fmt.Println(green(text))
-			case strings.Contains(text, "ERROR"):
-				if msg, ok := strings.CutPrefix(text, "ERROR: "); ok {
-					out.reason = strings.TrimPrefix(msg, "failed to build: ")
-				}
-				if exportStep != "" && strings.HasPrefix(text, exportStep+" ERROR") {
-					out.cacheFailed = true
-				}
-				fmt.Println(red(text))
-			default:
-				if m := exportCache.FindStringSubmatch(text); m != nil {
-					exportStep = m[1]
-				}
-				fmt.Println(text)
-			}
+			fmt.Println(out.read(text))
 		}
 		if err != nil {
 			return out
 		}
 	}
+}
+
+// read takes in one line of progress and returns it with its color.
+func (o *buildOutput) read(line string) string {
+	if cachedStep.MatchString(line) {
+		o.cached++
+		return green(line)
+	}
+	if m := exportCache.FindStringSubmatch(line); m != nil {
+		o.exportStep = m[1]
+	}
+	if !strings.Contains(line, "ERROR") {
+		return line
+	}
+	if msg, ok := strings.CutPrefix(line, "ERROR: "); ok {
+		o.reason = strings.TrimPrefix(msg, "failed to build: ")
+	}
+	if o.exportStep != "" && strings.HasPrefix(line, o.exportStep+" ERROR") {
+		o.cacheFailed = true
+	}
+	return red(line)
 }

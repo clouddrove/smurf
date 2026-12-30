@@ -3,9 +3,6 @@ package sdkr
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"time"
 
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
@@ -56,40 +53,9 @@ var provisionAcrCmd = &cobra.Command{
 
 		fullAcrImage := fmt.Sprintf("%s.azurecr.io/%s", configs.RegistryName, imageRef)
 
-		buildArgsMap, err := sdkrBuildArgs()
+		buildOpts, err := prepareBuildOptions()
 		if err != nil {
 			return err
-		}
-
-		if configs.ContextDir == "" {
-			wd, err := os.Getwd()
-			if err != nil {
-				pterm.Error.Printfln("failed to get current working directory: %v", err)
-				return fmt.Errorf("failed to get current working directory: %w", err)
-			}
-			configs.ContextDir = wd
-		}
-
-		if configs.DockerfilePath == "" {
-			configs.DockerfilePath = filepath.Join(configs.ContextDir, "Dockerfile")
-		} else {
-			configs.DockerfilePath = filepath.Join(configs.ContextDir, configs.DockerfilePath)
-		}
-
-		cache, err := configs.BuildCacheRef()
-		if err != nil {
-			return err
-		}
-
-		buildOpts := docker.BuildOptions{
-			Cache:          cache,
-			ContextDir:     configs.ContextDir,
-			DockerfilePath: configs.DockerfilePath,
-			NoCache:        configs.NoCache,
-			BuildArgs:      buildArgsMap,
-			Target:         configs.Target,
-			Platform:       configs.Platform,
-			Timeout:        time.Duration(configs.BuildTimeout) * time.Second,
 		}
 
 		pterm.Info.Println("Starting ACR build...")

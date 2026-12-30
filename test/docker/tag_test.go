@@ -4,6 +4,7 @@ package docker_test
 
 import (
 	"context"
+	"io"
 	"testing"
 
 	"github.com/docker/docker/api/types/image"
@@ -25,8 +26,12 @@ func TestTagImage(t *testing.T) {
 	require.NoError(t, err)
 	defer cli.Close()
 
-	_, err = cli.ImagePull(context.Background(), "alpine:latest", image.PullOptions{})
+	pull, err := cli.ImagePull(context.Background(), "alpine:latest", image.PullOptions{})
 	require.NoError(t, err)
+	// The pull is finished only when its progress has been read to the end.
+	_, err = io.Copy(io.Discard, pull)
+	require.NoError(t, err)
+	require.NoError(t, pull.Close())
 
 	tests := []struct {
 		name    string
