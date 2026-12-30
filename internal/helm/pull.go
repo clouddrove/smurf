@@ -7,8 +7,8 @@ import (
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/cli"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/cli"
 )
 
 func Pull(chartRef, version, destination string, untar bool, untarDir string,
@@ -28,22 +28,15 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 		return fmt.Errorf("failed to create destination directory: %v", err)
 	}
 
-	// Create action configuration
-	actionConfig := new(action.Configuration)
-
-	// Initialize with proper debug logging
-	debugLog := func(format string, v ...interface{}) {
-		pterm.Debug.Printfln(format, v...)
-	}
-
-	if err := actionConfig.Init(settings.RESTClientGetter(), settings.Namespace(), os.Getenv("HELM_DRIVER"), debugLog); err != nil {
+	actionConfig, err := newActionConfig(settings, settings.Namespace(), false)
+	if err != nil {
 		pterm.Error.Printfln("✗ Failed to initialize Helm action config: %v", err)
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to initialize Helm action config: %v", err)
 	}
 
 	// Create pull action
-	pull := action.NewPullWithOpts(action.WithConfig(actionConfig))
+	pull := action.NewPull(action.WithConfig(actionConfig))
 	pull.Settings = settings
 	pull.Version = version
 	pull.DestDir = destination
@@ -57,7 +50,7 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 	pull.CertFile = certFile
 	pull.KeyFile = keyFile
 	pull.CaFile = caFile
-	pull.InsecureSkipTLSverify = insecure
+	pull.InsecureSkipTLSVerify = insecure
 	pull.PlainHTTP = plainHttp
 	pull.PassCredentialsAll = passCredentials
 	pull.Devel = devel

@@ -11,14 +11,14 @@ import (
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/chart/loader"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/downloader"
-	"helm.sh/helm/v3/pkg/getter"
-	"helm.sh/helm/v3/pkg/registry"
-	"helm.sh/helm/v3/pkg/repo"
+	"helm.sh/helm/v4/pkg/action"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/downloader"
+	"helm.sh/helm/v4/pkg/getter"
+	"helm.sh/helm/v4/pkg/registry"
+	repo "helm.sh/helm/v4/pkg/repo/v1"
 )
 
 var oci string = "oci://"
@@ -42,15 +42,8 @@ func HelmInstall(
 	fmt.Printf("⚙️  Initializing Helm configuration...\n")
 	settings := cli.New()
 	settings.SetNamespace(namespace)
-	actionConfig := new(action.Configuration)
-
-	logFn := func(format string, v ...interface{}) {
-		if debug {
-			fmt.Printf("🔍 "+format+"\n", v...)
-		}
-	}
-
-	if err := actionConfig.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER"), logFn); err != nil {
+	actionConfig, err := newActionConfig(settings, namespace, debug)
+	if err != nil {
 		printErrorSummary("Helm Configuration", releaseName, namespace, chartRef, err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
@@ -60,16 +53,14 @@ func HelmInstall(
 	client := action.NewInstall(actionConfig)
 	client.ReleaseName = releaseName
 	client.Namespace = namespace
-	client.Atomic = atomic
-	client.Wait = wait
+	client.RollbackOnFailure = atomic
+	client.WaitStrategy = waitStrategy(wait || atomic)
+	client.ServerSideApply = false // as Helm 3 does, so it can manage the release too
 	client.Timeout = duration
 	client.CreateNamespace = true
 
 	fmt.Printf("📊 Loading chart '%s'...\n", chartRef)
-	var chartObj *chart.Chart
-	var err error
-
-	chartObj, err = LoadChart(chartRef, repoURL, version, settings)
+	chartObj, err := LoadChart(chartRef, repoURL, version, settings)
 	if err != nil {
 		printErrorSummary("Chart Loading", releaseName, namespace, chartRef, err)
 		ai.AIExplainError(useAI, err.Error())
@@ -106,7 +97,11 @@ func HelmInstall(
 	}
 
 	// Only if everything is healthy, print success
-	return handleInstallationSuccess(rel, namespace)
+	installed, err := v1Release(rel)
+	if err != nil {
+		return err
+	}
+	return handleInstallationSuccess(installed, namespace)
 }
 
 // LoadChart determines the chart source and loads it appropriately
@@ -154,7 +149,7 @@ func LoadOCIChart(chartRef, version string, settings *cli.EnvSettings, debug boo
 	}
 
 	// Create pull action
-	pull := action.NewPullWithOpts(action.WithConfig(actionConfig))
+	pull := action.NewPull(action.WithConfig(actionConfig))
 	pull.Settings = settings
 	pull.Version = version
 	pull.Untar = false // Keep as .tgz file
@@ -745,7 +740,7 @@ func LoadRemoteChart(chartName, repoURL string, version string, settings *cli.En
 	}
 
 	fmt.Printf("🔍 Finding chart %s in repository...\n", chartName)
-	chartURL, err := repo.FindChartInRepoURL(repoURL, chartName, version, "", "", "", getter.All(settings))
+	chartURL, err := repo.FindChartInRepoURL(repoURL, chartName, getter.All(settings), repo.WithChartVersion(version))
 	if err != nil {
 		return nil, fmt.Errorf("failed to find chart in repository: %v", err)
 	}

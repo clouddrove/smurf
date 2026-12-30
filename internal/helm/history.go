@@ -7,9 +7,9 @@ import (
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v4/pkg/action"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	release "helm.sh/helm/v4/pkg/release/v1"
 )
 
 // HelmHistory shows the revision history of a Helm release using pterm.Table.
@@ -30,8 +30,8 @@ func HelmHistory(releaseName, namespace string, max int, format string, useAI bo
 		defer pterm.SetDefaultOutput(os.Stdout)
 	}
 
-	actionConfig := new(action.Configuration)
-	if err := actionConfig.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER"), debugLog); err != nil {
+	actionConfig, err := newActionConfig(settings, namespace, false)
+	if err != nil {
 		if isTable {
 			ai.AIExplainError(useAI, err.Error())
 		}
@@ -41,7 +41,7 @@ func HelmHistory(releaseName, namespace string, max int, format string, useAI bo
 	client := action.NewHistory(actionConfig)
 	client.Max = max
 
-	releases, err := client.Run(releaseName)
+	found, err := client.Run(releaseName)
 	if err != nil {
 		if isTable {
 			ai.AIExplainError(useAI, err.Error())
@@ -49,6 +49,10 @@ func HelmHistory(releaseName, namespace string, max int, format string, useAI bo
 		return fmt.Errorf("failed to get release history: %v", err)
 	}
 
+	releases, err := v1Releases(found)
+	if err != nil {
+		return err
+	}
 	releases = sortReleasesByRevision(releases)
 
 	if !isTable {

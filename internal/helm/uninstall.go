@@ -9,8 +9,8 @@ import (
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v4/pkg/action"
+	helmrelease "helm.sh/helm/v4/pkg/release"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -31,8 +31,8 @@ func HelmUninstall(opts UninstallOptions, useAI bool) error {
 	defer spinner.Stop()
 
 	// Initialize Helm configuration
-	actionConfig := new(action.Configuration)
-	if err := initializeActionConfig(actionConfig, opts.Namespace); err != nil {
+	actionConfig, err := initializeActionConfig(opts.Namespace)
+	if err != nil {
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to initialize Helm: %w", err)
 	}
@@ -54,7 +54,7 @@ func HelmUninstall(opts UninstallOptions, useAI bool) error {
 	return nil
 }
 
-func verifyAndCleanupResources(opts UninstallOptions, resp *release.UninstallReleaseResponse) error {
+func verifyAndCleanupResources(opts UninstallOptions, resp *helmrelease.UninstallReleaseResponse) error {
 	clientset, err := getKubeClient()
 	if err != nil {
 		return fmt.Errorf("failed to get Kubernetes client: %w", err)
@@ -171,9 +171,9 @@ func deleteService(clientset *kubernetes.Clientset, r Resource, propagationPolic
 	pterm.Info.Printfln("Deleted service %s", r.Name)
 	return nil
 }
-func performUninstall(actionConfig *action.Configuration, opts UninstallOptions) (*release.UninstallReleaseResponse, error) {
+func performUninstall(actionConfig *action.Configuration, opts UninstallOptions) (*helmrelease.UninstallReleaseResponse, error) {
 	client := action.NewUninstall(actionConfig)
-	client.Wait = true
+	client.WaitStrategy = waitStrategy(true)
 	client.Timeout = opts.Timeout
 	client.DisableHooks = opts.DisableHooks
 	client.KeepHistory = false
@@ -193,7 +193,7 @@ func performUninstall(actionConfig *action.Configuration, opts UninstallOptions)
 	return client.Run(opts.ReleaseName)
 }
 
-func initializeActionConfig(actionConfig *action.Configuration, namespace string) error {
+func initializeActionConfig(namespace string) (*action.Configuration, error) {
 	// Set up Helm environment
 	if settings.KubeConfig == "" {
 		settings.KubeConfig = filepath.Join(homeDir(), ".kube", "config")
@@ -202,14 +202,7 @@ func initializeActionConfig(actionConfig *action.Configuration, namespace string
 		settings.KubeContext = os.Getenv("KUBECONTEXT")
 	}
 
-	return actionConfig.Init(
-		settings.RESTClientGetter(),
-		namespace,
-		os.Getenv("HELM_DRIVER"),
-		func(format string, v ...interface{}) {
-			pterm.Debug.Printfln(format, v...)
-		},
-	)
+	return newActionConfig(settings, namespace, false)
 }
 
 func checkRemainingResources(clientset *kubernetes.Clientset, namespace, releaseName string) ([]Resource, error) {

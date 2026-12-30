@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"helm.sh/helm/v3/pkg/action"
+	"helm.sh/helm/v4/pkg/action"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -43,7 +43,11 @@ func NewReleaseReport(namespace, releaseName string) *ReleaseReport {
 	if err != nil {
 		return report
 	}
-	rel, err := action.NewGet(actionConfig).Run(releaseName)
+	found, err := action.NewGet(actionConfig).Run(releaseName)
+	if err != nil {
+		return report
+	}
+	rel, err := v1Release(found)
 	if err != nil {
 		return report
 	}
@@ -104,9 +108,13 @@ func Releases(namespace string) ([]ReleaseSummary, error) {
 	list := action.NewList(actionConfig)
 	list.AllNamespaces = namespace == ""
 	list.StateMask = action.ListAll
-	releases, err := list.Run()
+	found, err := list.Run()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list releases: %w", err)
+	}
+	releases, err := v1Releases(found)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]ReleaseSummary, 0, len(releases))
 	for _, rel := range releases {

@@ -3,12 +3,10 @@ package helm
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/cli"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/cli"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -25,17 +23,7 @@ func HelmReleaseExists(releaseName, namespace string, debug, useAI bool) (bool, 
 	settings := cli.New()
 	settings.SetNamespace(namespace)
 
-	actionConfig := new(action.Configuration)
-	err := actionConfig.Init(
-		settings.RESTClientGetter(),
-		namespace,
-		os.Getenv("HELM_DRIVER"),
-		func(format string, v ...interface{}) {
-			if debug {
-				pterm.Printf("HELM: %s\n", strings.TrimSpace(fmt.Sprintf(format, v...)))
-			}
-		},
-	)
+	actionConfig, err := newActionConfig(settings, namespace, debug)
 	if err != nil {
 		if debug {
 			pterm.Printf("Failed to initialize Helm config: %v\n", err)
@@ -48,12 +36,17 @@ func HelmReleaseExists(releaseName, namespace string, debug, useAI bool) (bool, 
 	listAction.All = true // Important: list all statuses
 	listAction.SetStateMask()
 
-	releases, err := listAction.Run()
+	found, err := listAction.Run()
 	if err != nil {
 		if debug {
 			pterm.Printf("Failed to list releases: %v\n", err)
 		}
 		return false, fmt.Errorf("failed to list releases: %w", err)
+	}
+
+	releases, err := v1Releases(found)
+	if err != nil {
+		return false, err
 	}
 
 	if debug {

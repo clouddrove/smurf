@@ -3,21 +3,19 @@ package helm
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
 	"gopkg.in/yaml.v3"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/release"
-	helmtime "helm.sh/helm/v3/pkg/time"
+	"helm.sh/helm/v4/pkg/action"
+	release "helm.sh/helm/v4/pkg/release/v1"
 )
 
 // ListReleases returns and displays Helm releases with flexible output formats
 func ListReleases(namespace, format string, useAI bool) ([]*release.Release, error) {
-	cfg := new(action.Configuration)
-	if err := cfg.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER"), debugLog); err != nil {
+	cfg, err := newActionConfig(settings, namespace, false)
+	if err != nil {
 		ai.AIExplainError(useAI, err.Error())
 		return nil, fmt.Errorf("helm init failed: %w", err)
 	}
@@ -26,12 +24,16 @@ func ListReleases(namespace, format string, useAI bool) ([]*release.Release, err
 	client.AllNamespaces = namespace == ""
 	client.StateMask = action.ListAll // Show all statuses
 
-	releases, err := client.Run()
+	found, err := client.Run()
 	if err != nil {
 		ai.AIExplainError(useAI, err.Error())
 		return nil, fmt.Errorf("release listing failed: %w", err)
 	}
 
+	releases, err := v1Releases(found)
+	if err != nil {
+		return nil, err
+	}
 	if err := printOutput(releases, format, namespace); err != nil {
 
 		return releases, err // Return releases even if printing fails
@@ -54,11 +56,8 @@ func ListReleaseNames(namespace string, timeout time.Duration) ([]string, error)
 	done := make(chan result, 1)
 
 	go func() {
-		cfg := new(action.Configuration)
-		noopLog := func(string, ...interface{}) {
-			// Intentionally empty: completion output must stay silent.
-		}
-		if err := cfg.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER"), noopLog); err != nil {
+		cfg, err := newActionConfig(settings, namespace, false)
+		if err != nil {
 			done <- result{nil, err}
 			return
 		}
@@ -67,7 +66,13 @@ func ListReleaseNames(namespace string, timeout time.Duration) ([]string, error)
 		client.AllNamespaces = namespace == ""
 		client.StateMask = action.ListAll
 
-		releases, err := client.Run()
+		found, err := client.Run()
+		if err != nil {
+			done <- result{nil, err}
+			return
+		}
+
+		releases, err := v1Releases(found)
 		if err != nil {
 			done <- result{nil, err}
 			return
@@ -180,6 +185,6 @@ func convertToElements(releases []*release.Release) []map[string]interface{} {
 }
 
 // time format
-func formatTime(t helmtime.Time) string {
+func formatTime(t time.Time) string {
 	return t.Format("2006-01-02 15:04:05")
 }

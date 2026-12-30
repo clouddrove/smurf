@@ -12,12 +12,12 @@ import (
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/chart/loader"
-	"helm.sh/helm/v3/pkg/chartutil"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/strvals"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/common"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/strvals"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -128,28 +128,27 @@ func HelmUpgrade(
 	fmt.Printf("🛠️  Setting up upgrade action...\n")
 	client := action.NewUpgrade(actionConfig)
 	client.Namespace = namespace
-	client.Atomic = atomic
+	client.RollbackOnFailure = atomic
 	client.Timeout = timeout
-	client.Wait = wait
+	client.WaitStrategy = waitStrategy(wait || atomic)
 	client.WaitForJobs = wait
 	client.MaxHistory = historyMax
-	client.Force = force
+	client.ForceReplace = force
+	client.ServerSideApply = serverSideApply(force)
 
 	client.CleanupOnFail = true // This is key for atomic!
 	client.SubNotes = true      // Better output
 	client.DisableHooks = false // Ensure hooks run
-	client.DryRun = false
 	client.ResetValues = false
 	client.ReuseValues = false
-	client.Recreate = false
 
 	if debug {
 		pterm.Printf("Upgrade client configured:\n")
 		pterm.Printf("  - Namespace: %s\n", client.Namespace)
-		pterm.Printf("  - Atomic: %t\n", client.Atomic)
+		pterm.Printf("  - Atomic: %t\n", client.RollbackOnFailure)
 		pterm.Printf("  - Timeout: %v\n", client.Timeout)
 		pterm.Printf("  - History Max: %d\n", client.MaxHistory)
-		pterm.Printf("  - Force: %t\n", client.Force)
+		pterm.Printf("  - Force: %t\n", client.ForceReplace)
 	}
 
 	// Start upgrade
@@ -167,7 +166,7 @@ func HelmUpgrade(
 	}
 
 	// Run the upgrade
-	rel, err := client.Run(releaseName, chart, vals)
+	upgraded, err := client.Run(releaseName, chart, vals)
 	if err != nil {
 		if podMonitor != nil {
 			printUpgradeFailureDiagnostics(namespace, releaseName, podMonitor, atomic, err, debug)
@@ -179,6 +178,11 @@ func HelmUpgrade(
 		ReportFailureToCI(namespace, releaseName, "Helm upgrade", err)
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("upgrade failed: %w", err)
+	}
+
+	rel, err := v1Release(upgraded)
+	if err != nil {
+		return err
 	}
 
 	upgradeEndTime := time.Now()
@@ -304,34 +308,10 @@ func initActionConfig(namespace string, debug bool) (*action.Configuration, erro
 		settings.KubeConfig = kubeconfig
 	}
 
-	actionConfig := new(action.Configuration)
-
-	logFn := func(format string, v ...interface{}) {
-		if debug {
-			message := fmt.Sprintf(format, v...)
-			pterm.Printfln("HELM-CLI: %s", strings.TrimSpace(message))
-		}
-	}
-
-	// Initialize with proper settings
-	err := actionConfig.Init(
-		settings.RESTClientGetter(),
-		namespace,
-		os.Getenv("HELM_DRIVER"),
-		logFn,
-	)
-
+	actionConfig, err := newActionConfig(settings, namespace, debug)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize helm config: %w", err)
 	}
-
-	//Set debug logging properly
-	if debug {
-		actionConfig.Log = func(format string, v ...interface{}) {
-			pterm.Debug.Printf(format, v...)
-		}
-	}
-
 	return actionConfig, nil
 }
 
@@ -345,12 +325,17 @@ func verifyReleaseExists(actionConfig *action.Configuration, releaseName, namesp
 	listAction.All = true
 	listAction.SetStateMask()
 
-	releases, err := listAction.Run()
+	listed, err := listAction.Run()
 	if err != nil {
 		if debug {
 			pterm.Printf("Failed to list releases: %v\n", err)
 		}
 		return fmt.Errorf("failed to list releases: %w", err)
+	}
+
+	releases, err := v1Releases(listed)
+	if err != nil {
+		return err
 	}
 
 	if debug {
@@ -402,7 +387,7 @@ func loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues []strin
 		if debug {
 			pterm.Printf("Reading values file %d: %s\n", i+1, f)
 		}
-		currentVals, err := chartutil.ReadValuesFile(f)
+		currentVals, err := common.ReadValuesFile(f)
 		if err != nil {
 			if debug {
 				pterm.Printf("Error reading values file: %v\n", err)

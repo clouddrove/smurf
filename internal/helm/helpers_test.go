@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/release"
-	helmtime "helm.sh/helm/v3/pkg/time"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/release/common"
+	release "helm.sh/helm/v4/pkg/release/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -277,7 +277,7 @@ func TestSafeTime(t *testing.T) {
 		t.Errorf("safeTime(zero) = %q, want unknown", got)
 	}
 	fixed := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
-	info := &release.Info{LastDeployed: helmtime.Time{Time: fixed}}
+	info := &release.Info{LastDeployed: fixed}
 	if got := safeTime(info); got != "2024-01-02 03:04:05" {
 		t.Errorf("safeTime(set) = %q", got)
 	}
@@ -290,7 +290,7 @@ func TestSafeStatus(t *testing.T) {
 	if got := safeStatus(&release.Info{}); got != "unknown" {
 		t.Errorf("safeStatus(empty) = %q", got)
 	}
-	if got := safeStatus(&release.Info{Status: release.StatusDeployed}); got != "deployed" {
+	if got := safeStatus(&release.Info{Status: common.StatusDeployed}); got != "deployed" {
 		t.Errorf("safeStatus(deployed) = %q", got)
 	}
 }
@@ -347,7 +347,7 @@ func TestIsNotFound(t *testing.T) {
 
 func TestFormatTime(t *testing.T) {
 	fixed := time.Date(2023, 12, 25, 10, 30, 0, 0, time.UTC)
-	if got := formatTime(helmtime.Time{Time: fixed}); got != "2023-12-25 10:30:00" {
+	if got := formatTime(fixed); got != "2023-12-25 10:30:00" {
 		t.Errorf("formatTime = %q", got)
 	}
 }
