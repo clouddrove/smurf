@@ -5,6 +5,11 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "daily"
+    # One PR for all minor and patch updates. Major versions stay separate, so a
+    # breaking one cannot block the rest.
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
     # Add assignees
     assignees:
       - "clouddrove-ci"
@@ -28,6 +33,11 @@ updates:
         patterns:
           - "k8s.io/*"
           - "sigs.k8s.io/*"
+      # Everything else, except major versions.
+      go:
+        patterns: ["*"]
+        exclude-patterns: ["k8s.io/*", "sigs.k8s.io/*"]
+        update-types: ["minor", "patch"]
     # Helm v4.3.3 does not compile against k8s.io 0.38: its secret and config map
     # clients lack DeleteWithResult. Remove this once the Helm SDK supports 0.38.
     ignore:
@@ -47,6 +57,11 @@ updates:
     directory: "/docs/sm/docs"
     schedule:
       interval: "weekly"
+    # One PR for all minor and patch updates. Major versions stay separate, so a
+    # breaking one cannot block the rest.
+    groups:
+      docs:
+        update-types: ["minor", "patch"]
     assignees:
       - "clouddrove-ci"
     reviewers:
@@ -62,6 +77,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # One PR for all minor and patch updates. Major versions stay separate, so a
+    # breaking one cannot block the rest.
+    groups:
+      images:
+        update-types: ["minor", "patch"]
     assignees:
       - "clouddrove-ci"
     reviewers:
@@ -73,6 +93,11 @@ updates:
     directory: "/azure-devops-extension/Smurf"
     schedule:
       interval: "weekly"
+    # One PR for all minor and patch updates. Major versions stay separate, so a
+    # breaking one cannot block the rest.
+    groups:
+      azure-devops:
+        update-types: ["minor", "patch"]
     assignees:
       - "clouddrove-ci"
     reviewers:
