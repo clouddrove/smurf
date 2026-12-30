@@ -15,6 +15,7 @@ import (
 	"github.com/sashabaranov/go-openai"
 
 	"github.com/clouddrove/smurf/internal/ci"
+	"github.com/clouddrove/smurf/internal/redact"
 )
 
 // defaultModel is used when OPENAI_MODEL is not set.
@@ -107,7 +108,7 @@ func commandContext() string {
 
 // Explain error in human readable format using AI
 func ExplainError(errText string) (string, error) {
-	errText = truncateError(Redact(errText))
+	errText = truncateError(redact.Secrets(errText))
 	prompt := fmt.Sprintf(`
 You are a Senior DevOps Engineer AI.
 
