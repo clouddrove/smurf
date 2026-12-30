@@ -22,7 +22,7 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 	pterm.Info.Printfln("Pulling chart: %s", chartRef)
 
 	// Get Helm settings
-	settings := getHelmSettingsPull(helmConfigDir)
+	settings := helmSettings(helmConfigDir)
 
 	// Ensure destination directory exists
 	if err := os.MkdirAll(destination, 0755); err != nil {
@@ -139,16 +139,4 @@ func pullRegistryClient(settings *cli.EnvSettings, chartRef, username, password,
 		opts = append(opts, registry.ClientOptHTTPClient(httpClient))
 	}
 	return newOCIClient(settings, opts...)
-}
-
-// Helper function to get Helm settings
-func getHelmSettingsPull(helmConfigDir string) *cli.EnvSettings {
-	settings := cli.New()
-	if helmConfigDir != "" {
-		// Use custom helm config directory if provided
-		settings.RepositoryConfig = filepath.Join(helmConfigDir, "repositories.yaml")
-		settings.RepositoryCache = filepath.Join(helmConfigDir, "cache")
-		settings.RegistryConfig = filepath.Join(helmConfigDir, "registry.json")
-	}
-	return settings
 }

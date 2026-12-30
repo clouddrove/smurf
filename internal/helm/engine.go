@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/cli"
@@ -30,6 +31,18 @@ func newActionConfig(settings *cli.EnvSettings, namespace string, debug bool) (*
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// helmSettings reads the Helm environment (HELM_REPOSITORY_CONFIG and friends),
+// or keeps everything under configDir when one is given.
+func helmSettings(configDir string) *cli.EnvSettings {
+	settings := cli.New()
+	if configDir != "" {
+		settings.RepositoryConfig = filepath.Join(configDir, "repositories.yaml")
+		settings.RepositoryCache = filepath.Join(configDir, "cache")
+		settings.RegistryConfig = filepath.Join(configDir, "registry.json")
+	}
+	return settings
 }
 
 // newOCIClient talks to a chart registry with the credentials "helm registry

@@ -10,7 +10,6 @@ import (
 	"github.com/pterm/pterm"
 	helmCLI "helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/getter"
-	"helm.sh/helm/v4/pkg/helmpath"
 	repo "helm.sh/helm/v4/pkg/repo/v1"
 )
 
@@ -23,8 +22,7 @@ func Repo_Add(args []string,
 
 	pterm.Info.Printfln("Adding repo %s...", repoName)
 
-	// CRITICAL: Get settings the SAME way Helm CLI does
-	settings := getHelmSettings(helmConfigDir)
+	settings := helmSettings(helmConfigDir)
 
 	pterm.Debug.Printfln("Using repository config: %s", settings.RepositoryConfig)
 	pterm.Debug.Printfln("Using repository cache: %s", settings.RepositoryCache)
@@ -73,24 +71,6 @@ func Repo_Add(args []string,
 	return verifyHelmCompatibility(settings.RepositoryConfig, repoName)
 }
 
-// getHelmSettings returns settings configured EXACTLY like Helm CLI
-func getHelmSettings(helmConfigDir string) *helmCLI.EnvSettings {
-	// Use the default Helm settings (this loads environment variables, etc.)
-	settings := helmCLI.New()
-
-	if helmConfigDir != "" {
-		// Override with custom directory
-		settings.RepositoryConfig = filepath.Join(helmConfigDir, "repositories.yaml")
-		settings.RepositoryCache = filepath.Join(helmConfigDir, "repository")
-	} else {
-		// Use the EXACT same defaults as Helm CLI
-		settings.RepositoryConfig = helmpath.ConfigPath("repositories.yaml")
-		settings.RepositoryCache = helmpath.CachePath("repository")
-	}
-
-	return settings
-}
-
 func loadOrCreateRepoFile(configPath string) (*repo.File, error) {
 	if _, err := os.Stat(configPath); os.IsNotExist(err) {
 		pterm.Debug.Println("Creating new repositories file")
@@ -126,6 +106,8 @@ func createAndTestRepository(repoFile *repo.File, repoName, repoURL, username, p
 		return fmt.Errorf("failed to create chart repository: %v", err)
 	}
 
+	chartRepo.CachePath = settings.RepositoryCache
+
 	pterm.Info.Println("Downloading repository index...")
 
 	// Download index file
@@ -139,8 +121,8 @@ func createAndTestRepository(repoFile *repo.File, repoName, repoURL, username, p
 	// Add entry to repository file
 	repoFile.Update(entry)
 
-	// Write the file
-	if err := repoFile.WriteFile(settings.RepositoryConfig, 0644); err != nil {
+	// Only for the owner: the file can hold repository passwords.
+	if err := repoFile.WriteFile(settings.RepositoryConfig, 0600); err != nil {
 		pterm.Error.Printfln("✗ Failed to write repositories file: %v", err)
 		return fmt.Errorf("failed to write repositories file: %v", err)
 	}
