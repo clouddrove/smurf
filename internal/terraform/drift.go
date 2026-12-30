@@ -14,7 +14,7 @@ func DetectDrift(dir string, useAI bool) error {
 
 	report, err := PlanChanges(context.Background(), PlanOptions{Dir: dir})
 	if err != nil {
-		Error("Failed to check for drift: %v", err)
+		Error("Failed to check for drift.")
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/clouddrove/smurf/internal/ai"
+	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/hashicorp/terraform-exec/tfexec"
 )
 
@@ -36,7 +38,6 @@ func Plan(vars []string, varFiles []string,
 	}
 
 	tf.SetStdout(customWriter)
-	tf.SetStderr(os.Stderr)
 
 	// Start planning process
 	Info("Starting infrastructure planning in directory: %s", dir)
@@ -51,8 +52,12 @@ func Plan(vars []string, varFiles []string,
 
 	// Handle output plan file
 	if out != "" {
-		// Validate output path
-		outDir := filepath.Dir(out)
+		// Terraform writes relative to the directory it runs in.
+		path := out
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, out)
+		}
+		outDir := filepath.Dir(path)
 		if outDir != "" && outDir != "." {
 			if _, err := os.Stat(outDir); os.IsNotExist(err) {
 				Error("Output directory does not exist: %s", outDir)
@@ -61,7 +66,7 @@ func Plan(vars []string, varFiles []string,
 		}
 
 		// Check if we can write to the file
-		if _, err := os.Stat(out); err == nil {
+		if _, err := os.Stat(path); err == nil {
 			Warn("Plan file %s already exists and will be overwritten", out)
 		}
 
@@ -81,12 +86,12 @@ func Plan(vars []string, varFiles []string,
 	// Apply variable files with validation
 	if len(varFiles) > 0 {
 		Info("Loading %d variable file(s)...", len(varFiles))
-		for _, vf := range varFiles {
-			if _, err := os.Stat(vf); os.IsNotExist(err) {
-				Error("Variable file not found: %s", vf)
-				ai.AIExplainError(useAI, fmt.Sprintf("Variable file not found: %s", vf))
-				return false, fmt.Errorf("variable file not found: %s", vf)
-			}
+		files, err := resolveVarFiles(dir, varFiles)
+		if err != nil {
+			ai.AIExplainError(useAI, err.Error())
+			return false, err
+		}
+		for _, vf := range files {
 			Info("Using var-file: %s", vf)
 			planOptions = append(planOptions, tfexec.VarFile(vf))
 		}
@@ -115,24 +120,49 @@ func Plan(vars []string, varFiles []string,
 
 	// Execute Terraform plan and get the hasChanges boolean
 	Step("Generating Terraform plan...")
+	planFile := out
+	summarize := ci.SummaryEnabled()
+	if summarize && out == "" {
+		// The summary is read from a plan file. Terraform would advise applying
+		// that file, which is gone in a moment, so the plan is printed from it.
+		private, remove, err := privatePlanFile()
+		if err != nil {
+			return false, err
+		}
+		defer remove()
+		planFile = private
+		planOptions = append(planOptions, tfexec.Out(planFile))
+		tf.SetStdout(io.Discard)
+	}
 	hasChanges, err := tf.Plan(context.Background(), planOptions...)
 	if err != nil {
 		ai.AIExplainError(useAI, err.Error())
-		return false, err
+		return false, tidyError(err)
+	}
+	if summarize {
+		// What ShowPlanFile copies to stdout is JSON, with values in it.
+		tf.SetStdout(io.Discard)
+		if out == "" {
+			text, err := tf.ShowPlanFileRaw(context.Background(), planFile)
+			if err != nil {
+				return false, fmt.Errorf("failed to read plan: %w", err)
+			}
+			_, _ = customWriter.Write([]byte(text))
+		}
+		plan, err := tf.ShowPlanFile(context.Background(), planFile)
+		if err != nil {
+			return false, fmt.Errorf("failed to read plan: %w", err)
+		}
+		PublishPlanSummary(dir, newPlanReport(plan, hasChanges))
 	}
 
-	// Add success message based on whether there are changes
 	if out != "" {
-		// Check if plan file was created and has content
-		if fileInfo, err := os.Stat(out); err == nil && fileInfo.Size() > 0 {
-			Success("Terraform plan saved to: %s", out)
-			Info("To apply this plan, run: smurf stf apply %s", out)
-		} else if !hasChanges {
-			Success("No changes; the infrastructure is up to date with the current configuration.")
-			// Clean up empty plan file
-			os.Remove(out)
-			Info(" Removed empty plan file: %s", out)
+		Success("Terraform plan saved to: %s", out)
+		hint := out
+		if dir != "" {
+			hint += " --dir " + dir
 		}
+		Info("To apply exactly this plan, run: smurf stf apply %s", hint)
 	} else if !hasChanges {
 		Success("No changes; the infrastructure is up to date with the current configuration.")
 	} else {

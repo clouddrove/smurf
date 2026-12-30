@@ -20,6 +20,19 @@ Set `SMURF_SUMMARY_FILE` to an absolute path, and smurf writes a Markdown report
 
 `SMURF_SUMMARY_FILE` and `jq` in the image need a smurf release newer than v1.3.0.
 
+## Terraform plan summary
+
+`smurf stf plan` adds a table of what would change to the job summary, with deletions and replacements first. Attribute values are left out, because they can be secrets. In other systems it goes to `SMURF_SUMMARY_FILE`. This needs a smurf release newer than v1.3.0.
+
+To apply exactly the plan that was reviewed, save it and hand the file over:
+
+```bash
+smurf stf plan --dir infra --out reviewed.tfplan
+smurf stf apply reviewed.tfplan --dir infra
+```
+
+A plan file holds secrets in clear text. Store it only where the state is allowed to be.
+
 ## Pass the pushed image to later steps
 
 Every `smurf sdkr push`, `provision-*` and `smurf deploy` hands over two values:

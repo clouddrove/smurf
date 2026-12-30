@@ -3,8 +3,6 @@ package terraform
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -59,28 +57,26 @@ func PlanChanges(ctx context.Context, opts PlanOptions) (*PlanReport, error) {
 		return nil, err
 	}
 
-	planOptions, err := buildPlanOptions(opts.Vars, opts.VarFiles, opts.Targets, opts.State)
+	planOptions, err := buildPlanOptions(opts.Dir, opts.Vars, opts.VarFiles, opts.Targets, opts.State)
 	if err != nil {
 		return nil, err
 	}
 
 	planFile := opts.Out
 	if planFile == "" {
-		// A plan file holds secrets in clear text, so it goes in a private
-		// directory and does not outlive the call.
-		tmp, err := os.MkdirTemp("", "smurf-plan-")
+		private, remove, err := privatePlanFile()
 		if err != nil {
-			return nil, fmt.Errorf("failed to create plan directory: %w", err)
+			return nil, err
 		}
-		defer func() { _ = os.RemoveAll(tmp) }()
-		planFile = filepath.Join(tmp, "tfplan")
+		defer remove()
+		planFile = private
 	}
 	planOptions = append(planOptions,
 		tfexec.Out(planFile), tfexec.Destroy(opts.Destroy), tfexec.Refresh(!opts.NoRefresh))
 
 	hasChanges, err := tf.Plan(ctx, planOptions...)
 	if err != nil {
-		return nil, err
+		return nil, tidyError(err)
 	}
 	plan, err := tf.ShowPlanFile(ctx, planFile)
 	if err != nil {
