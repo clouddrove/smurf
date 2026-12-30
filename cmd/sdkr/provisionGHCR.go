@@ -63,6 +63,7 @@ func init() {
 	provisionGHCRCmd.Flags().BoolVarP(&configs.ConfirmAfterPush, "yes", "y", false, "Push without confirmation")
 	provisionGHCRCmd.Flags().BoolVarP(&configs.DeleteAfterPush, "delete", "d", false, "Delete local image after push")
 	provisionGHCRCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
+	addCacheFlag(provisionGHCRCmd)
 	sdkrCmd.AddCommand(provisionGHCRCmd)
 }
 
@@ -216,7 +217,13 @@ func prepareBuildOptions() (docker.BuildOptions, error) {
 		return docker.BuildOptions{}, err
 	}
 
+	cache, err := configs.BuildCacheRef()
+	if err != nil {
+		return docker.BuildOptions{}, err
+	}
+
 	return docker.BuildOptions{
+		Cache:          cache,
 		DockerfilePath: configs.DockerfilePath,
 		NoCache:        configs.NoCache,
 		BuildArgs:      buildArgsMap,

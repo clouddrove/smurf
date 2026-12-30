@@ -201,7 +201,13 @@ func (bc *BuildConfig) PrepareBuildOptions() (docker.BuildOptions, error) {
 		return docker.BuildOptions{}, err
 	}
 
+	cache, err := configs.BuildCacheRef()
+	if err != nil {
+		return docker.BuildOptions{}, err
+	}
+
 	return docker.BuildOptions{
+		Cache:          cache,
 		ContextDir:     bc.ContextDir,
 		DockerfilePath: dockerfilePath,
 		NoCache:        bc.NoCache,
@@ -410,5 +416,6 @@ func init() {
 	provisionGcpCmd.Flags().BoolVarP(&configs.ConfirmAfterPush, "yes", "y", false, "Push the image to registry without confirmation")
 	provisionGcpCmd.Flags().BoolVarP(&configs.DeleteAfterPush, "delete", "d", false, "Delete the local image after pushing")
 	provisionGcpCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
+	addCacheFlag(provisionGcpCmd)
 	sdkrCmd.AddCommand(provisionGcpCmd)
 }

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/clouddrove/smurf/configs"
@@ -77,34 +76,9 @@ var provisionHubCmd = &cobra.Command{
 
 		fullImageName := fmt.Sprintf("%s:%s", localImageName, localTag)
 
-		buildArgsMap, err := sdkrBuildArgs()
+		buildOpts, err := prepareBuildOptions()
 		if err != nil {
 			return err
-		}
-
-		if configs.ContextDir == "" {
-			wd, err := os.Getwd()
-			if err != nil {
-				pterm.Error.Printfln("Failed to get current working directory: %v", err)
-				return fmt.Errorf("failed to get current working directory: %v", err)
-			}
-			configs.ContextDir = wd
-		}
-
-		if configs.DockerfilePath == "" {
-			configs.DockerfilePath = filepath.Join(configs.ContextDir, "Dockerfile")
-		} else {
-			configs.DockerfilePath = filepath.Join(configs.ContextDir, configs.DockerfilePath)
-		}
-
-		buildOpts := docker.BuildOptions{
-			DockerfilePath: configs.DockerfilePath,
-			NoCache:        configs.NoCache,
-			BuildArgs:      buildArgsMap,
-			Target:         configs.Target,
-			Platform:       configs.Platform,
-			Timeout:        time.Duration(configs.BuildTimeout) * time.Second,
-			ContextDir:     configs.ContextDir,
 		}
 
 		pterm.Info.Println("Starting build...")
@@ -207,5 +181,6 @@ func init() {
 	)
 	provisionHubCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
+	addCacheFlag(provisionHubCmd)
 	sdkrCmd.AddCommand(provisionHubCmd)
 }

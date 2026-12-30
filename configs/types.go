@@ -82,6 +82,7 @@ type SdkrConfig struct {
 	AwsSecretKey                 string `yaml:"awsSecretKey"`
 	AwsRegion                    string `yaml:"awsRegion"`
 	Dockerfile                   string `yaml:"dockerfile"`
+	Cache                        string `yaml:"cache"`
 	AwsECR                       bool   `yaml:"awsECR"`
 	DockerHub                    bool   `yaml:"dockerHub"`
 	GHCRRepo                     bool   `yaml:"ghcrRepo"`
