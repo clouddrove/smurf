@@ -218,7 +218,7 @@ func TestSummary_FileForOtherCI(t *testing.T) {
 		t.Fatal("SMURF_SUMMARY_FILE should enable the summary")
 	}
 	Summary("### failed")
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- test temp dir
 	if err != nil || string(b) != "### failed\n" {
 		t.Errorf("summary = %q, err = %v", b, err)
 	}
