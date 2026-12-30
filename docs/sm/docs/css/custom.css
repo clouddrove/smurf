@@ -19,6 +19,8 @@
 
 [data-md-color-scheme="slate"] {
   --md-hue: 218;
+  --md-default-fg-color: #e8eefa;
+  --md-typeset-color: #cdd7e8;
   --md-primary-fg-color: #0b2350;
   --md-accent-fg-color: #7cc0ff;
   --md-typeset-a-color: #7cc0ff;
@@ -51,7 +53,17 @@
 .md-typeset pre > code { border-radius: .3rem; font-size: .72rem; }
 
 /* Pictures of a terminal */
-.md-typeset img.term { border-radius: .4rem; display: block; width: 100%; max-width: 44rem; }
+/* Same background as the pictures, so the padding is invisible */
+.md-typeset img.term {
+  background: #091a3a;
+  border: 1px solid #ffffff24;
+  border-radius: .4rem;
+  box-sizing: border-box;
+  display: block;
+  max-width: 44rem;
+  padding: .3rem .7rem .7rem;
+  width: 100%;
+}
 
 /* Home page */
 .md-container:has(.hero) .md-content__inner { margin: 0; padding: 0; }
@@ -73,7 +85,7 @@
 .md-typeset .hero h1 { color: #fff; font-size: clamp(1.9rem, 4.2vw, 2.9rem); line-height: 1.04; margin: 0 0 1rem; }
 .hero p { color: #d3e5fb; font-size: .95rem; line-height: 1.5; margin: 0 0 1.4rem; }
 .md-typeset .hero pre { margin: 0 0 1.4rem; }
-.md-typeset .hero pre > code { background: #ffffff1c; color: #fff; }
+.md-typeset .hero pre > code { background: #274f93; color: #fff; }
 .md-typeset .hero .md-clipboard { color: #ffffffb0; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .md-typeset .md-button { border-radius: .3rem; border-width: 1px; font-size: .78rem; padding: .5em 1.2em; }
@@ -104,20 +116,10 @@
   .hero .wrap { padding-bottom: 2.4rem; padding-top: 2rem; }
 }
 
-/* Same colour as the pictures, so the padding is invisible */
-.md-typeset img.term {
-  background: #091a3a;
-  border: 1px solid #ffffff24;
-  box-sizing: border-box;
-  padding: .3rem .7rem .7rem;
-}
-[data-md-color-scheme="slate"] {
-  --md-default-fg-color: #e8eefa;
-  --md-typeset-color: #cdd7e8;
-}
 .md-typeset .hero .tabbed-labels > label:first-child,
 .md-typeset .hero .tabbed-set > input:nth-child(n):checked ~ .tabbed-labels > label { color: #dcebfd; opacity: 1; }
 .md-container:has(.hero) .md-source-file { display: none; }
 .actions p { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0; }
 .section:last-of-type { padding-bottom: 4rem; }
 .hero .md-code__nav { background: none; }
+.md-typeset td:first-child code { white-space: nowrap; }
