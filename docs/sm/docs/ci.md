@@ -20,6 +20,27 @@ Set `SMURF_SUMMARY_FILE` to an absolute path, and smurf writes a Markdown report
 
 `SMURF_SUMMARY_FILE` and `jq` in the image need a smurf release newer than v1.3.0.
 
+## Pass the pushed image to later steps
+
+Every `smurf sdkr push`, `provision-*` and `smurf deploy` hands over two values:
+
+| Name | Value |
+|---|---|
+| `digest` | `sha256:...` |
+| `image` | `repository@sha256:...`, which always means the image you just pushed |
+
+On GitHub Actions they are step outputs and need no setup:
+
+```yaml
+- id: push
+  run: smurf sdkr provision-ghcr ghcr.io/acme/api:v1 --yes
+- run: echo "Pushed ${{ steps.push.outputs.image }}"
+```
+
+In other systems, set `SMURF_OUTPUT_FILE` to an absolute path. Smurf appends `name=value` lines there, which GitLab reads as a `dotenv` report and a shell can `source`.
+
+This needs a smurf release newer than v1.3.0.
+
 ## GitLab CI
 
 ```yaml

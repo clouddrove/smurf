@@ -136,6 +136,8 @@ See the [installation guide](docs/sm/docs/installation.md#shell-completion) for 
 ### 🐳 Docker Command Wrapper (`sdkr`)
 Streamline Docker image workflows:
 - `build`, `scan`, `tag`, `push`, `remove`, `init`
+- `scan --fail-on high` stops a pipeline on vulnerabilities, and on images whose OS is end of life; `-o sarif` feeds GitHub code scanning
+- Every push reports the image digest to [later CI steps](docs/sm/docs/ci.md#pass-the-pushed-image-to-later-steps), so you deploy exactly what you built
 - `provision-acr`/`provision-ecr`/`provision-gcp`/`provision-ghcr`/`provision-hub` → each runs (`build` ➝ `push`), prompting `Proceed with push? [y/N]` on a TTY unless `--yes` is passed
 - [Docker with Smurf – Usage Guide](docs/sdkr/README.md)
 

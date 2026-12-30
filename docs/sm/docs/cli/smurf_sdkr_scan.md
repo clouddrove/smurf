@@ -17,14 +17,22 @@ smurf sdkr scan [IMAGE_NAME[:TAG]] [flags]
  smurf sdkr scan my-image:latest -o json
  # Prints the trivy scan report as a JSON document
 
+ smurf sdkr scan my-image:latest --fail-on high --ignore-unfixed
+ # Exits 1 if the image has HIGH or CRITICAL issues that can be fixed
+
+ smurf sdkr scan my-image:latest -o sarif > scan.sarif
+ # Report for GitHub code scanning
+
 ```
 
 ### Options
 
 ```
-      --ai              To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-  -h, --help            help for scan
-  -o, --output string   output format (table|json) (default "table")
+      --ai               To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --fail-on string   exit 1 if there are issues of this severity or higher (critical|high|medium|low), or if the OS is end of life
+  -h, --help             help for scan
+      --ignore-unfixed   leave out vulnerabilities that have no fix yet
+  -o, --output string    output format (table|json|sarif) (default "table")
 ```
 
 ### SEE ALSO

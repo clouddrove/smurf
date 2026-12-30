@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -584,7 +585,8 @@ func pushImageGCP(ctx context.Context, dockerClient *client.Client, imageName, e
 	defer pushResponse.Close()
 
 	logger.logStep("Starting image push")
-	dec := json.NewDecoder(pushResponse)
+	var stream bytes.Buffer
+	dec := json.NewDecoder(io.TeeReader(pushResponse, &stream))
 	for {
 		var event jsonmessage.JSONMessage
 		if err := dec.Decode(&event); err != nil {
@@ -604,6 +606,7 @@ func pushImageGCP(ctx context.Context, dockerClient *client.Client, imageName, e
 
 	logger.logSuccess("Image pushed successfully")
 	logger.logSuccess(fmt.Sprintf("Image reference: %s%s%s", colorCyan, imageName, colorReset))
+	publishDigest(imageName, stream.Bytes())
 
 	return nil
 }

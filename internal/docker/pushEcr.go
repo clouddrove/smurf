@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -188,7 +189,8 @@ func PushImageToECR(imageName, region, repositoryName string, useAI bool) error 
 	defer pushResponse.Close()
 
 	logger.logStep("Starting image push")
-	decoder := json.NewDecoder(pushResponse)
+	var stream bytes.Buffer
+	decoder := json.NewDecoder(io.TeeReader(pushResponse, &stream))
 	var lastError error
 
 	for {
@@ -221,6 +223,7 @@ func PushImageToECR(imageName, region, repositoryName string, useAI bool) error 
 		link := fmt.Sprintf("https://%s.console.aws.amazon.com/ecr/repositories/%s", region, repositoryName)
 		logger.logSuccess(fmt.Sprintf("View in console: %s%s%s", colorCyan, link, colorReset))
 		logger.logSuccess(fmt.Sprintf("Image reference: %s%s%s", colorCyan, ecrImage, colorReset))
+		publishDigest(ecrImage, stream.Bytes())
 	}
 
 	return nil

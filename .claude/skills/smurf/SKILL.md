@@ -68,7 +68,7 @@ daemon older than the SDK's default API version.
 |---|---|
 | `sdkr init` | `smurf sdkr init` |
 | `sdkr build` | `smurf sdkr build [IMAGE[:TAG]]` — **one** positional arg, not name and tag separately |
-| `sdkr scan` | `smurf sdkr scan [IMAGE[:TAG]]` — trivy |
+| `sdkr scan` | `smurf sdkr scan [IMAGE[:TAG]]` — trivy; `--fail-on high` gates a pipeline, `-o json` or `-o sarif` for a document |
 | `sdkr tag` | `smurf sdkr tag [SOURCE[:TAG]] [TARGET[:TAG]]` |
 | `sdkr remove` | `smurf sdkr remove [IMAGE[:TAG]]` |
 | `sdkr push hub\|aws\|az\|gcp` | `smurf sdkr push hub [IMAGE[:TAG]]` |
@@ -211,6 +211,10 @@ command layer and `HelmUpgrade` can both call it without reporting twice.
 Escaping is not cosmetic: a raw newline ends a workflow command and would drop
 everything after the first line, and an unescaped pipe shifts every later
 column of a table.
+
+Every push calls `publishDigest` (`internal/docker/digest.go`), which hands
+`digest` and `image` to later steps through `ci.Output`: GitHub step outputs, or
+`SMURF_OUTPUT_FILE` elsewhere. A new registry must call it too.
 
 ## Helm upgrades are verified
 
