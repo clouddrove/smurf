@@ -63,7 +63,7 @@ sdkr:
 | `ghcrRepo` | bool | When `true`, `smurf deploy` pushes to GitHub Container Registry. |
 | `gcpRepo` | bool | When `true`, `smurf deploy` pushes to GCP (GCR or Artifact Registry). |
 
-Only one of `awsECR` / `dockerHub` / `ghcrRepo` / `gcpRepo` should be `true` at a time; `smurf deploy` picks the first matching registry in that order.
+Only one of `awsECR` / `dockerHub` / `ghcrRepo` / `gcpRepo` should be `true` at a time; `smurf deploy` picks the first matching registry in that order and prints a warning.
 
 ## `selm` section (`SelmConfig`)
 
@@ -73,7 +73,7 @@ Only one of `awsECR` / `dockerHub` / `ghcrRepo` / `gcpRepo` should be `true` at 
 | `releaseName` | string | Helm release name used by `smurf deploy` (defaults to the chart's base name if empty). |
 | `namespace` | string | Kubernetes namespace for the release (defaults to `default` if empty). |
 | `chartName` | string | Path to the Helm chart to install/upgrade. |
-| `fileName` | string | Path to a values file to apply; if empty, `smurf deploy` looks for `values.yaml` next to the chart. |
+| `fileName` | string | Path to a values file to apply; if empty, `smurf deploy` uses the `values.yaml` inside the chart, or else the one next to it. |
 | `revision` | int | Revision number used as the fallback for `smurf selm rollback` when no `[REVISION]` argument is given. Not string-interpolated (it is an integer field). |
 
 ## `stf` section (`StfConfig`)

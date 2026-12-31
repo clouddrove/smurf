@@ -118,6 +118,8 @@ smurf sdkr scan hello:v1.0.0 --fail-on high --ignore-unfixed
 
 This exits 1 if the image has HIGH or CRITICAL issues that already have a fix. It also fails when the operating system of the image is end of life, because such a scan finds nothing even if the image is unsafe.
 
+An empty value, such as `--fail-on "$LEVEL"` with `LEVEL` unset, is an error, so the check is never skipped by accident.
+
 `-o sarif` writes a report for GitHub code scanning, and `-o json` prints the full trivy report. In both cases stdout holds only the document.
 
 ## tag
@@ -150,6 +152,11 @@ smurf sdkr push az <ACR_URL>
 smurf sdkr push gcp <GCR_URL>
 smurf sdkr push hub <IMAGE>
 ```
+
+- `push aws` pushes to the registry in the image name. The AWS credentials must belong to that account, otherwise smurf stops before it creates a repository.
+- `push az` pushes the local image with exactly the name you give, so `myregistry.azurecr.io/app:v1` and `app:v1` are two different images.
+- `push gcp` with a short name needs `--project-id`. It tags the image as `us-central1-docker.pkg.dev/PROJECT/NAME`, as `provision-gcp` does. Artifact Registry expects a repository in the name, for example `my-repo/my-app:v1.0.0`.
+- `push hub` also works with a private registry or `localhost`. It refuses images on GHCR, ACR, ECR and Google registries, because they would receive your Docker Hub credentials, and names the command to use instead.
 
 ### Deploy exactly the image you pushed
 

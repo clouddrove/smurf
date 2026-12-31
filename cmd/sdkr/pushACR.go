@@ -45,7 +45,7 @@ var pushAcrCmd = &cobra.Command{
 			}
 		}
 
-		localImage, repository, tag, parseErr := configs.NormalizeAcrLocalImage(imageRef)
+		_, repository, tag, parseErr := configs.NormalizeAcrLocalImage(imageRef)
 		if parseErr != nil {
 			pterm.Error.Printfln("invalid image format: %v", parseErr)
 			return fmt.Errorf("invalid image format: %v", parseErr)
@@ -62,18 +62,18 @@ var pushAcrCmd = &cobra.Command{
 		acrImage := fmt.Sprintf("%s.azurecr.io/%s:%s", configs.RegistryName, repository, tag)
 
 		pterm.Info.Println("Pushing image to Azure Container Registry...")
-		if err := docker.PushImageToACR(configs.SubscriptionID, configs.ResourceGroup, configs.RegistryName, localImage, useAI); err != nil {
+		if err := docker.PushImageToACR(configs.SubscriptionID, configs.ResourceGroup, configs.RegistryName, imageRef, useAI); err != nil {
 			pterm.Error.Println("Failed to push image:", err)
 			return err
 		}
 		pterm.Success.Println("Successfully pushed image to ACR:", acrImage)
 
 		if configs.DeleteAfterPush {
-			pterm.Info.Printf("Deleting local image %s...\n", localImage)
-			if err := docker.RemoveImage(localImage, useAI); err != nil {
+			pterm.Info.Printf("Deleting local image %s...\n", imageRef)
+			if err := docker.RemoveImage(imageRef, useAI); err != nil {
 				return err
 			}
-			pterm.Success.Println("Successfully deleted local image:", localImage)
+			pterm.Success.Println("Successfully deleted local image:", imageRef)
 		}
 
 		return nil

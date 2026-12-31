@@ -5,7 +5,10 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/docker/docker/client"
 )
 
 // writeContext lays out a Docker CLI config directory the way the CLI does:
@@ -139,5 +142,19 @@ func TestClientOpts_AlwaysIncludesEnvAndNegotiation(t *testing.T) {
 	t.Setenv("DOCKER_CONFIG", dir)
 	if got := len(clientOpts()); got < 3 {
 		t.Errorf("clientOpts() returned %d options, want the host added when a context resolves", got)
+	}
+}
+
+// A misspelled DOCKER_CONTEXT used to select the default daemon silently.
+func TestClientOpts_UnknownDockerContextFails(t *testing.T) {
+	t.Setenv("DOCKER_CONFIG", t.TempDir())
+	t.Setenv("DOCKER_HOST", "")
+	t.Setenv("DOCKER_CONTEXT", "typo")
+	if _, err := client.NewClientWithOpts(clientOpts()...); err == nil || !strings.Contains(err.Error(), `"typo"`) {
+		t.Errorf("got %v, want an error that names the context", err)
+	}
+	t.Setenv("DOCKER_CONTEXT", "default")
+	if _, err := client.NewClientWithOpts(clientOpts()...); err != nil {
+		t.Errorf("the default context must work: %v", err)
 	}
 }

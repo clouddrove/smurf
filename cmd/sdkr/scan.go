@@ -29,6 +29,10 @@ var scanCmd = &cobra.Command{
 		if !utils.ValidOutputFormat(scanOutputFormat, "table", "json", "sarif") {
 			return fmt.Errorf("invalid output format %q: must be one of table, json, sarif", scanOutputFormat)
 		}
+		// Usually an unset variable in CI. Going on would skip the check.
+		if cmd.Flags().Changed("fail-on") && scanFailOn == "" {
+			return errors.New("--fail-on needs a severity (critical, high, medium or low), got an empty value")
+		}
 		isTable := scanOutputFormat == "" || scanOutputFormat == "table"
 
 		var imageRef string

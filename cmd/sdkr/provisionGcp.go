@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
@@ -107,6 +105,13 @@ func (ir *ImageRegistry) parseFullRegistryPath(imageRef, localImageName, localTa
 
 // parseShortImageName handles short image names and constructs full registry paths
 func (ir *ImageRegistry) parseShortImageName(imageRef, localImageName, localTag string) (*ImageReference, error) {
+	host, err := docker.RegistryHost(imageRef)
+	if err != nil {
+		return nil, err
+	}
+	if host != "docker.io" {
+		return nil, fmt.Errorf("%s is on %s, which is not a Google registry", imageRef, host)
+	}
 	if ir.ProjectID == "" {
 		return nil, errors.New("GCP project ID is required when using short image names")
 	}
@@ -161,63 +166,6 @@ func (ir *ImageRegistry) generateArtifactRegistryURL(imageRef *ImageReference) s
 	return ""
 }
 
-// BuildConfig handles Docker build configuration
-type BuildConfig struct {
-	ContextDir     string
-	DockerfilePath string
-	NoCache        bool
-	BuildArgs      []string
-	Target         string
-	Platform       string
-	Timeout        int
-}
-
-// NewBuildConfig creates a new BuildConfig with defaults
-func NewBuildConfig() *BuildConfig {
-	wd, err := os.Getwd()
-	if err != nil {
-		pterm.Warning.Printf("Failed to get current working directory: %v\n", err)
-		wd = "."
-	}
-
-	return &BuildConfig{
-		ContextDir: wd,
-		Timeout:    DefaultTimeout,
-	}
-}
-
-// PrepareBuildOptions prepares docker build options from configuration
-func (bc *BuildConfig) PrepareBuildOptions() (docker.BuildOptions, error) {
-	// Set Dockerfile path
-	dockerfilePath := bc.DockerfilePath
-	if dockerfilePath == "" {
-		dockerfilePath = filepath.Join(bc.ContextDir, "Dockerfile")
-	} else {
-		dockerfilePath = filepath.Join(bc.ContextDir, dockerfilePath)
-	}
-
-	buildArgsMap, err := buildArgsFrom(bc.BuildArgs)
-	if err != nil {
-		return docker.BuildOptions{}, err
-	}
-
-	cache, err := configs.BuildCacheRef()
-	if err != nil {
-		return docker.BuildOptions{}, err
-	}
-
-	return docker.BuildOptions{
-		Cache:          cache,
-		ContextDir:     bc.ContextDir,
-		DockerfilePath: dockerfilePath,
-		NoCache:        bc.NoCache,
-		BuildArgs:      buildArgsMap,
-		Target:         bc.Target,
-		Platform:       bc.Platform,
-		Timeout:        time.Duration(bc.Timeout) * time.Second,
-	}, nil
-}
-
 // loadConfiguration loads configuration from file or environment
 func loadConfiguration(args []string) (string, error) {
 	if len(args) == 1 {
@@ -241,7 +189,7 @@ func loadConfiguration(args []string) (string, error) {
 		}
 	}
 
-	if envVars["GOOGLE_APPLICATION_CREDENTIALS"] == "" {
+	if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") == "" {
 		return "", errors.New("missing required Google Application Credentials")
 	}
 
@@ -299,9 +247,8 @@ Supports:
 			return err
 		}
 
-		// Initialize registry and build config
+		// Initialize registry
 		registry := NewImageRegistry(configs.ProjectID, configs.UseGCR, configs.DeleteAfterPush)
-		buildConfig := NewBuildConfig()
 
 		// Parse image reference
 		parsedImage, err := registry.ParseImageReference(imageRef)
@@ -310,24 +257,7 @@ Supports:
 			return err
 		}
 
-		// Set project ID from image reference if not set
-		if configs.ProjectID == "" {
-			parts := strings.Split(imageRef, "/")
-			if len(parts) > 1 {
-				configs.ProjectID = parts[1]
-			}
-		}
-
-		// Configure build options
-		buildConfig.ContextDir = configs.ContextDir
-		buildConfig.DockerfilePath = configs.DockerfilePath
-		buildConfig.NoCache = configs.NoCache
-		buildConfig.BuildArgs = configs.BuildArgs
-		buildConfig.Target = configs.Target
-		buildConfig.Platform = configs.Platform
-		buildConfig.Timeout = configs.BuildTimeout
-
-		buildOpts, err := buildConfig.PrepareBuildOptions()
+		buildOpts, err := prepareBuildOptions()
 		if err != nil {
 			return err
 		}
@@ -357,7 +287,7 @@ Supports:
 
 		// Push to registry
 		pterm.Info.Printf("Pushing image %s to %s...\n", parsedImage.FullPath, parsedImage.RegistryType)
-		if err := docker.PushImageToGCR(configs.ProjectID, parsedImage.FullPath, useAI); err != nil {
+		if err := docker.PushImageToGCR(docker.PushOptions{ImageName: parsedImage.FullPath}, useAI); err != nil {
 			return err
 		}
 

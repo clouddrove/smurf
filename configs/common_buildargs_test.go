@@ -90,8 +90,8 @@ func TestAcrImageReferences(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if localSource != "react-test:latest" {
-		t.Fatalf("normalized local source: got %q, want react-test:latest", localSource)
+	if localSource != "testacr1234.azurecr.io/react-test:latest" {
+		t.Fatalf("local source: got %q, want the image as typed", localSource)
 	}
 	if remoteImage != "testacr1234.azurecr.io/react-test:latest" {
 		t.Fatalf("remote image: got %q", remoteImage)

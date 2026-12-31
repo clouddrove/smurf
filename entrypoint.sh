@@ -108,22 +108,15 @@ case "$1" in
     sh|bash|cat|/*) exec "$@" 1>&3 3>&- ;;
 esac
 
-# Initialize command with base command
-SMURF_CMD="/usr/local/bin/smurf"
-
-# Add tool as first argument if provided
-if [[ $# -gt 0 ]]; then
-    SMURF_CMD="$SMURF_CMD $1"
-    shift
+# Some callers pass the whole command, or everything after the tool, as one
+# string: "stf plan --dir infra" or stf "plan --dir infra". With so few
+# arguments a space can only mean that, so split them. Longer lists are passed
+# on as they are, because there a space belongs to a value. Nothing is printed,
+# as the arguments may hold secrets.
+if [[ $# -le 2 && "$1$2" =~ [[:space:]] ]]; then
+    set -f
+    # shellcheck disable=SC2048,SC2086
+    set -- $*
 fi
 
-# Add remaining arguments
-if [[ $# -gt 0 ]]; then
-    SMURF_CMD="$SMURF_CMD $*"
-fi
-
-# Debug output
-echo "🔹 Executing command: $SMURF_CMD"
-
-# Execute the final command
-exec $SMURF_CMD 1>&3 3>&-
+exec /usr/local/bin/smurf "$@" 1>&3 3>&-

@@ -52,14 +52,6 @@ var provisionEcrCmd = &cobra.Command{
 			return errors.New("invalid image reference: missing account ID, region, or repository name")
 		}
 
-		fullEcrImage := fmt.Sprintf(
-			"%s.dkr.ecr.%s.amazonaws.com/%s:%s",
-			accountID,
-			ecrRegionName,
-			ecrRepositoryName,
-			ecrImageTag,
-		)
-
 		buildOpts, err := prepareBuildOptions()
 		if err != nil {
 			return err
@@ -69,27 +61,22 @@ var provisionEcrCmd = &cobra.Command{
 			return fmt.Errorf("build failed: %v", err)
 		}
 
-		pushImage := imageRef
-		if pushImage == "" {
-			pushImage = fullEcrImage
-		}
-
 		if err := confirmPush(); err != nil {
 			return err
 		}
 
-		pterm.Info.Printf("Pushing image %s to ECR...\n", pushImage)
-		if err := docker.PushImageToECR(fullEcrImage, ecrRegionName, ecrRepositoryName, useAI); err != nil {
+		pterm.Info.Printf("Pushing image %s to ECR...\n", imageRef)
+		if err := docker.PushImageToECR(docker.PushOptions{ImageName: imageRef}, ecrRegionName, ecrRepositoryName, useAI); err != nil {
 			return err
 		}
 		pterm.Success.Println("Push to ECR completed successfully.")
 
 		if configs.DeleteAfterPush {
-			pterm.Info.Printf("Deleting local image %s...\n", fullEcrImage)
-			if err := docker.RemoveImage(fullEcrImage, useAI); err != nil {
+			pterm.Info.Printf("Deleting local image %s...\n", imageRef)
+			if err := docker.RemoveImage(imageRef, useAI); err != nil {
 				return err
 			}
-			pterm.Success.Println("Successfully deleted local image:", fullEcrImage)
+			pterm.Success.Println("Successfully deleted local image:", imageRef)
 		}
 
 		pterm.Success.Println("ECR provisioning completed successfully.")
