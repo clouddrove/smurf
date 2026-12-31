@@ -114,8 +114,8 @@ func HelmUpgrade(
 	// Run the upgrade
 	upgraded, err := client.Run(releaseName, chart, vals)
 	if err != nil {
-		fmt.Printf("\n%s\n", pterm.Red("The upgrade of "+releaseName+" failed."))
-		printUnreadyPods(namespace, releaseName, podMonitor)
+		_, _ = fmt.Fprintf(os.Stderr, "\n%s\n", pterm.Red("The upgrade of "+releaseName+" failed."))
+		printUnreadyPods(os.Stderr, namespace, releaseName, podMonitor)
 		ReportFailureToCI(namespace, releaseName, "Helm upgrade", err)
 		return fail("upgrade failed", err)
 	}
@@ -136,7 +136,7 @@ func HelmUpgrade(
 		fmt.Println("🔍 Checking its pods...")
 		if err := verifyFinalReadiness(rel, timeout, oldPods, debug); err != nil {
 			fmt.Printf("\n%s\n", pterm.Red("The new version of "+releaseName+" is not healthy."))
-			printUnreadyPods(namespace, releaseName, podMonitor)
+			printUnreadyPods(os.Stderr, namespace, releaseName, podMonitor)
 			return fail("upgrade failed", err)
 		}
 	}

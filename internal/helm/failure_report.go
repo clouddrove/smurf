@@ -2,6 +2,7 @@ package helm
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -13,8 +14,9 @@ import (
 )
 
 // printUnreadyPods says of every pod that is not ready what is wrong with it.
-// The monitor may be nil. It remembers pods that a rollback has removed.
-func printUnreadyPods(namespace, releaseName string, monitor *upgradePodMonitor) {
+// Before an error, out is stderr, because CI systems read stdout and stderr
+// separately and mix up their order. The monitor may be nil. It remembers pods that a rollback has removed.
+func printUnreadyPods(out io.Writer, namespace, releaseName string, monitor *upgradePodMonitor) {
 	client, err := getKubeClient()
 	if err != nil {
 		return // reported already
@@ -32,17 +34,17 @@ func printUnreadyPods(namespace, releaseName string, monitor *upgradePodMonitor)
 		}
 		if like[kind] == nil {
 			kinds = append(kinds, kind)
-			printPodFailure(client, namespace, *pod, failed[name].cache)
+			printPodFailure(out, client, namespace, *pod, failed[name].cache)
 		}
 		like[kind] = append(like[kind], name)
 	}
 	for _, kind := range kinds {
 		if names := like[kind]; len(names) > 1 {
-			fmt.Printf("\n%d more pods are in the state of %s: %s\n", len(names)-1, names[0], strings.Join(names[1:], ", "))
+			_, _ = fmt.Fprintf(out, "\n%d more pods are in the state of %s: %s\n", len(names)-1, names[0], strings.Join(names[1:], ", "))
 		}
 	}
 	if len(kinds) > 0 {
-		fmt.Println()
+		_, _ = fmt.Fprintln(out)
 	}
 }
 
@@ -66,16 +68,16 @@ func failedPods(namespace, releaseName string, monitor *upgradePodMonitor) map[s
 	return failed
 }
 
-func printPodFailure(client kubernetes.Interface, namespace string, pod corev1.Pod, cache *cachedPodDiagnostics) {
-	fmt.Printf("\n%s %s\n", pterm.Red("✗ Pod "+pod.Name+":"), getKubectlLikeStatus(pod))
+func printPodFailure(out io.Writer, client kubernetes.Interface, namespace string, pod corev1.Pod, cache *cachedPodDiagnostics) {
+	_, _ = fmt.Fprintf(out, "\n%s %s\n", pterm.Red("✗ Pod "+pod.Name+":"), getKubectlLikeStatus(pod))
 	if cache.podRemoved() {
-		fmt.Println("  It has been removed since. This was saved before.")
+		_, _ = fmt.Fprintln(out, "  It has been removed since. This was saved before.")
 	}
 	cause := podCause(client, &pod)
-	fmt.Println("  " + cause)
+	_, _ = fmt.Fprintln(out, "  "+cause)
 	for _, cs := range pod.Status.ContainerStatuses {
 		if text := exitText(cs); text != "" && !strings.Contains(cause, text) {
-			fmt.Printf("  Container %s %s\n", cs.Name, text)
+			_, _ = fmt.Fprintf(out, "  Container %s %s\n", cs.Name, text)
 		}
 	}
 
@@ -90,13 +92,13 @@ func printPodFailure(client kubernetes.Interface, namespace string, pod corev1.P
 	if describeImagePullFailure(imageFromPullMessage(waitingMessage(pod)), waitingMessage(pod)) == "" {
 		for _, e := range events {
 			if e.Type == corev1.EventTypeWarning && !strings.Contains(cause, e.Message) {
-				fmt.Printf("  %s: %s\n", e.Reason, e.Message)
+				_, _ = fmt.Fprintf(out, "  %s: %s\n", e.Reason, e.Message)
 			}
 		}
 	}
-	printPodLogs(client, namespace, pod, cache)
+	printPodLogs(out, client, namespace, pod, cache)
 	if !cache.podRemoved() {
-		fmt.Println(pterm.Gray("  More: kubectl describe pod " + pod.Name + " -n " + namespace))
+		_, _ = fmt.Fprintln(out, pterm.Gray("  More: kubectl describe pod "+pod.Name+" -n "+namespace))
 	}
 }
 
@@ -133,7 +135,7 @@ func exitText(cs corev1.ContainerStatus) string {
 
 // printPodLogs prints the logs of the containers that failed. After a crash,
 // those from before the restart come first, as they hold the reason.
-func printPodLogs(client kubernetes.Interface, namespace string, pod corev1.Pod, cache *cachedPodDiagnostics) {
+func printPodLogs(out io.Writer, client kubernetes.Interface, namespace string, pod corev1.Pod, cache *cachedPodDiagnostics) {
 	for _, target := range containersForLogFetch(&pod) {
 		if containerNeverStarted(findContainerStatus(pod, target.name)) {
 			continue
@@ -141,26 +143,26 @@ func printPodLogs(client kubernetes.Interface, namespace string, pod corev1.Pod,
 		before := ""
 		if target.previous {
 			before, _ = cachedOrLiveLogs(client, namespace, pod.Name, target.name, true, cache)
-			printLogs("Logs of "+target.name+" before its last restart", before)
+			printLogs(out, "Logs of "+target.name+" before its last restart", before)
 		}
 		logs, err := cachedOrLiveLogs(client, namespace, pod.Name, target.name, false, cache)
 		switch {
 		case logs != before:
-			printLogs("Logs of "+target.name, logs)
+			printLogs(out, "Logs of "+target.name, logs)
 		case err != nil && before == "":
-			fmt.Printf("  No logs of %s: %v\n", target.name, err)
+			_, _ = fmt.Fprintf(out, "  No logs of %s: %v\n", target.name, err)
 		}
 	}
 }
 
-func printLogs(title, logs string) {
+func printLogs(out io.Writer, title, logs string) {
 	logs = strings.TrimSpace(logs)
 	// Kubernetes answers like this when the container is gone already.
 	if logs == "" || strings.HasPrefix(logs, "unable to retrieve container logs for ") {
 		return
 	}
-	fmt.Printf("  %s:\n", title)
+	_, _ = fmt.Fprintf(out, "  %s:\n", title)
 	for line := range strings.Lines(logs) {
-		fmt.Printf("    %s %s\n", pterm.Gray("│"), strings.TrimRight(line, "\r\n"))
+		_, _ = fmt.Fprintf(out, "    %s %s\n", pterm.Gray("│"), strings.TrimRight(line, "\r\n"))
 	}
 }

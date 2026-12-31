@@ -50,8 +50,8 @@ func printed(t *testing.T, fn func()) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := os.Stdout
-	os.Stdout = w
+	old, oldErr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = w, w
 	pterm.SetDefaultOutput(w)
 	pterm.DisableStyling()
 	done := make(chan string)
@@ -60,7 +60,7 @@ func printed(t *testing.T, fn func()) string {
 		done <- string(out)
 	}()
 	defer func() {
-		os.Stdout = old
+		os.Stdout, os.Stderr = old, oldErr
 		pterm.SetDefaultOutput(old)
 		pterm.EnableStyling()
 	}()
@@ -158,13 +158,13 @@ func TestPrintedOutput(t *testing.T) {
 	client, _ := getKubeClient()
 	for name, fn := range map[string]func(){
 		"release": func() { printRelease(client, testRelease()) },
-		"failure": func() { printUnreadyPods("shop", "web", nil) },
+		"failure": func() { printUnreadyPods(os.Stdout, "shop", "web", nil) },
 		"failure-after-rollback": func() {
 			gone := clusterObjects()[6].(*corev1.Pod)
 			gone.Name = "web-2-gone"
 			recovered := gone.DeepCopy()
 			recovered.Name = "web-1-ok"
-			printUnreadyPods("shop", "web", &upgradePodMonitor{
+			printUnreadyPods(os.Stdout, "shop", "web", &upgradePodMonitor{
 				snapshots:   map[string]*corev1.Pod{gone.Name: gone, recovered.Name: recovered},
 				diagnostics: map[string]*cachedPodDiagnostics{gone.Name: {previous: map[string]string{"app": "no database\n"}}},
 			})
