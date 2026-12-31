@@ -15,6 +15,7 @@ import (
 
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/ci"
+	"github.com/clouddrove/smurf/internal/notify"
 	"github.com/clouddrove/smurf/internal/result"
 	"github.com/clouddrove/smurf/internal/terraform"
 	"github.com/pterm/pterm"
@@ -210,8 +211,8 @@ func deployService(ctx context.Context, smurf, dir string, args []string, asJSON
 	cmd := exec.CommandContext(ctx, smurf, args...) // #nosec G204 -- smurf itself, with the flags it was given
 	cmd.Dir = dir
 	// The step outputs have one value per name, which cannot describe several
-	// services. -o json tells them apart.
-	cmd.Env = append(os.Environ(), "SMURF_OUTPUT_FILE=", "GITHUB_OUTPUT=")
+	// services. -o json tells them apart. One Slack message is for all of them.
+	cmd.Env = append(os.Environ(), "SMURF_OUTPUT_FILE=", "GITHUB_OUTPUT=", notify.WebhookVar+"=")
 	var stdout bytes.Buffer
 	cmd.Stdout, cmd.Stderr = log, log
 	if asJSON {

@@ -3,6 +3,7 @@ package stf
 import (
 	"os"
 
+	cli "github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/internal/result"
 	"github.com/clouddrove/smurf/internal/terraform"
 	"github.com/spf13/cobra"
@@ -54,6 +55,9 @@ var driftCmd = &cobra.Command{
 		}
 		if err != nil {
 			return err
+		}
+		if drifted {
+			cli.Alert(cmd, args, "⚠️", "found drift", "")
 		}
 		if driftDetailedExitCode && drifted {
 			os.Exit(2)
