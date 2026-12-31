@@ -2,6 +2,7 @@ package selm
 
 import (
 	"github.com/clouddrove/smurf/cmd"
+	"github.com/clouddrove/smurf/internal/helm"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
@@ -25,6 +26,7 @@ var selmCmd = &cobra.Command{
 		// the values of that environment.
 		for flag, values := range map[string][]string{
 			"namespace": {cfg.Selm.Namespace},
+			"kustomize": {cfg.Selm.Kustomize},
 			"values":    append([]string{cfg.Selm.FileName}, cfg.Selm.ValuesFiles...),
 		} {
 			f := c.Flags().Lookup(flag)
@@ -46,6 +48,10 @@ var selmCmd = &cobra.Command{
 		pterm.FgBlue.Printfln("Use 'smurf selm [command]' to run Helm-related actions")
 	},
 	Example: `smurf selm --help`,
+}
+
+func addKustomize(c *cobra.Command) {
+	c.Flags().StringVar(&helm.Kustomize, "kustomize", "", "Directory of a Kustomize component that changes what the chart renders")
 }
 
 func init() {

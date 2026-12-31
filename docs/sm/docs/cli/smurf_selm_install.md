@@ -33,6 +33,7 @@ smurf selm install [RELEASE] [CHART] [flags]
       --debug                 Enable verbose output
       --dry-run               Show what would be created, and change nothing (as "smurf selm diff")
   -h, --help                  help for install
+      --kustomize string      Directory of a Kustomize component that changes what the chart renders
   -n, --namespace string      Specify the namespace to install the Helm chart
       --repo string           Specify the chart repository URL for remote charts
       --set strings           Set values on the command line
