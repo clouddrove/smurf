@@ -20,6 +20,7 @@ smurf sdkr <command> [flags] [args]
 | `scan` | Scan an image for security vulnerabilities |
 | `tag` | Tag a local image |
 | `remove` | Remove a local image |
+| `cleanup` | Remove old images from a registry, except those in use |
 | `push` | Push to a registry (see subcommands) |
 | `push aws` | Push to AWS ECR |
 | `push az` | Push to Azure ACR |
@@ -175,6 +176,47 @@ After every push, smurf prints the digest and gives it to later steps as `digest
 ![Push output ending with the digest of the image](img/push.svg){ .term }
 
  See [Use smurf in any CI system](ci.md#pass-the-pushed-image-to-later-steps).
+
+## cleanup
+
+Remove old images from a registry, except those in use.
+
+```bash
+smurf sdkr cleanup [REPOSITORY] [flags]
+```
+
+Without `--delete` it only lists what it would remove:
+
+```bash
+smurf sdkr cleanup ghcr.io/acme/api --keep 20 --older-than 30d --keep-tag 'v*'
+smurf sdkr cleanup ghcr.io/acme/api --keep 20 --older-than 30d --keep-tag 'v*' --delete
+```
+
+!!! warning
+    Deleting cannot be undone. Read the list before you add `--delete`.
+
+An image is removed only if no rule keeps it. These stay:
+
+| Kept | Option |
+|---|---|
+| Images a Kubernetes cluster uses | `--kube-context`, once for every cluster (default: the current one) |
+| The newest images | `--keep` (default `10`) |
+| Images with a matching tag | `--keep-tag`, can be repeated |
+| Younger images | `--older-than`, such as `30d` or `12h` |
+| Anything without a build date, such as a build cache, a chart, a signature or a reproducible build | always |
+
+"In use" covers running pods, and everything that can start pods: earlier revisions of a Deployment, Jobs, CronJobs and workloads scaled to zero. An image that runs is also kept when its tag points to another image by now. If a cluster cannot be read, nothing is deleted. Use `--no-cluster-check` when no cluster runs the images.
+
+Smurf compares the names of images. If your cluster pulls through a mirror with another host name, protect those images with `--keep-tag`.
+
+| Registry | What it needs |
+|---|---|
+| Amazon ECR | AWS credentials with `ecr:BatchDeleteImage` |
+| GitHub (GHCR) | `GITHUB_USERNAME`, and `GITHUB_TOKEN` with `read:packages` and `delete:packages` |
+| Azure ACR, Harbor, GitLab and others | a `docker login` that may delete. A self-hosted registry must have deletion enabled |
+| Docker Hub, Google | not supported. Docker Hub has no way to do it, and Artifact Registry has cleanup policies |
+
+With `-o json`, `data` holds the lists `remove` and `keep`, and `deleted` says whether it was done. The credentials need read access to pods, Deployments, ReplicaSets, StatefulSets, DaemonSets, Jobs and CronJobs in all namespaces.
 
 ## Provision commands
 

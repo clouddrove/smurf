@@ -3,10 +3,12 @@ package docker
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +136,33 @@ func TestPushToECR(t *testing.T) {
 	}
 	if fake.created != "team/app" || pushed != image {
 		t.Errorf("created %q and pushed %q, want team/app and %s", fake.created, pushed, image)
+	}
+}
+
+type fakeECRDelete struct {
+	ecriface.ECRAPI
+	sizes []int
+}
+
+func (f *fakeECRDelete) BatchDeleteImageWithContext(_ aws.Context, in *ecr.BatchDeleteImageInput, _ ...request.Option) (*ecr.BatchDeleteImageOutput, error) {
+	f.sizes = append(f.sizes, len(in.ImageIds))
+	return &ecr.BatchDeleteImageOutput{Failures: []*ecr.ImageFailure{
+		{ImageId: in.ImageIds[0], FailureCode: aws.String(ecr.ImageFailureCodeImageNotFound)},
+		{ImageId: in.ImageIds[1], FailureCode: aws.String(ecr.ImageFailureCodeKmsError), FailureReason: aws.String("no key")},
+	}}, nil
+}
+
+func TestECRRemover(t *testing.T) {
+	digests := make([]string, 150)
+	for i := range digests {
+		digests[i] = fmt.Sprintf("sha256:%d", i)
+	}
+	api := &fakeECRDelete{}
+	err := ecrRemover(api, "app")(context.Background(), digests)
+	if !reflect.DeepEqual(api.sizes, []int{100, 50}) {
+		t.Errorf("batches %v", api.sizes)
+	}
+	if err == nil || !strings.Contains(err.Error(), "sha256:1: KmsError: no key") || strings.Contains(err.Error(), "ImageNotFound") {
+		t.Errorf("got %v", err)
 	}
 }

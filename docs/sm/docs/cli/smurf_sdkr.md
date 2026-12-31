@@ -32,6 +32,7 @@ smurf sdkr --help
 
 * [smurf](smurf.md)	 - Smurf is a tool for automating common commands across Terraform, Docker, and more
 * [smurf sdkr build](smurf_sdkr_build.md)	 - Build a Docker image with the given name and tag.
+* [smurf sdkr cleanup](smurf_sdkr_cleanup.md)	 - Remove old images from a registry, except those in use.
 * [smurf sdkr init](smurf_sdkr_init.md)	 - Create a default smurf.yaml file with sdkr configuration
 * [smurf sdkr provision-acr](smurf_sdkr_provision-acr.md)	 - Build and push a Docker image to Azure Container Registry.
 * [smurf sdkr provision-ecr](smurf_sdkr_provision-ecr.md)	 - Build and push a Docker image to AWS ECR.
