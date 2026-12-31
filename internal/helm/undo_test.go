@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/release/common"
 	release "helm.sh/helm/v4/pkg/release/v1"
+	"helm.sh/helm/v4/pkg/storage/driver"
 )
 
 func TestUndo(t *testing.T) {
@@ -23,35 +25,52 @@ func TestUndo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			useFakeHelm(t)
-			cfg, err := initActionConfig("shop", false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var broken *release.Release
-			for i, status := range append(tc.before, common.StatusDeployed) {
-				broken = &release.Release{Name: "web", Namespace: "shop", Version: i + 1, Info: &release.Info{Status: status}}
-				if err := cfg.Releases.Create(broken); err != nil {
-					t.Fatal(err)
-				}
-			}
-			err = undo(cfg, broken, time.Second, cause)
+			cfg, broken := brokenRelease(t, tc.before)
+			err := undo(cfg, broken, time.Second, cause)
 			if !errors.Is(err, cause) || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("got %v, want %q", err, tc.want)
 			}
-			last, err := cfg.Releases.Last("web")
-			if tc.last == "" {
-				if err == nil {
-					t.Error("the release is still there")
-				}
-				return
-			}
-			rel, convErr := v1Release(last)
-			if err != nil || convErr != nil || rel.Info.Status != tc.last || rel.Version != len(tc.before)+2 {
-				t.Errorf("newest revision: %+v, %v, %v", rel, err, convErr)
+			version, status := newest(t, cfg)
+			if status != tc.last || (status != "" && version != len(tc.before)+2) {
+				t.Errorf("newest revision is %d, %q", version, status)
 			}
 			if err := undoIf(false, cfg, broken, time.Second, cause); err != cause {
 				t.Errorf("without --atomic: %v", err)
 			}
 		})
 	}
+}
+
+// brokenRelease stores the earlier revisions, and one more that Helm calls deployed.
+func brokenRelease(t *testing.T, before []common.Status) (*action.Configuration, *release.Release) {
+	t.Helper()
+	cfg, err := initActionConfig("shop", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var broken *release.Release
+	for i, status := range append(before, common.StatusDeployed) {
+		broken = &release.Release{Name: "web", Namespace: "shop", Version: i + 1, Info: &release.Info{Status: status}}
+		if err := cfg.Releases.Create(broken); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return cfg, broken
+}
+
+// newest returns the last revision and its status, empty when the release is gone.
+func newest(t *testing.T, cfg *action.Configuration) (int, common.Status) {
+	t.Helper()
+	last, err := cfg.Releases.Last("web")
+	if errors.Is(err, driver.ErrReleaseNotFound) {
+		return 0, ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err := v1Release(last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rel.Version, rel.Info.Status
 }
