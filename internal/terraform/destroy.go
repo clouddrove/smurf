@@ -31,32 +31,12 @@ func Destroy(approve bool, lock bool,
 	}
 	defer removePlan()
 
-	// Build plan options
-	planOptions := []tfexec.PlanOption{
-		tfexec.Destroy(true),
-		tfexec.Out(planFile),
+	planOptions, err := buildPlanOptions(dir, vars, varFiles, nil, "")
+	if err != nil {
+		ai.AIExplainError(useAI, err.Error())
+		return err
 	}
-
-	if len(vars) > 0 {
-		Info("Setting %d variable(s)...", len(vars))
-		for _, v := range vars {
-			Info("Using variable: %s", variableName(v))
-			planOptions = append(planOptions, tfexec.Var(v))
-		}
-	}
-
-	if len(varFiles) > 0 {
-		Info("Loading %d variable file(s)...", len(varFiles))
-		files, err := resolveVarFiles(dir, varFiles)
-		if err != nil {
-			ai.AIExplainError(useAI, err.Error())
-			return err
-		}
-		for _, vf := range files {
-			Info("Using var-file: %s", vf)
-			planOptions = append(planOptions, tfexec.VarFile(vf))
-		}
-	}
+	planOptions = append(planOptions, tfexec.Destroy(true), tfexec.Out(planFile), tfexec.Lock(lock))
 
 	// Generate destroy plan
 	hasChanges, err := tf.Plan(context.Background(), planOptions...)

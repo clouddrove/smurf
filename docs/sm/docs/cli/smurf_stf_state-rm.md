@@ -23,8 +23,8 @@ smurf stf state-rm [address...] [flags]
     # Remove resource from specific module
     smurf stf state-rm module.vpc.aws_subnet.private
 
-    # Remove all resources of a type (using wildcard)
-    smurf stf state-rm 'aws_instance.*'
+    # Remove one instance of a resource with count or for_each
+    smurf stf state-rm 'aws_instance.web[0]'
 
     # Remove resource in a specific directory
     smurf stf state-rm --dir=path/to/terraform/code aws_instance.example
@@ -38,7 +38,7 @@ smurf stf state-rm [address...] [flags]
 
 ```
       --ai           To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --backup       Create a backup of the state file before removal (default true)
+      --backup       Save the current state to a file in the Terraform directory before removal, and stop if that fails (default true)
       --dir string   Specify the Terraform directory (default ".")
   -h, --help         help for state-rm
 ```

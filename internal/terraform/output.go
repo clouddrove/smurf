@@ -13,6 +13,8 @@ import (
 	"github.com/pterm/pterm"
 )
 
+const sensitiveHidden = "[sensitive value hidden]"
+
 // Output displays the outputs defined in the Terraform configuration.
 // It refreshes the Terraform state to ensure it reflects the current infrastructure,
 // then retrieves and displays the outputs. Sensitive outputs are hidden for security.
@@ -93,7 +95,7 @@ func Output(dir, format string, vars, varFiles []string, useAI bool) error {
 	pterm.Info.Println("Outputs: ")
 	for key, value := range outputs {
 		if value.Sensitive {
-			fmt.Println(pterm.Green(key + ": [sensitive value hidden]"))
+			fmt.Println(pterm.Green(key + ": " + sensitiveHidden))
 		} else {
 			fmt.Println(pterm.Green(key + ": " + outputText(value.Value)))
 		}
@@ -109,7 +111,7 @@ func outputsToJSON(outputs map[string]tfexec.OutputMeta) map[string]interface{} 
 	result := make(map[string]interface{}, len(outputs))
 	for key, meta := range outputs {
 		if meta.Sensitive {
-			result[key] = "[sensitive value hidden]"
+			result[key] = sensitiveHidden
 			continue
 		}
 		var v interface{}

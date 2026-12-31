@@ -20,26 +20,22 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	}
 
 	Info("Refreshing Terraform state...")
-	applyOptions := []tfexec.RefreshCmdOption{}
+	applyOptions := []tfexec.RefreshCmdOption{tfexec.Lock(lock)}
 
 	// Handle variables
-	if vars != nil {
-		for _, v := range vars {
-			Info("Using variable: %s", variableName(v))
-			applyOptions = append(applyOptions, tfexec.Var(v))
-		}
+	for _, v := range vars {
+		Info("Using variable: %s", variableName(v))
+		applyOptions = append(applyOptions, tfexec.Var(v))
 	}
 
 	// Handle variable files
-	if varFiles != nil {
-		files, err := resolveVarFiles(dir, varFiles)
-		if err != nil {
-			return err
-		}
-		for _, vf := range files {
-			Info("Using variable file: %s", vf)
-			applyOptions = append(applyOptions, tfexec.VarFile(vf))
-		}
+	files, err := resolveVarFiles(dir, varFiles)
+	if err != nil {
+		return err
+	}
+	for _, vf := range files {
+		Info("Using variable file: %s", vf)
+		applyOptions = append(applyOptions, tfexec.VarFile(vf))
 	}
 
 	// Warn if locking is disabled
@@ -76,7 +72,11 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	}
 
 	// Log completion
-	Success("Refreshed %d resources successfully.", countResources(state.Values.RootModule))
+	refreshed := 0
+	if state.Values != nil { // nil when the state is empty
+		refreshed = countResources(state.Values.RootModule)
+	}
+	Success("Refreshed %d resources successfully.", refreshed)
 
 	duration := time.Since(startTime).Round(time.Second)
 	Info("Execution time: %s", duration)

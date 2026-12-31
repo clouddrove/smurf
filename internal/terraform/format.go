@@ -13,17 +13,6 @@ import (
 	"github.com/hashicorp/terraform-exec/tfexec"
 )
 
-// FormatError represents a single formatting error with details
-type FormatError struct {
-	ErrorType   string
-	Description string
-	Location    string
-	LineNumber  int
-	LineContent string
-	NextLine    string
-	HelpText    string
-}
-
 // CustomFormatter handles the formatting process and error logging
 type CustomFormatter struct {
 	tf      *tfexec.Terraform
@@ -52,7 +41,9 @@ func (cf *CustomFormatter) findTerraformFiles(root string, recursive bool) ([]st
 			files = append(files, absPath)
 		}
 
-		if info.IsDir() && path != root && !recursive {
+		// Like terraform fmt, leave hidden directories alone: .terraform holds
+		// downloaded modules.
+		if info.IsDir() && path != root && (!recursive || strings.HasPrefix(info.Name(), ".")) {
 			return filepath.SkipDir
 		}
 
@@ -63,26 +54,6 @@ func (cf *CustomFormatter) findTerraformFiles(root string, recursive bool) ([]st
 		return nil, err
 	}
 	return files, nil
-}
-
-// formatError formats a single formatting error in Terraform style
-func (cf *CustomFormatter) formatError(err FormatError) string {
-	var sb strings.Builder
-
-	sb.WriteString("\n╷\n")
-	sb.WriteString(fmt.Sprintf("│ %s%s\n", RedText("Error: "), err.Description))
-	sb.WriteString("│\n")
-	sb.WriteString(fmt.Sprintf("│   on %s line %d:\n", GreyText(err.Location), err.LineNumber))
-	sb.WriteString(fmt.Sprintf("│   %d:   %s\n", err.LineNumber, err.LineContent))
-	if err.NextLine != "" {
-		sb.WriteString(fmt.Sprintf("│   %d:   %s\n", err.LineNumber+1, err.NextLine))
-	}
-	if err.HelpText != "" {
-		sb.WriteString("│\n")
-		sb.WriteString(fmt.Sprintf("│   %s\n", GreyText(err.HelpText)))
-	}
-	sb.WriteString("╵\n")
-	return sb.String()
 }
 
 // FormatWithDetails performs Terraform formatting with rich logging
@@ -100,115 +71,69 @@ func (cf *CustomFormatter) FormatWithDetails(ctx context.Context, dir string, re
 		return nil
 	}
 
-	// Find files that need formatting
-	filesNeedFormatting := []string{}
-	timeoutReached := false
+	formatted := []string{}
+	failed := 0
 	processedCount := 0
 
 	for _, file := range files {
-		// Check if context has been cancelled (timeout reached)
-		select {
-		case <-ctx.Done():
-			timeoutReached = true
-			break
-		default:
-			// Continue processing
-		}
-
-		if timeoutReached {
+		changed, err := cf.formatFile(ctx, file)
+		if err != nil && ctx.Err() != nil {
 			break
 		}
-
 		processedCount++
-
-		content, err := os.ReadFile(file)
 		if err != nil {
-			continue
-		}
-
-		fileDir := filepath.Dir(file)
-		tf, err := tfexec.NewTerraform(fileDir, cf.tf.ExecPath())
-		if err != nil {
-			continue
-		}
-
-		var outputBuffer bytes.Buffer
-		err = tf.Format(ctx, bytes.NewReader(content), &outputBuffer)
-		if err != nil {
-			if ctx.Err() == context.DeadlineExceeded {
-				timeoutReached = true
-				break
-			}
-			continue
-		}
-
-		// Check if file needs formatting
-		if !bytes.Equal(content, outputBuffer.Bytes()) {
-			filesNeedFormatting = append(filesNeedFormatting, file)
-
-			// Apply formatting if we haven't timed out yet
-			if !timeoutReached {
-				// Preserve the source file's original permissions; .tf files are
-				// source code, not secrets, and are commonly shared in checkouts.
-				mode := os.FileMode(0644)
-				if info, statErr := os.Stat(file); statErr == nil {
-					mode = info.Mode()
-				}
-				os.WriteFile(file, outputBuffer.Bytes(), mode)
-			}
+			Error("Failed to format %s: %v", cf.relative(file), strings.TrimSpace(err.Error()))
+			failed++
+		} else if changed {
+			formatted = append(formatted, file)
 		}
 	}
 
-	// Show files that need formatting
-	if len(filesNeedFormatting) > 0 {
-		fmt.Println("\nYou need to format following files:")
-		for i, file := range filesNeedFormatting {
-			relPath, err := filepath.Rel(cf.workDir, file)
-			if err != nil {
-				relPath = file
-			}
-			// Show numbering starting from 1
-			fmt.Printf("  %d. %s\n", i+1, CyanText(relPath))
+	if len(formatted) > 0 {
+		fmt.Println("\nFormatted the following files:")
+		for i, file := range formatted {
+			fmt.Printf("  %d. %s\n", i+1, CyanText(cf.relative(file)))
 		}
-
-		// Only show "formatted" message if we actually formatted them
-		if !timeoutReached {
-			Success("\nFormatted %d file(s).", len(filesNeedFormatting))
-		}
-	} else {
+		Success("\nFormatted %d file(s).", len(formatted))
+	} else if failed == 0 && processedCount == len(files) {
 		Success("No Terraform files need formatting.")
 	}
 
-	// Show timeout message if reached
-	if timeoutReached {
-		fmt.Println() // Empty line before timeout message
-		Warn("Timeout reached after processing %d/%d files. Some files may have been skipped.",
-			processedCount, len(files))
+	if failed > 0 {
+		return fmt.Errorf("failed to format %d of %d files", failed, len(files))
 	}
-
-	return nil // Always return success
+	if processedCount < len(files) {
+		return fmt.Errorf("timeout reached after %d of %d files", processedCount, len(files))
+	}
+	return nil
 }
 
-// parseFormatError converts terraform-exec errors into our FormatError type
-func (cf *CustomFormatter) parseFormatError(err error, file string) FormatError {
-	// Check if it's a timeout error from terraform-exec
-	if strings.Contains(err.Error(), "timeout") || strings.Contains(err.Error(), "deadline") {
-		return FormatError{
-			ErrorType:   "Processing Timeout",
-			Description: "File processing took too long",
-			Location:    file,
-			LineNumber:  1,
-			HelpText:    "This file may be very large or complex. Consider formatting it separately.",
-		}
+// formatFile rewrites file in canonical format and reports whether it changed.
+func (cf *CustomFormatter) formatFile(ctx context.Context, file string) (bool, error) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return false, err
+	}
+	content, err := os.ReadFile(file) // #nosec G304 -- a file found under the directory the user named
+	if err != nil {
+		return false, err
 	}
 
-	return FormatError{
-		ErrorType:   "Format Error",
-		Description: err.Error(),
-		Location:    file,
-		LineNumber:  1,
-		HelpText:    "Please check file syntax and try again",
+	var output bytes.Buffer
+	if err := cf.tf.Format(ctx, bytes.NewReader(content), &output); err != nil {
+		return false, err
 	}
+	if bytes.Equal(content, output.Bytes()) {
+		return false, nil
+	}
+	return true, os.WriteFile(file, output.Bytes(), info.Mode())
+}
+
+func (cf *CustomFormatter) relative(file string) string {
+	if rel, err := filepath.Rel(cf.workDir, file); err == nil {
+		return rel
+	}
+	return file
 }
 
 // GetFmtTerraform initializes and returns a Terraform executor

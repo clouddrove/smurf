@@ -1,7 +1,9 @@
 package terraform
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/hashicorp/terraform-exec/tfexec"
 	"github.com/pterm/pterm"
+	"golang.org/x/term"
 )
 
 // CustomLogger handles formatted output for Terraform operations
@@ -76,9 +79,9 @@ func (l *CustomLogger) Write(p []byte) (n int, err error) {
 
 // InitWithOptions initializes Terraform with all available options
 func InitWithOptions(opts configs.InitOptions) error {
-	// Handle from-module special case (copies module source to directory)
-	if opts.FromModule != "" {
-		return initFromModule(opts)
+	if opts.Reconfigure && opts.MigrateState {
+		return errors.New("--reconfigure and --migrate-state cannot be used together: " +
+			"--reconfigure ignores the old backend, --migrate-state copies its state to the new one")
 	}
 
 	// Get Terraform client
@@ -106,61 +109,17 @@ func InitWithOptions(opts configs.InitOptions) error {
 		workingDir = opts.Dir
 	}
 	Info("Starting infrastructure initialization in %s", workingDir)
-
-	// Build init options
-	var initOptions []tfexec.InitOption
-
-	// Basic options
-	initOptions = append(initOptions, tfexec.Upgrade(opts.Upgrade))
-	initOptions = append(initOptions, tfexec.Backend(opts.Backend))
-
-	// Get modules - still supported
-	if !opts.Get {
-		initOptions = append(initOptions, tfexec.Get(false))
+	if opts.FromModule != "" {
+		Info("Initializing from module: %s", opts.FromModule)
 	}
 
-	// Backend configuration
-	for _, config := range opts.BackendConfig {
-		initOptions = append(initOptions, tfexec.BackendConfig(config))
+	run := func() error { return tf.Init(context.Background(), initOptions(opts)...) }
+	if opts.MigrateState && !opts.ForceCopy {
+		run = func() error { return migrateInit(opts) }
 	}
 
-	// Reconfigure (replaces existing backend config)
-	if opts.Reconfigure {
-		initOptions = append(initOptions, tfexec.Reconfigure(true))
-	}
-
-	// Note: MigrateState and ForceCopy are not directly available in tfexec
-	// They need to be handled via environment variables or config options
-	// Handle migrate-state and force-copy via environment variables
-	if opts.MigrateState {
-		os.Setenv("TF_MIGRATE_STATE", "true")
-		defer os.Unsetenv("TF_MIGRATE_STATE")
-		Info("State migration enabled")
-	}
-
-	if opts.ForceCopy {
-		os.Setenv("TF_FORCE_COPY", "true")
-		defer os.Unsetenv("TF_FORCE_COPY")
-		Info("Force copy mode enabled")
-	}
-
-	// Execute init with retry logic for lock conflicts
-	err = runInitWithRetry(tf, initOptions)
-	if err != nil {
-		// Check for specific error types and provide helpful messages
-		if strings.Contains(err.Error(), "backend configuration changed") {
-			Error("Backend configuration has changed")
-			Info("Use --reconfigure to accept the new configuration, or")
-			Info("Use --migrate-state to migrate existing state to the new backend")
-			Info("Example: smurf stf init --reconfigure --migrate-state")
-		} else if strings.Contains(err.Error(), "state lock") {
-			Error("Failed to acquire state lock")
-			Info("Try increasing lock timeout with --lock-timeout=5m")
-			Info("Or check if another process is holding the lock")
-		} else {
-			Error("Initialization failed: %v", err)
-		}
-
+	if err := runInitWithRetry(run); err != nil {
+		reportInitError(err)
 		ai.AIExplainError(opts.UseAI, err.Error())
 		return err
 	}
@@ -171,13 +130,76 @@ func InitWithOptions(opts configs.InitOptions) error {
 	return nil
 }
 
+func initOptions(opts configs.InitOptions) []tfexec.InitOption {
+	options := []tfexec.InitOption{
+		tfexec.Upgrade(opts.Upgrade),
+		tfexec.Backend(opts.Backend),
+		tfexec.Get(opts.Get),
+		tfexec.Reconfigure(opts.Reconfigure),
+		// Terraform takes -force-copy as -migrate-state with every question answered yes.
+		tfexec.ForceCopy(opts.ForceCopy),
+		tfexec.FromModule(opts.FromModule),
+	}
+	for _, config := range opts.BackendConfig {
+		options = append(options, tfexec.BackendConfig(config))
+	}
+	return options
+}
+
+// migrateInit runs init with -migrate-state, which tfexec does not offer.
+// Terraform asks before it copies state, so it gets the terminal if there is one.
+func migrateInit(opts configs.InitOptions) error {
+	interactive := term.IsTerminal(int(os.Stdin.Fd()))
+	args := []string{
+		"init", "-no-color", "-migrate-state",
+		fmt.Sprintf("-input=%t", interactive),
+		fmt.Sprintf("-backend=%t", opts.Backend),
+		fmt.Sprintf("-get=%t", opts.Get),
+		fmt.Sprintf("-upgrade=%t", opts.Upgrade),
+	}
+	if opts.FromModule != "" {
+		args = append(args, "-from-module="+opts.FromModule)
+	}
+	for _, config := range opts.BackendConfig {
+		args = append(args, "-backend-config="+config)
+	}
+
+	var stderr bytes.Buffer
+	cmd := terraformCmd(opts.Dir, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if strings.Contains(stderr.String(), "interactive input is disabled") {
+			return errors.New("terraform asks before it copies state and there is no terminal to answer on: " +
+				"add --force-copy to copy the state without questions")
+		}
+		return fmt.Errorf("%w\n%s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
+func reportInitError(err error) {
+	switch {
+	case strings.Contains(err.Error(), "Backend configuration changed"):
+		Error("Backend configuration has changed")
+		Info("Use --reconfigure to accept the new configuration, or")
+		Info("Use --migrate-state to migrate existing state to the new backend")
+	case strings.Contains(err.Error(), "state lock"):
+		Error("Failed to acquire state lock")
+		Info("Check if another process is holding the lock")
+	default:
+		Error("Initialization failed: %v", err)
+	}
+}
+
 // runInitWithRetry executes terraform init with retry logic for lock conflicts
-func runInitWithRetry(tf *tfexec.Terraform, initOptions []tfexec.InitOption) error {
+func runInitWithRetry(run func() error) error {
 	maxRetries := 3
 	retryDelay := 2 * time.Second
 
 	for i := 0; i < maxRetries; i++ {
-		err := tf.Init(context.Background(), initOptions...)
+		err := run()
 		if err == nil {
 			return nil
 		}
@@ -196,39 +218,6 @@ func runInitWithRetry(tf *tfexec.Terraform, initOptions []tfexec.InitOption) err
 	return fmt.Errorf("max retries exceeded")
 }
 
-// initFromModule handles initialization from a module source
-// initFromModule handles initialization from a module source
-func initFromModule(opts configs.InitOptions) error {
-	Info("Initializing from module: %s", opts.FromModule)
-
-	tf, err := GetTerraform(opts.Dir)
-	if err != nil {
-		Error("Failed to initialize Terraform client: %v", err)
-		return err
-	}
-
-	// Build options for from-module
-	var options []tfexec.InitOption
-	options = append(options, tfexec.FromModule(opts.FromModule))
-	options = append(options, tfexec.Upgrade(opts.Upgrade))
-
-	// Get modules flag
-	if !opts.Get {
-		options = append(options, tfexec.Get(false))
-	}
-
-	// Execute init
-	err = tf.Init(context.Background(), options...)
-
-	if err != nil {
-		Error("Failed to initialize from module: %v", err)
-		return err
-	}
-
-	Success("Successfully initialized from module: %s", opts.FromModule)
-	return nil
-}
-
 // displayBackendInfo shows information about the configured backend
 func displayBackendInfo(opts configs.InitOptions) {
 	Success("Terraform backend and providers successfully initialized.")
@@ -241,12 +230,10 @@ func displayBackendInfo(opts configs.InitOptions) {
 		}
 	}
 
-	if opts.Reconfigure && opts.MigrateState {
-		Info("Backend reconfigured and state migration completed")
-	} else if opts.Reconfigure {
+	if opts.Reconfigure {
 		Info("Backend reconfigured (existing state preserved)")
-	} else if opts.MigrateState {
-		Info("State migrated to new backend")
+	} else if opts.MigrateState || opts.ForceCopy {
+		Info("State migration finished. Terraform copies state only if the backend changed.")
 	}
 
 	// Provide next steps

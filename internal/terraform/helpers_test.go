@@ -321,14 +321,3 @@ func TestAddVarsAndFiles(t *testing.T) {
 		}
 	})
 }
-
-func TestTerraformCommand(t *testing.T) {
-	got := terraformCommand()
-	if got == "" {
-		t.Fatal("terraformCommand returned empty string")
-	}
-	// It either resolves to a known secure absolute path or falls back to the bare name.
-	if got != "terraform" && !filepath.IsAbs(got) {
-		t.Errorf("terraformCommand = %q, want an absolute path or \"terraform\"", got)
-	}
-}

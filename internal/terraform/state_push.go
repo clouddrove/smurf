@@ -12,58 +12,27 @@ import (
 	"github.com/clouddrove/smurf/internal/ai"
 )
 
-// terraformCommand returns the terraform command with secure PATH
-func terraformCommand() string {
-	// Try to find terraform in secure locations first
-	securePaths := []string{
-		"/usr/bin/terraform",
-		"/usr/local/bin/terraform",
-		"/opt/homebrew/bin/terraform", // for macOS
+// terraformCmd runs the terraform found in PATH with the caller's environment,
+// as tfexec does, so every command uses the same version, workspace and credentials.
+func terraformCmd(dir string, args ...string) *exec.Cmd {
+	path, err := exec.LookPath("terraform")
+	cmd := exec.Command(path, args...) // #nosec G204 -- no shell, and the program is fixed
+	if err != nil {
+		cmd.Err = err // returned by Run and Output
 	}
-
-	for _, path := range securePaths {
-		if _, err := os.Stat(path); err == nil {
-			return path
-		}
-	}
-
-	// Fallback to "terraform" if not found in secure locations
-	// but we'll use a sanitized PATH
-	return "terraform"
-}
-
-// createSecureCommand creates an exec.Cmd with a secure environment
-func createSecureCommand(dir string, args ...string) *exec.Cmd {
-	cmd := exec.Command(terraformCommand(), args...)
 	cmd.Dir = dir
-
-	// Create a clean environment with sanitized PATH
-	cleanEnv := []string{
-		// Only include essential, fixed paths
-		"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin",
-		// Preserve other essential environment variables but filter PATH
-	}
-
-	// Copy existing environment but filter out unsafe PATH entries
-	for _, env := range os.Environ() {
-		if !strings.HasPrefix(env, "PATH=") {
-			cleanEnv = append(cleanEnv, env)
-		}
-	}
-
-	cmd.Env = cleanEnv
 	return cmd
 }
 
 // runTerraformCommand executes a terraform command and returns output
 func runTerraformCommand(dir string, args ...string) ([]byte, error) {
-	cmd := createSecureCommand(dir, args...)
+	cmd := terraformCmd(dir, args...)
 	return cmd.Output()
 }
 
 // runTerraformCommandWithOutput executes a terraform command with real-time output
 func runTerraformCommandWithOutput(dir string, args ...string) error {
-	cmd := createSecureCommand(dir, args...)
+	cmd := terraformCmd(dir, args...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin

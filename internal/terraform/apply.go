@@ -58,7 +58,7 @@ func Apply(approve bool, vars []string,
 
 	// Generate Plan
 	Step("Generating Terraform plan...")
-	hasChanges, err := tf.Plan(context.Background(), append(planOptions, tfexec.Out(planFile))...)
+	hasChanges, err := tf.Plan(context.Background(), append(planOptions, tfexec.Out(planFile), tfexec.Lock(lock))...)
 	if err != nil {
 		Error("Failed to generate plan.")
 		ai.AIExplainError(useAI, err.Error())

@@ -59,12 +59,16 @@ smurf stf init [flags]
 |------|-------------|
 | `--dir` | Terraform directory (default: current) |
 | `--upgrade` | Upgrade modules and providers |
-| `--reconfigure` | Reconfigure backend |
+| `--reconfigure` | Reconfigure backend without copying state. Cannot be used with `--migrate-state` |
+| `--migrate-state` | Copy existing state to the new backend. Terraform asks first, so without a terminal add `--force-copy` |
+| `--force-copy` | Copy existing state to the new backend and answer yes to every question |
 | `--backend-config` | Backend configuration (`KEY=VALUE`) |
+| `--from-module` | Copy a module into the directory first. The other flags still apply |
 
 ```bash
 smurf stf init --dir=./infra
 smurf stf init --upgrade
+smurf stf init --migrate-state --force-copy   # move state to a changed backend in CI
 ```
 
 ## validate
@@ -216,6 +220,8 @@ smurf stf show --resource=aws_instance.web
 smurf stf show --dir=environments/prod
 ```
 
+Sensitive outputs and attributes show as `[sensitive value hidden]`. `--json` prints Terraform's own document with the values in clear text, so do not log it.
+
 ## drift
 
 Detect drift between state and real infrastructure.
@@ -270,6 +276,8 @@ smurf stf state-rm [flags] ADDRESS
 smurf stf state-rm aws_instance.old
 ```
 
+The state is first saved to `terraform.tfstate.backup.<time>` in the Terraform directory, also with a remote backend. If that fails, nothing is removed. Use `--backup=false` to skip it. The command exits 1 if any address could not be removed. The backup holds secrets in clear text, so do not commit it.
+
 ### state-pull
 
 Pull the remote state and output to stdout.
@@ -319,6 +327,8 @@ Format Terraform configuration files.
 ```bash
 smurf stf fmt [flags]
 ```
+
+A file that cannot be read, parsed or written is reported and the command exits 1. The other files are still formatted. `--recursive` skips hidden directories such as `.terraform`.
 
 ## graph
 

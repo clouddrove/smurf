@@ -31,11 +31,11 @@ smurf stf init [flags]
   # Reconfigure backend (ignore existing config)
   smurf stf init --reconfigure
 
-  # Migrate state to new backend
+  # Migrate state to new backend (Terraform asks before it copies)
   smurf stf init --migrate-state
 
-  # Reconfigure and migrate state
-  smurf stf init --reconfigure --migrate-state
+  # Migrate state without questions, for example in CI
+  smurf stf init --migrate-state --force-copy
 
   # Initialize from module source
   smurf stf init --from-module=github.com/terraform-aws-modules/terraform-aws-vpc
@@ -52,11 +52,11 @@ smurf stf init [flags]
       --backend                      Configure backend (disable with --backend=false) (default true)
       --backend-config stringArray   Path to backend configuration file (can be used multiple times)
       --dir string                   Directory containing Terraform files (default is current directory) (default ".")
-      --force-copy                   Suppress prompts about copying state data during backend migration
+      --force-copy                   Migrate existing state to new backend and answer yes to every question about copying it
       --from-module string           Copy the source module into the target directory
       --get                          Download and install modules (default true)
   -h, --help                         help for init
-      --migrate-state                Migrate existing state to new backend
+      --migrate-state                Migrate existing state to new backend (without a terminal, add --force-copy). Cannot be used with --reconfigure
       --reconfigure                  Reconfigure backend, ignoring existing configuration
       --upgrade                      Upgrade installed modules and plugins
 ```
