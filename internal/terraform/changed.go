@@ -1,23 +1,58 @@
 package terraform
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/changes"
 )
 
-// changedDirs splits dirs into those that differ from ref and the rest.
-func changedDirs(ctx context.Context, dirs, varFiles []string, ref string) (changed, unchanged []string, err error) {
-	set, err := changes.Since(ctx, dirs[0], ref)
+// removedDirs returns the directories that match a pattern, and whose Terraform
+// files are all deleted. Nothing plans them any more, but what they created
+// still runs.
+func removedDirs(set *changes.Set, patterns []string) ([]string, error) {
+	cwd, err := filepath.Abs(".")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
+	if cwd, err = filepath.EvalSymlinks(cwd); err != nil {
+		return nil, err // the paths from Git have no links either
+	}
+	var removed []string
+	for _, file := range set.Deleted() {
+		dir := filepath.Dir(file)
+		if !isCode(strings.TrimSuffix(file, ".json")) || hasTerraformFiles(dir) {
+			continue
+		}
+		matches := slices.ContainsFunc(patterns, func(pattern string) bool {
+			if !filepath.IsAbs(pattern) {
+				pattern = filepath.Join(cwd, pattern)
+			}
+			ok, err := filepath.Match(filepath.Clean(pattern), dir)
+			return err == nil && ok
+		})
+		if rel, err := filepath.Rel(cwd, dir); err == nil {
+			dir = rel
+		}
+		if matches && !slices.Contains(removed, dir) {
+			removed = append(removed, dir)
+		}
+	}
+	return removed, nil
+}
+
+func removedWarning(dirs []string) string {
+	return "Deleted, but what they created may still run: " + strings.Join(dirs, ", ") +
+		". If so, restore the directory, run smurf stf destroy in it, and delete it again. If it only moved, and kept its state, nothing is left to do."
+}
+
+// changedDirs splits dirs into those that differ and the rest.
+func changedDirs(set *changes.Set, dirs, varFiles []string) (changed, unchanged []string, err error) {
 	for _, dir := range dirs {
 		if _, err := os.Stat(dir); err != nil {
 			return nil, nil, err // skipping it would hide a typo

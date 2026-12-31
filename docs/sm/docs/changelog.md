@@ -20,6 +20,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `selm install`, `upgrade` and `diff` warn when the CRDs of a chart differ from the cluster, which Helm never updates. `--update-crds`, or `updateCRDs: true` in `smurf.yaml`, updates them
 - `selm test` runs the tests of a deployed release, as `helm test` does, prints their logs and fails when one does
 - `selm.imageDigest: true` makes `smurf deploy` run exactly the image that it pushed, by digest
+- `stf plan --changed-since` warns about deleted directories, because what they created may still run
 - Push to any registry, such as GitLab or Harbor, with the login that `docker login` saved: `sdkr push registry`, `sdkr provision-registry`, and `registry: true` for `smurf deploy`
 - `selm install`, `upgrade`, `diff` and `template` have `--kustomize`, and `smurf deploy` has `selm.kustomize`, to patch a chart that is not yours
 - Slack alerts for failed changes and for drift: set `SMURF_SLACK_WEBHOOK`
