@@ -26,6 +26,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- Logs no longer hold the leftovers of a spinner, and `selm lint` prints an error once
 - The last line of an error is red, and `selm diff` shows colors in the log of a CI system
 - `selm provision` lints the chart first and stops on an error. It used to lint while it was deploying, and ignored the result. It no longer prints the rendered chart, which can hold secrets
 - `sdkr build`, `tag`, `remove` and `push az` and `stf init` say each thing once, errors included

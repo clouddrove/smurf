@@ -128,7 +128,7 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 		next, err = client.RunWithContext(ctx, opts.Release, chart, vals)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to render the upgrade: %w", err)
+		return nil, fmt.Errorf("failed to render the chart: %w", err)
 	}
 	rel, err := v1Release(next)
 	if err != nil {
