@@ -28,6 +28,9 @@ smurf deploy [flags]
   # In a repository with several services, skip those that did not change
   smurf deploy --changed-since HEAD~1
 
+  # Several services, each with its own smurf.yaml, two at a time
+  smurf deploy --dir='services/*' --parallel 2
+
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
 
@@ -41,8 +44,10 @@ smurf deploy [flags]
 ```
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --changed-since string   Do nothing when the current directory and the chart did not change since this Git branch, tag or commit
+      --dir stringArray        Deploy the service in this directory, which has its own smurf.yaml (can be repeated, or a quoted glob such as 'services/*')
   -h, --help                   help for deploy
   -o, --output string          output format (table|json) (default "table")
+      --parallel int           How many services to deploy at the same time (default 1)
       --timeout int            Timeout in seconds for push and Helm operations (default 600)
 ```
 
