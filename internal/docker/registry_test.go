@@ -168,7 +168,7 @@ func TestECRRemover(t *testing.T) {
 		digests[i] = fmt.Sprintf("sha256:%d", i)
 	}
 	fake := &fakeECR{}
-	err := ecrRemover(fake.client(t), "app")(context.Background(), digests)
+	_, err := ecrRemover(fake.client(t), "app")(context.Background(), digests)
 	if !reflect.DeepEqual(fake.sizes, []int{100, 50}) {
 		t.Errorf("batches %v", fake.sizes)
 	}

@@ -143,6 +143,21 @@ func TestCleanup(t *testing.T) {
 	}
 }
 
+// The platforms of an image that stays have to stay too, or it cannot be pulled.
+func TestKeepRefused(t *testing.T) {
+	r := &CleanupReport{Remove: []CleanupImage{
+		{Digest: "stays", children: []string{"amd", "shared"}},
+		{Digest: "goes", children: []string{"arm", "shared"}},
+	}}
+	r.keepRefused(map[string]string{"stays": "why"})
+	if len(r.Keep) != 1 || r.Keep[0].Reason != "why" || len(r.Remove) != 1 || r.Remove[0].Digest != "goes" {
+		t.Fatalf("%+v", r)
+	}
+	if got, want := r.digestsToRemove(map[string]bool{}), [][]string{{"goes"}, {"arm"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 func TestCleanup_Rejects(t *testing.T) {
 	for name, tc := range map[string]struct {
 		opts CleanupOptions
@@ -180,7 +195,10 @@ func TestGHCRRemover(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(list)
 		case r.Method == http.MethodDelete && p == base+"/7":
 			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"message":"too many downloads"}`))
+			_, _ = w.Write([]byte(`{"message":"not yours"}`))
+		case r.Method == http.MethodDelete && p == base+"/8":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":"Publicly visible package versions with more than 5000 downloads cannot be deleted."}`))
 		case r.Method == http.MethodDelete:
 			deleted = append(deleted, path.Base(p))
 			w.WriteHeader(http.StatusNoContent)
@@ -189,11 +207,11 @@ func TestGHCRRemover(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	err := ghcrRemover(server.URL, "secret", "me/team/app")(context.Background(), []string{"sha256:7", "sha256:100", "sha256:gone"})
-	if err == nil || !strings.Contains(err.Error(), "too many downloads") || !reflect.DeepEqual(deleted, []string{"100"}) {
-		t.Errorf("deleted %v, err %v", deleted, err)
+	refused, err := ghcrRemover(server.URL, "secret", "me/team/app")(context.Background(), []string{"sha256:7", "sha256:8", "sha256:100", "sha256:gone"})
+	if err == nil || !strings.Contains(err.Error(), "sha256:7: ") || strings.Contains(err.Error(), "sha256:8") || len(refused) != 1 || refused["sha256:8"] == "" || !reflect.DeepEqual(deleted, []string{"100"}) {
+		t.Errorf("deleted %v, refused %v, err %v", deleted, refused, err)
 	}
-	if err := ghcrRemover(server.URL, "wrong", "me/app")(context.Background(), nil); err == nil {
+	if _, err := ghcrRemover(server.URL, "wrong", "me/app")(context.Background(), nil); err == nil {
 		t.Error("a refused login was not reported")
 	}
 }

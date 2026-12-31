@@ -209,7 +209,7 @@ func ecrLogin(ctx context.Context, host string) (*ecr.Client, registry.AuthConfi
 }
 
 func ecrRemover(api *ecr.Client, repository string) remover {
-	return func(ctx context.Context, digests []string) error {
+	return func(ctx context.Context, digests []string) (map[string]string, error) {
 		var errs []error
 		for batch := range slices.Chunk(digests, 100) { // the most ECR takes at once
 			ids := make([]types.ImageIdentifier, len(batch))
@@ -229,6 +229,6 @@ func ecrRemover(api *ecr.Client, repository string) remover {
 				}
 			}
 		}
-		return errors.Join(errs...)
+		return nil, errors.Join(errs...)
 	}
 }

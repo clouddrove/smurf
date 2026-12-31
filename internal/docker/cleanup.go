@@ -96,13 +96,30 @@ func Cleanup(ctx context.Context, opts CleanupOptions) (*CleanupReport, error) {
 
 	// ponytail: a tag pushed between the listing and here can lose its image if
 	// it reuses an old one. Registries offer no way to lock a repository.
-	for _, step := range report.digestsToRemove(digests) {
-		if err := remove(ctx, step); err != nil {
+	for step := range 2 {
+		// Computed again for the second step: the platforms of an image that the
+		// registry refused to delete have to stay.
+		refused, err := remove(ctx, report.digestsToRemove(digests)[step])
+		report.keepRefused(refused)
+		if err != nil {
 			return report, fmt.Errorf("not every image was deleted: %w", err)
 		}
 	}
-	report.Deleted = true
+	report.Deleted = len(report.Remove) > 0
 	return report, nil
+}
+
+// keepRefused moves the images that the registry does not let go to the kept ones.
+// ponytail: a refused platform whose image is gone stays without a tag, unreported.
+func (r *CleanupReport) keepRefused(refused map[string]string) {
+	r.Remove = slices.DeleteFunc(r.Remove, func(img CleanupImage) bool {
+		reason, ok := refused[img.Digest]
+		if ok {
+			img.Reason = reason
+			r.Keep = append(r.Keep, img)
+		}
+		return ok
+	})
 }
 
 func (o CleanupOptions) validate() error {
@@ -444,8 +461,9 @@ func platformsOf(ctx context.Context, repo *remote.Repository, image string) ([]
 	return digests, nil
 }
 
-// remover deletes images by digest. One that is already gone is no error.
-type remover func(ctx context.Context, digests []string) error
+// remover deletes images by digest. One that is already gone is no error. It
+// returns the ones that the registry never deletes, with the reason.
+type remover func(ctx context.Context, digests []string) (refused map[string]string, err error)
 
 // openRegistry connects to the registry of a repository. Listing works the same
 // everywhere. AWS and GitHub delete only through their own API.
@@ -491,7 +509,7 @@ func isLocal(host string) bool {
 }
 
 func registryRemover(repo *remote.Repository) remover {
-	return func(ctx context.Context, digests []string) error {
+	return func(ctx context.Context, digests []string) (map[string]string, error) {
 		var errs []error
 		for _, d := range digests {
 			desc, err := repo.Resolve(ctx, d)
@@ -502,6 +520,6 @@ func registryRemover(repo *remote.Repository) remover {
 				errs = append(errs, fmt.Errorf("%s: %w", d, err))
 			}
 		}
-		return errors.Join(errs...)
+		return nil, errors.Join(errs...)
 	}
 }
