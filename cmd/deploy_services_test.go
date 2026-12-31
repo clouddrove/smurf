@@ -71,22 +71,27 @@ echo '{"status":"ok","data":{"image":"'"$(basename "$PWD")"':v1"}}'
 		t.Fatal(err)
 	}
 	for _, parallel := range []int{1, 2} {
-		report, err := deployServices(t.Context(), smurf, []string{"api", "bad", "web"}, nil, parallel, true)
-		if err == nil || !strings.Contains(err.Error(), "1 of 3 services failed: bad") {
-			t.Errorf("error = %v", err)
-		}
-		if len(report.Services) != 3 {
-			t.Fatalf("got %+v", report)
-		}
-		api, bad, web := report.Services[0], report.Services[1], report.Services[2]
-		if api.Status != "ok" || string(api.Data) != `{"image":"api:v1"}` || web.Status != "ok" {
-			t.Errorf("api = %+v, web = %+v", api, web)
-		}
-		if bad.Status != "error" || bad.Error != "no image" {
-			t.Errorf("bad = %+v", bad)
-		}
-		if s := report.summary(); !strings.Contains(s, "❌") || !strings.Contains(s, "`web`") {
-			t.Errorf("summary: %s", s)
-		}
+		checkServices(t, smurf, parallel)
+	}
+}
+
+func checkServices(t *testing.T, smurf string, parallel int) {
+	t.Helper()
+	report, err := deployServices(t.Context(), smurf, []string{"api", "bad", "web"}, nil, parallel, true)
+	if err == nil || !strings.Contains(err.Error(), "1 of 3 services failed: bad") {
+		t.Errorf("error = %v", err)
+	}
+	if len(report.Services) != 3 {
+		t.Fatalf("got %+v", report)
+	}
+	api, bad, web := report.Services[0], report.Services[1], report.Services[2]
+	if api.Status != "ok" || string(api.Data) != `{"image":"api:v1"}` || web.Status != "ok" {
+		t.Errorf("api = %+v, web = %+v", api, web)
+	}
+	if bad.Status != "error" || bad.Error != "no image" {
+		t.Errorf("bad = %+v", bad)
+	}
+	if s := report.summary(); !strings.Contains(s, "❌") || !strings.Contains(s, "`web`") {
+		t.Errorf("summary: %s", s)
 	}
 }
