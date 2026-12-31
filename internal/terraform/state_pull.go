@@ -5,43 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/clouddrove/smurf/internal/ai"
 )
 
-// resolveTerraformBinary resolves and validates terraform binary securely.
-// This prevents PATH injection (CWE-426 / SonarQube warning).
-func resolveTerraformBinary() (string, error) {
-	terraformPath, err := exec.LookPath("terraform")
-	if err != nil {
-		return "", fmt.Errorf("terraform binary not found in PATH")
-	}
-
-	info, err := os.Stat(terraformPath)
-	if err != nil {
-		return "", fmt.Errorf("unable to stat terraform binary: %v", err)
-	}
-
-	// Ensure binary is not world-writable
-	if info.Mode().Perm()&0022 != 0 {
-		return "", fmt.Errorf("terraform binary is writable; insecure PATH configuration")
-	}
-
-	return terraformPath, nil
-}
-
-// secureEnv returns restricted environment with fixed PATH.
-func secureEnv() []string {
-	return []string{
-		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin",
-	}
-}
-
 // StatePull fetches and displays the current remote Terraform state
 func StatePull(dir string, useAI bool) error {
+	defer logToStderr()() // so that "state-pull > file" holds only the state
 
 	// Validate terraform directory
 	_, err := GetTerraform(dir)
@@ -74,23 +46,15 @@ func StatePull(dir string, useAI bool) error {
 	return nil
 }
 
-// pullRemoteState executes terraform state pull securely
+// pullRemoteState executes terraform state pull
 func pullRemoteState(workingDir string) ([]byte, error) {
-
-	terraformPath, err := resolveTerraformBinary()
-	if err != nil {
-		return nil, err
-	}
-
-	cmd := exec.Command(terraformPath, "state", "pull")
-	cmd.Dir = workingDir
-	cmd.Env = secureEnv()
+	cmd := terraformCmd(workingDir, "state", "pull")
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err = cmd.Run()
+	err := cmd.Run()
 	if err != nil {
 		if stderr.Len() > 0 {
 			return nil, fmt.Errorf("%v: %s", err, stderr.String())
@@ -107,15 +71,7 @@ func pullRemoteState(workingDir string) ([]byte, error) {
 
 // checkBackendConfiguration verifies if a remote backend is configured
 func checkBackendConfiguration(dir string) error {
-
-	terraformPath, err := resolveTerraformBinary()
-	if err != nil {
-		return err
-	}
-
-	cmd := exec.Command(terraformPath, "init", "-backend=true", "-get=false")
-	cmd.Dir = dir
-	cmd.Env = secureEnv()
+	cmd := terraformCmd(dir, "init", "-backend=true", "-get=false")
 
 	if cmd.Run() != nil {
 		return fmt.Errorf("backend initialization check failed")

@@ -34,7 +34,8 @@ func StateRm(dir string, addresses []string, backup bool, useAI bool) error {
 	// Create backup if requested
 	if backup {
 		if err := createStateBackup(dir); err != nil {
-			Warn("Failed to create backup: %v", err)
+			ai.AIExplainError(useAI, err.Error())
+			return fmt.Errorf("nothing was removed because the backup failed (use --backup=false to skip it): %w", err)
 		}
 	}
 
@@ -58,9 +59,10 @@ func StateRm(dir string, addresses []string, backup bool, useAI bool) error {
 	// Print summary
 	printRmSummary(removed, failed)
 
-	// If there were failures and AI is enabled, provide help
-	if len(failed) > 0 && useAI {
+	if len(failed) > 0 {
 		ai.AIExplainError(useAI, formatFailureMessage(failed))
+		return fmt.Errorf("failed to remove %d of %d resources from the state: %s",
+			len(failed), len(addresses), strings.Join(failed, ", "))
 	}
 
 	return nil
@@ -68,7 +70,7 @@ func StateRm(dir string, addresses []string, backup bool, useAI bool) error {
 
 // removeResource executes the terraform state rm command for a single resource
 func removeResource(workingDir, address string) error {
-	cmd := createSecureCommand(workingDir, "state", "rm", address)
+	cmd := terraformCmd(workingDir, "state", "rm", address)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
@@ -83,7 +85,7 @@ func removeResource(workingDir, address string) error {
 // listCurrentResources shows current resources in state for verification
 func listCurrentResources(dir string) error {
 	// Use terraform state list to show current resources
-	cmd := createSecureCommand(dir, "state", "list")
+	cmd := terraformCmd(dir, "state", "list")
 
 	output, err := cmd.Output()
 	if err != nil {
@@ -115,28 +117,18 @@ func listCurrentResources(dir string) error {
 	return nil
 }
 
-// createStateBackup creates a timestamped backup of the current state file
+// createStateBackup saves the current state, from whichever backend holds it,
+// to a timestamped file in dir.
 func createStateBackup(dir string) error {
-	statePath := filepath.Join(dir, "terraform.tfstate")
 	backupPath := filepath.Join(dir, fmt.Sprintf("terraform.tfstate.backup.%d", time.Now().Unix()))
-
-	// Check if state file exists
-	if _, err := os.Stat(statePath); os.IsNotExist(err) {
-		return fmt.Errorf("state file not found at %s", statePath)
-	}
-
 	Info("Creating backup: %s", filepath.Base(backupPath))
 
-	// Read the state file
-	input, err := os.ReadFile(statePath)
+	state, err := pullRemoteState(dir)
 	if err != nil {
-		return fmt.Errorf("failed to read state file: %v", err)
+		return fmt.Errorf("failed to read the state: %w", err)
 	}
-
-	// Write to backup file
-	err = os.WriteFile(backupPath, input, 0600)
-	if err != nil {
-		return fmt.Errorf("failed to create backup: %v", err)
+	if err := os.WriteFile(backupPath, state, 0600); err != nil {
+		return fmt.Errorf("failed to write the backup: %w", err)
 	}
 
 	Success("Backup created: %s", filepath.Base(backupPath))

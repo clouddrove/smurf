@@ -20,7 +20,7 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	}
 
 	Info("Refreshing Terraform state...")
-	applyOptions := []tfexec.RefreshCmdOption{}
+	applyOptions := []tfexec.RefreshCmdOption{tfexec.Lock(lock)}
 
 	// Handle variables
 	if vars != nil {
@@ -76,7 +76,11 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	}
 
 	// Log completion
-	Success("Refreshed %d resources successfully.", countResources(state.Values.RootModule))
+	refreshed := 0
+	if state.Values != nil { // nil when the state is empty
+		refreshed = countResources(state.Values.RootModule)
+	}
+	Success("Refreshed %d resources successfully.", refreshed)
 
 	duration := time.Since(startTime).Round(time.Second)
 	Info("Execution time: %s", duration)

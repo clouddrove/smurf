@@ -35,6 +35,7 @@ func Destroy(approve bool, lock bool,
 	planOptions := []tfexec.PlanOption{
 		tfexec.Destroy(true),
 		tfexec.Out(planFile),
+		tfexec.Lock(lock),
 	}
 
 	if len(vars) > 0 {
