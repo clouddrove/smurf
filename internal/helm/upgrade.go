@@ -66,9 +66,7 @@ func HelmUpgrade(
 		pterm.Printf("Timeout: %v\n", timeout)
 		pterm.Printf("Wait: %t\n", wait)
 		pterm.Printf("Force: %t (Helm native flag)\n", force)
-		pterm.Printf("Set values: %v\n", setValues)
 		pterm.Printf("Values files: %v\n", valuesFiles)
-		pterm.Printf("Set literal: %v\n", setLiteral)
 		pterm.Printf("Repo URL: %s\n", repoURL)
 		pterm.Printf("Version: %s\n", version)
 		pterm.Printf("History Max: %d\n", historyMax)
@@ -370,6 +368,27 @@ func verifyReleaseExists(actionConfig *action.Configuration, releaseName, namesp
 	return nil
 }
 
+// settingName leaves the value out of a --set argument, as it is often a password
+// and logs are read by many. A value with a comma arrives in pieces, and a piece
+// without a name is part of a value.
+func settingName(setting string) string {
+	name, _, ok := strings.Cut(setting, "=")
+	if !ok {
+		return "(part of a value)"
+	}
+	return name
+}
+
+// settingError does not quote what Helm says about a bad setting, because that
+// contains the setting. A comma in a password is enough to end up here.
+func settingError(flag, setting string) error {
+	name, _, ok := strings.Cut(setting, "=")
+	if !ok {
+		return fmt.Errorf("invalid %s: one part has no name. A comma starts a new setting, so put a value with a comma in a values file", flag)
+	}
+	return fmt.Errorf("invalid %s for %q. Expected name=value", flag, name)
+}
+
 func loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues []string, debug bool) (map[string]interface{}, error) {
 	if debug {
 		pterm.Printf("Loading values from %d files\n", len(valuesFiles))
@@ -399,25 +418,25 @@ func loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues []strin
 
 	for i, set := range setValues {
 		if debug {
-			pterm.Printf("Applying set value %d: %s\n", i+1, set)
+			pterm.Printf("Applying set value %d: %s\n", i+1, settingName(set))
 		}
 		if err := strvals.ParseInto(set, vals); err != nil {
 			if debug {
-				pterm.Printf("Error parsing set value: %v\n", err)
+				pterm.Println("Error parsing set value")
 			}
-			return nil, fmt.Errorf("invalid --set value %s: %w", set, err)
+			return nil, settingError("--set", set)
 		}
 	}
 
 	for i, setLiteral := range setLiteralValues {
 		if debug {
-			pterm.Printf("Applying literal value %d: %s\n", i+1, setLiteral)
+			pterm.Printf("Applying literal value %d: %s\n", i+1, settingName(setLiteral))
 		}
 		if err := strvals.ParseIntoString(setLiteral, vals); err != nil {
 			if debug {
-				pterm.Printf("Error parsing literal value: %v\n", err)
+				pterm.Println("Error parsing literal value")
 			}
-			return nil, fmt.Errorf("invalid --set-literal value %s: %w", setLiteral, err)
+			return nil, settingError("--set-literal", setLiteral)
 		}
 	}
 

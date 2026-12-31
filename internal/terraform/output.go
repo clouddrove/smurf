@@ -13,6 +13,8 @@ import (
 	"github.com/pterm/pterm"
 )
 
+const sensitiveHidden = "[sensitive value hidden]"
+
 // Output displays the outputs defined in the Terraform configuration.
 // It refreshes the Terraform state to ensure it reflects the current infrastructure,
 // then retrieves and displays the outputs. Sensitive outputs are hidden for security.
@@ -39,14 +41,9 @@ func Output(dir, format string, useAI bool) error {
 		return err
 	}
 
-	if isTable {
-		tf.SetStdout(os.Stdout)
-	} else {
-		// Keep the underlying `terraform` process' own stdout (e.g. the
-		// refresh progress text) off real stdout so it can't mix with the
-		// JSON document; discard it (outputs are read via tf.Output).
-		tf.SetStdout(io.Discard)
-	}
+	// tf.Output copies what Terraform prints to this writer, and that is JSON with
+	// the sensitive values in it. It must never reach the screen or a CI log.
+	tf.SetStdout(io.Discard)
 
 	if isTable {
 		pterm.Info.Println("Refreshing Infrastructure state...")
@@ -80,7 +77,7 @@ func Output(dir, format string, useAI bool) error {
 	pterm.Info.Println("Outputs: ")
 	for key, value := range outputs {
 		if value.Sensitive {
-			fmt.Println(pterm.Green("%s: [sensitive value hidden]", key))
+			fmt.Println(pterm.Green(key + ": " + sensitiveHidden))
 		} else {
 			fmt.Println(pterm.Green("%s: %v", key, value.Value))
 		}
@@ -96,7 +93,7 @@ func outputsToJSON(outputs map[string]tfexec.OutputMeta) map[string]interface{} 
 	result := make(map[string]interface{}, len(outputs))
 	for key, meta := range outputs {
 		if meta.Sensitive {
-			result[key] = "[sensitive value hidden]"
+			result[key] = sensitiveHidden
 			continue
 		}
 		var v interface{}

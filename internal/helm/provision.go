@@ -11,7 +11,7 @@ import (
 
 // HelmProvision orchestrates a "provisioning" workflow that checks whether a specified Helm release
 // already exists in the cluster and chooses either to install or upgrade. In parallel, it also runs
-// linting and template rendering for the chart. If any step fails, a consolidated error is returned.
+// linting for the chart. If any step fails, a consolidated error is returned.
 // Otherwise, a success message is printed.
 func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 	actionConfig, err := newActionConfig(settings, namespace, false)
@@ -26,21 +26,17 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 		return err
 	}
 
-	// Run lint and template in parallel
+	// The rendered chart is not printed: it can hold secrets, and CI logs are read
+	// by many. "smurf selm template" shows it.
 	var wg sync.WaitGroup
-	var lintErr, templateErr error
-
-	wg.Add(2)
+	var lintErr error
+	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		lintErr = HelmLint(chartPath, nil, useAI)
 	}()
-	go func() {
-		defer wg.Done()
-		templateErr = HelmTemplate(releaseName, chartPath, namespace, "", []string{}, useAI)
-	}()
 
-	// Perform install/upgrade after lint/template
+	// Install or upgrade
 	var operationErr error
 	if exists {
 		pterm.Info.Printfln("Release %s exists, performing upgrade...", releaseName)
@@ -92,10 +88,6 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 	if lintErr != nil {
 		pterm.Warning.Printfln("Lint warnings: %v \n", lintErr)
 	}
-	if templateErr != nil {
-		pterm.Warning.Printfln("Template warnings: %v \n", templateErr)
-	}
-
 	pterm.Success.Printfln("Provisioning completed successfully for %s in namespace %s", releaseName, namespace)
 	return nil
 }

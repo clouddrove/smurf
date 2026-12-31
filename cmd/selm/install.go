@@ -74,8 +74,6 @@ var installCmd = &cobra.Command{
 			pterm.Debug.Printfln("  Namespace: %s", configs.Namespace)
 			pterm.Debug.Printfln("  Timeout: %v", timeoutDuration)
 			pterm.Debug.Printfln("  Values files: %v", configs.File)
-			pterm.Debug.Printfln("  Set values: %v", configs.Set)
-			pterm.Debug.Printfln("  Set literal values: %v", configs.SetLiteral)
 			pterm.Debug.Printfln("  Repo URL: %s", RepoURL)
 			pterm.Debug.Printfln("  Version: %s", Version)
 			pterm.Debug.Printfln("  Wait: %v", configs.Wait)
