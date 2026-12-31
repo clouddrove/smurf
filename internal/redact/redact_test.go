@@ -19,7 +19,7 @@ func TestRedact(t *testing.T) {
 			wantAbsent:  []string{"ghp_1234567890abcdefABCDEF1234567890"},
 			wantPresent: "[REDACTED]",
 		},
-		{
+		{ // #nosec G101 -- an example from the AWS documentation
 			name:        "aws access key",
 			input:       "invalid credentials for AKIAIOSFODNN7EXAMPLE in region us-east-1",
 			wantAbsent:  []string{"AKIAIOSFODNN7EXAMPLE"},

@@ -19,7 +19,7 @@ func CreateChart(chartName, saveDir string) error {
 	defer spinner.Stop()
 
 	if _, err := os.Stat(saveDir); os.IsNotExist(err) {
-		if err := os.MkdirAll(saveDir, os.ModePerm); err != nil {
+		if err := os.MkdirAll(saveDir, os.ModePerm); err != nil { // #nosec G301 -- a chart is no secret, and helm does the same
 			pterm.Error.Printfln("Failed to create directory '%s': %v \n", saveDir, err)
 			return err
 		}

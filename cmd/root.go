@@ -26,7 +26,7 @@ var RootCmd = &cobra.Command{
 	Long: `Smurf is a command-line interface built with Cobra, designed to simplify and automate commands for essential tools like Terraform and Docker. It provides intuitive, unified commands to execute Terraform plans, Docker container management, and other DevOps tasks seamlessly from one interface.
 			If you are facing issues, unable to find a command, or need help, please create an issue at: https://github.com/clouddrove/smurf/issues`,
 	Run: func(cmd *cobra.Command, args []string) {
-		cmd.Help()
+		_ = cmd.Help()
 	},
 	Example: `smurf --help`,
 }

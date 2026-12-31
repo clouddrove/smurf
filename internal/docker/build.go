@@ -13,7 +13,8 @@ import (
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
-	"github.com/docker/docker/api/types"
+	"github.com/docker/docker/api/types/build"
+	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/jsonmessage"
 	"github.com/moby/patternmatcher"
@@ -64,7 +65,7 @@ func printDivider() {
 	fmt.Println(green("⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯"))
 }
 
-func printBuildSummary(inspect types.ImageInspect, fullImageName string) {
+func printBuildSummary(inspect image.InspectResponse, fullImageName string) {
 	printDivider()
 	fmt.Printf("%s %s\n\n", green(bold("✓ BUILD SUCCESS")), magenta(fmt.Sprintf("%s [%s]", fullImageName, inspect.ID[:12])))
 
@@ -198,7 +199,7 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 		}
 	}
 
-	buildOptions := types.ImageBuildOptions{
+	buildOptions := build.ImageBuildOptions{
 		Tags:        []string{fullImageName},
 		Dockerfile:  relDockerfilePath,
 		NoCache:     opts.NoCache,
@@ -206,7 +207,7 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 		BuildArgs:   buildArgsPtr,
 		Target:      opts.Target,
 		Platform:    platform,
-		Version:     types.BuilderV1,
+		Version:     build.BuilderV1,
 		BuildID:     fmt.Sprintf("build-%d", time.Now().Unix()),
 		PullParent:  true,
 		NetworkMode: "default",
@@ -254,7 +255,7 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 
 func inspectBuild(ctx context.Context, cli *client.Client, tracker *stepTracker, fullImageName string, useAI bool) error {
 	// tracker.logStep("Inspecting image...")
-	inspect, _, err := cli.ImageInspectWithRaw(ctx, fullImageName)
+	inspect, err := cli.ImageInspect(ctx, fullImageName)
 	if err != nil {
 		tracker.completeStep(false, fmt.Sprintf("Failed to inspect image: %v", err))
 		ai.AIExplainError(useAI, err.Error())
@@ -271,7 +272,7 @@ func inspectBuild(ctx context.Context, cli *client.Client, tracker *stepTracker,
 // .dockerignore at the root of the context.
 func readDockerignore(contextDir, dockerfilePath string) ([]string, error) {
 	for _, path := range []string{dockerfilePath + ".dockerignore", filepath.Join(contextDir, ".dockerignore")} {
-		f, err := os.Open(path) // #nosec G304 -- the user's own build context
+		f, err := os.Open(path) // #nosec G304 G122 -- the user's own build context
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -349,7 +350,7 @@ func createTarball(srcDir string, excludePatterns []string) (io.ReadCloser, erro
 			}
 
 			if fi.Mode().IsRegular() {
-				f, err := os.Open(file)
+				f, err := os.Open(file) // #nosec G304 G122 -- the user's own build context
 				if err != nil {
 					return err
 				}

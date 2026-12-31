@@ -28,7 +28,7 @@ func BuildCacheRef() (string, error) {
 
 // LoadConfig reads smurf.yaml and applies the chosen environment on top of it.
 func LoadConfig(filePath string) (*Config, error) {
-	data, err := os.ReadFile(filePath)
+	data, err := os.ReadFile(filePath) // #nosec G304 -- the configuration file of the user
 	if err != nil {
 		if os.IsNotExist(err) {
 			cwd, cwdErr := os.Getwd()

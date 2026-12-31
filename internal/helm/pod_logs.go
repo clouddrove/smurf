@@ -407,11 +407,3 @@ func findContainerStatus(pod corev1.Pod, name string) corev1.ContainerStatus {
 	}
 	return corev1.ContainerStatus{Name: name}
 }
-
-// getPodLogs kept for callers that only need raw log text.
-func getPodLogs(clientset *kubernetes.Clientset, namespace, podName, containerName string, tailLines int64) (string, error) {
-	return fetchPodContainerLogs(clientset, namespace, podName, podLogFetchOpts{
-		container: containerName,
-		tailLines: tailLines,
-	})
-}

@@ -70,14 +70,14 @@ func Destroy(approve bool, lock bool,
 		Buffer: &outputBuffer,
 		Writer: os.Stdout,
 	}
-	customWriter.Write([]byte(planDetail))
+	_, _ = customWriter.Write([]byte(planDetail))
 
 	// Ask for confirmation if not auto-approved
 	showTarget(dir)
 	ask := func() bool {
 		var confirmation string
 		fmt.Print("\nDo you want to destroy these resources? Only 'yes' will be accepted to approve.\nEnter a value: ")
-		fmt.Scanln(&confirmation)
+		_, _ = fmt.Scanln(&confirmation) // no answer is a no
 		fmt.Println()
 		return confirmation == "yes"
 	}
@@ -138,5 +138,5 @@ func (l *DestroyLogger) Write(p []byte) (n int, err error) {
 		return len(p), nil
 	}
 
-	return l.CustomColorWriter.Writer.Write(p)
+	return l.Writer.Write(p)
 }

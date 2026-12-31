@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,10 +31,6 @@ const (
 	gcloudBinaryUnix     = "/usr/bin/gcloud"
 	gcloudBinaryHomebrew = "/usr/local/bin/gcloud"
 	gcloudBinarySDK      = "/opt/google-cloud-sdk/bin/gcloud"
-
-	// System binary paths for Unix-like systems
-	systemBinUnix      = "/usr/bin"
-	systemLocalBinUnix = "/usr/local/bin"
 
 	// System binary paths for Windows
 	systemBinWindows = `C:\Windows\System32`
@@ -133,7 +130,7 @@ func (a *AuthProvider) VerifyGCloudAuth() error {
 	}
 
 	a.logger.logWarning("No valid Google Cloud authentication found")
-	return fmt.Errorf(`Google Cloud authentication required. Please run:
+	return errors.New(`not logged in to Google Cloud. Please run:
 
   gcloud auth login
 
@@ -148,22 +145,10 @@ func (a *AuthProvider) verifyGCloudCLI(ctx context.Context) error {
 }
 
 func (a *AuthProvider) verifyServiceAccount(ctx context.Context) error {
-	credsPath := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
-	if credsPath == "" {
-		return fmt.Errorf("GOOGLE_APPLICATION_CREDENTIALS not set")
+	if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") == "" {
+		return errors.New("GOOGLE_APPLICATION_CREDENTIALS not set")
 	}
-
-	data, err := os.ReadFile(credsPath)
-	if err != nil {
-		return err
-	}
-
-	creds, err := google.CredentialsFromJSON(ctx, data, GoogleCloudPlatformScope)
-	if err != nil {
-		return err
-	}
-
-	return a.validateCredentials(creds)
+	return a.verifyDefaultCredentials(ctx) // which reads that file first
 }
 
 func (a *AuthProvider) verifyDefaultCredentials(ctx context.Context) error {
@@ -201,7 +186,7 @@ func (a *AuthProvider) getGcloudAccessToken() (string, error) {
 	}
 
 	// Use absolute path and explicit arguments
-	cmd := exec.Command(gcloudPath, "auth", "print-access-token")
+	cmd := exec.Command(gcloudPath, "auth", "print-access-token") // #nosec G204 -- an absolute path that isSafeBinary checked
 
 	// Set secure environment to prevent injection
 	cmd.Env = a.getSecureEnvironment()
@@ -253,7 +238,7 @@ func (a *AuthProvider) findGcloudWindows() (string, error) {
 		return "", fmt.Errorf("where.exe not found in safe location")
 	}
 
-	cmd := exec.Command(whereExe, "gcloud")
+	cmd := exec.Command(whereExe, "gcloud") // #nosec G204 -- an absolute path that isSafeBinary checked
 	cmd.Env = []string{"PATH=" + safeWindowsPaths}
 
 	output, err := cmd.Output()
@@ -291,7 +276,7 @@ func (a *AuthProvider) findGcloudUnix() (string, error) {
 		return "", fmt.Errorf("which command not found in safe locations")
 	}
 
-	cmd := exec.Command(whichCmd, "gcloud")
+	cmd := exec.Command(whichCmd, "gcloud") // #nosec G204 -- an absolute path that isSafeBinary checked
 	cmd.Env = []string{"PATH=" + safeUnixPaths}
 
 	output, err := cmd.Output()
@@ -442,40 +427,23 @@ func (a *AuthProvider) getGCloudTokenAuth(serverAddress string) (registry.AuthCo
 }
 
 func (a *AuthProvider) getServiceAccountAuth(serverAddress string) (registry.AuthConfig, error) {
-	ctx := context.Background()
-	credsPath := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
-	if credsPath == "" {
-		return registry.AuthConfig{}, fmt.Errorf("GOOGLE_APPLICATION_CREDENTIALS not set")
+	if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") == "" {
+		return registry.AuthConfig{}, errors.New("GOOGLE_APPLICATION_CREDENTIALS not set")
 	}
-
-	data, err := os.ReadFile(credsPath)
-	if err != nil {
-		return registry.AuthConfig{}, err
-	}
-
-	return a.getAuthFromCredentials(ctx, data, serverAddress)
+	return a.getDefaultCredentialsAuth(serverAddress) // which reads that file first
 }
 
+// getDefaultCredentialsAuth logs in with the credentials Google's own tools
+// would use. On Google Cloud they come from the metadata server, not a file.
 func (a *AuthProvider) getDefaultCredentialsAuth(serverAddress string) (registry.AuthConfig, error) {
-	ctx := context.Background()
-	creds, err := google.FindDefaultCredentials(ctx, GoogleCloudPlatformScope)
+	creds, err := google.FindDefaultCredentials(context.Background(), GoogleCloudPlatformScope)
 	if err != nil {
 		return registry.AuthConfig{}, err
 	}
-	return a.getAuthFromCredentials(ctx, creds.JSON, serverAddress)
-}
-
-func (a *AuthProvider) getAuthFromCredentials(ctx context.Context, jsonData []byte, serverAddress string) (registry.AuthConfig, error) {
-	creds, err := google.CredentialsFromJSON(ctx, jsonData, GoogleCloudPlatformScope)
-	if err != nil {
-		return registry.AuthConfig{}, err
-	}
-
 	token, err := creds.TokenSource.Token()
 	if err != nil {
 		return registry.AuthConfig{}, err
 	}
-
 	return registry.AuthConfig{
 		Username:      "oauth2accesstoken",
 		Password:      token.AccessToken,
@@ -491,7 +459,7 @@ func (a *AuthProvider) getDockerConfigAuth(serverAddress string) (registry.AuthC
 	}
 
 	dockerConfigPath := filepath.Join(homeDir, ".docker", "config.json")
-	data, err := os.ReadFile(dockerConfigPath)
+	data, err := os.ReadFile(dockerConfigPath) // #nosec G304 -- the Docker configuration of the user
 	if err != nil {
 		return registry.AuthConfig{}, err
 	}

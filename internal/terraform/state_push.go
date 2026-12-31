@@ -132,7 +132,7 @@ func StatePush(dir string, force, backup, lock bool, lockTimeout string, useAI b
 
 // getBasicStateInfo extracts basic info from state file
 func getBasicStateInfo(path string) (map[string]string, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- a file the user names
 	if err != nil {
 		return nil, err
 	}

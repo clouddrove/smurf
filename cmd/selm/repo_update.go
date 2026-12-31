@@ -12,9 +12,7 @@ var repoUpdateCmd = &cobra.Command{
 	Long:         `Update all chart repositories or a specific one if provided.`,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		var helmConfigDir string
-		helmConfigDir = configs.HelmConfigDir
-		return helm.Repo_Update(args, helmConfigDir, useAI)
+		return helm.Repo_Update(args, configs.HelmConfigDir, useAI)
 	},
 	Example: `   # Update all chart repositories
    smurf selm repo update

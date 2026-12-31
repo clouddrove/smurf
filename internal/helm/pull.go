@@ -25,7 +25,7 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 	settings := helmSettings(helmConfigDir)
 
 	// Ensure destination directory exists
-	if err := os.MkdirAll(destination, 0755); err != nil {
+	if err := os.MkdirAll(destination, 0755); err != nil { // #nosec G301 -- a chart is no secret, and helm does the same
 		pterm.Error.Printfln("✗ Failed to create destination directory: %v", err)
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to create destination directory: %v", err)

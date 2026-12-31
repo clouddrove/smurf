@@ -218,12 +218,12 @@ func TestIsSafeBinary(t *testing.T) {
 	t.Run("world-writable file is rejected", func(t *testing.T) {
 		dir := t.TempDir()
 		p := filepath.Join(dir, "tool")
-		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil { // #nosec G306 -- a script this test runs
 			t.Fatalf("write: %v", err)
 		}
 		// Chmod applies the mode directly, bypassing the process umask that
 		// would otherwise strip the world-writable bit from WriteFile.
-		if err := os.Chmod(p, 0o777); err != nil {
+		if err := os.Chmod(p, 0o777); err != nil { // #nosec G302 -- a script this test runs
 			t.Fatalf("chmod: %v", err)
 		}
 		if ap.isSafeBinary(p) {
@@ -234,7 +234,7 @@ func TestIsSafeBinary(t *testing.T) {
 	t.Run("regular non-writable file in a clean path is safe", func(t *testing.T) {
 		dir := t.TempDir()
 		p := filepath.Join(dir, "tool")
-		if err := os.WriteFile(p, []byte("x"), 0o755); err != nil {
+		if err := os.WriteFile(p, []byte("x"), 0o755); err != nil { // #nosec G306 -- a script this test runs
 			t.Fatalf("write: %v", err)
 		}
 		// isSafeBinary rejects paths containing certain substrings (e.g. /tmp/);
