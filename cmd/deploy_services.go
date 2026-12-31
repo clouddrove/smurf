@@ -123,39 +123,26 @@ func deployServices(ctx context.Context, smurf string, dirs []string, needs map[
 
 	// Alone, a service prints as it goes: a CI system may stop a job that is
 	// silent for long. Side by side, each is printed as one block.
-	slots := make(chan struct{}, parallel)
-	services := map[string]*runningService{}
-	for _, dir := range dirs {
-		services[dir] = &runningService{done: make(chan struct{})}
+	r := serviceRunner{needs: needs, slots: make(chan struct{}, parallel), services: map[string]*runningService{}}
+	r.deploy = func(dir string, log io.Writer) serviceReport {
+		return deployService(ctx, smurf, dir, args, asJSON, log)
 	}
-	run := func(dir string, log io.Writer) {
-		s := services[dir]
-		defer close(s.done)
-		for _, need := range needs[dir] {
-			<-services[need].done
-			if services[need].report.Status != result.StatusOK {
-				s.report = serviceReport{Dir: dir, Status: statusSkipped, Error: "skipped, because " + need + " is not done"}
-				_, _ = fmt.Fprintln(log, s.report.Error)
-				return
-			}
-		}
-		slots <- struct{}{}
-		defer func() { <-slots }()
-		s.report = deployService(ctx, smurf, dir, args, asJSON, log)
+	for _, dir := range dirs {
+		r.services[dir] = &runningService{done: make(chan struct{})}
 	}
 	if parallel > 1 {
 		for _, dir := range dirs {
-			go run(dir, &services[dir].log)
+			go r.run(dir, &r.services[dir].log)
 		}
 	}
 
 	report := &servicesReport{}
 	var failed []string
 	for _, dir := range dirs {
-		s := services[dir]
+		s := r.services[dir]
 		if parallel == 1 {
 			pterm.Printfln("\n=== %s ===", dir)
-			run(dir, os.Stdout)
+			r.run(dir, os.Stdout)
 		} else {
 			<-s.done
 			pterm.Printfln("\n=== %s ===\n%s", dir, strings.TrimRight(s.log.String(), "\n"))
@@ -192,6 +179,30 @@ type runningService struct {
 	report serviceReport
 	log    bytes.Buffer
 	done   chan struct{}
+}
+
+// serviceRunner runs each service after those it needs, a few at a time.
+type serviceRunner struct {
+	needs    map[string][]string
+	slots    chan struct{}
+	services map[string]*runningService
+	deploy   func(dir string, log io.Writer) serviceReport
+}
+
+func (r *serviceRunner) run(dir string, log io.Writer) {
+	s := r.services[dir]
+	defer close(s.done)
+	for _, need := range r.needs[dir] {
+		<-r.services[need].done
+		if r.services[need].report.Status != result.StatusOK {
+			s.report = serviceReport{Dir: dir, Status: statusSkipped, Error: "skipped, because " + need + " is not done"}
+			_, _ = fmt.Fprintln(log, s.report.Error)
+			return
+		}
+	}
+	r.slots <- struct{}{}
+	defer func() { <-r.slots }()
+	s.report = r.deploy(dir, log)
 }
 
 func deployService(ctx context.Context, smurf, dir string, args []string, asJSON bool, log io.Writer) serviceReport {
