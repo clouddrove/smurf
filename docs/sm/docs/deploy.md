@@ -28,7 +28,7 @@ smurf deploy [flags]
 
 - A valid `smurf.yaml` in the current directory (create one with `smurf init`)
 - `imageName` set under `sdkr`
-- One registry flag enabled (`awsECR`, `dockerHub`, `ghcrRepo`, or `gcpRepo`)
+- One registry flag enabled (`awsECR`, `dockerHub`, `registry`, `ghcrRepo`, or `gcpRepo`)
 - For Helm deployment: `deployHelm: true` with `releaseName` and `chartName` set
 
 ## Workflow
@@ -152,6 +152,7 @@ sdkr:
 |------|----------|--------------|
 | `awsECR: true` | AWS ECR | `ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPO:TAG` |
 | `dockerHub: true` | Docker Hub | `username/image:tag` |
+| `registry: true` | The one in the image name, such as GitLab or Harbor, with your `docker login` | `registry.gitlab.com/group/project:tag` |
 | `ghcrRepo: true` | GitHub Container Registry | `ghcr.io/owner/image:tag` |
 | `gcpRepo: true` | GCP GCR / Artifact Registry | `gcr.io/project/image:tag` or `REGION-docker.pkg.dev/...` |
 

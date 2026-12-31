@@ -17,11 +17,12 @@ import (
 // as well as environment variables or config-defined credentials for authentication.
 // Optionally, the local image can be removed after a successful push.
 var pushHubCmd = &cobra.Command{
-	Use:   "hub [IMAGE_NAME[:TAG]]",
-	Short: "Push Docker images to Docker Hub",
+	Use:     "hub [IMAGE_NAME[:TAG]]",
+	Aliases: []string{"registry"},
+	Short:   "Push Docker images to Docker Hub or any other registry",
 	Long: `
-Push Docker images to Docker Hub.
-Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker Hub authentication, for example:
+Push Docker images to Docker Hub, or to the registry in the image name, such as GitLab or Harbor.
+The login is the one that "docker login" saved. For Docker Hub, DOCKER_USERNAME and DOCKER_PASSWORD come first:
   export DOCKER_USERNAME="your-username"
   export DOCKER_PASSWORD="your-password"`,
 	Args:         cobra.MaximumNArgs(1),
@@ -43,19 +44,14 @@ Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker H
 			imageRef = data.Sdkr.ImageName
 		}
 
-		if err := docker.CheckHubImage(imageRef); err != nil {
-			return err
-		}
-
 		if os.Getenv("DOCKER_USERNAME") == "" || os.Getenv("DOCKER_PASSWORD") == "" {
 			if err := hubCredentialsFromConfig(); err != nil {
 				return err
 			}
 		}
 
-		if os.Getenv("DOCKER_USERNAME") == "" || os.Getenv("DOCKER_PASSWORD") == "" {
-			pterm.Error.Println("Missing required Docker Hub credentials")
-			return errors.New("missing required Docker Hub credentials")
+		if err := docker.CheckLogin(imageRef); err != nil {
+			return err
 		}
 
 		repoName, tag, parseErr := configs.ParseImage(imageRef)
@@ -71,17 +67,17 @@ Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker H
 		}
 
 		fullImageName := fmt.Sprintf("%s:%s", repoName, tag)
-		pterm.Info.Printf("Pushing image %s to Docker Hub...\n", fullImageName)
+		pterm.Info.Printf("Pushing image %s...\n", fullImageName)
 
 		opts := docker.PushOptions{
 			ImageName: fullImageName,
 			Timeout:   time.Duration(configs.BuildTimeout) * time.Second,
 		}
 		if err := docker.PushImage(opts, useAI); err != nil {
-			pterm.Error.Println("Failed to push image to Docker Hub:", err)
+			pterm.Error.Println("Failed to push image:", err)
 			return err
 		}
-		pterm.Success.Println("Successfully pushed image to Docker Hub:", fullImageName)
+		pterm.Success.Println("Successfully pushed image:", fullImageName)
 
 		if configs.DeleteAfterPush {
 			pterm.Info.Printf("Deleting local image %s...\n", fullImageName)
@@ -96,6 +92,7 @@ Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker H
 	Example: `
   smurf sdkr push hub myapp:v1
   smurf sdkr push hub myapp:v1 --delete
+  smurf sdkr push registry registry.gitlab.com/acme/app:v1
 `,
 }
 

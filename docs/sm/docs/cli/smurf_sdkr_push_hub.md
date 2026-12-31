@@ -1,12 +1,12 @@
 ## smurf sdkr push hub
 
-Push Docker images to Docker Hub
+Push Docker images to Docker Hub or any other registry
 
 ### Synopsis
 
 
-Push Docker images to Docker Hub.
-Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker Hub authentication, for example:
+Push Docker images to Docker Hub, or to the registry in the image name, such as GitLab or Harbor.
+The login is the one that "docker login" saved. For Docker Hub, DOCKER_USERNAME and DOCKER_PASSWORD come first:
   export DOCKER_USERNAME="your-username"
   export DOCKER_PASSWORD="your-password"
 
@@ -20,6 +20,7 @@ smurf sdkr push hub [IMAGE_NAME[:TAG]] [flags]
 
   smurf sdkr push hub myapp:v1
   smurf sdkr push hub myapp:v1 --delete
+  smurf sdkr push registry registry.gitlab.com/acme/app:v1
 
 ```
 

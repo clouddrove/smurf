@@ -1,10 +1,12 @@
 package docker
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
 	"github.com/distribution/reference"
+	"oras.land/oras-go/v2/registry/remote/auth"
 )
 
 // RegistryHost returns the registry an image reference points to, which is
@@ -23,7 +25,8 @@ func isGoogleRegistry(host string) bool {
 
 // CheckHubImage returns an error when the image belongs to a registry that has
 // its own command, because that registry would receive the Docker Hub
-// credentials. Private registries and localhost are fine.
+// credentials. It is fine after a "docker login" to that registry, and so are
+// private registries and localhost.
 func CheckHubImage(image string) error {
 	host, err := RegistryHost(image)
 	if err != nil {
@@ -42,5 +45,8 @@ func CheckHubImage(image string) error {
 	default:
 		return nil
 	}
-	return fmt.Errorf("%s is on %s, not Docker Hub, so the Docker Hub credentials were not sent there: use %s", image, host, instead)
+	if saved, err := savedLogin(context.Background(), host); err == nil && saved != auth.EmptyCredential {
+		return nil
+	}
+	return fmt.Errorf("%s is on %s, not Docker Hub, so the Docker Hub credentials were not sent there: use %s, or run \"docker login %s\" first", image, host, instead, host)
 }

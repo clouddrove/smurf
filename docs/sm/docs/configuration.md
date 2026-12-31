@@ -65,10 +65,11 @@ sdkr:
 | `cache` | string | Image reference that keeps the build cache in a registry, used by `build`, every `provision-*` command and `smurf deploy` when `--cache` is not passed. |
 | `awsECR` | bool | When `true`, `smurf deploy` pushes to AWS ECR. |
 | `dockerHub` | bool | When `true`, `smurf deploy` pushes to Docker Hub. |
+| `registry` | bool | When `true`, `smurf deploy` pushes to the registry in `imageName`, such as GitLab or Harbor, with the login that `docker login` saved. |
 | `ghcrRepo` | bool | When `true`, `smurf deploy` pushes to GitHub Container Registry. |
 | `gcpRepo` | bool | When `true`, `smurf deploy` pushes to GCP (GCR or Artifact Registry). |
 
-Only one of `awsECR` / `dockerHub` / `ghcrRepo` / `gcpRepo` should be `true` at a time; `smurf deploy` picks the first matching registry in that order and prints a warning.
+Only one of `awsECR` / `dockerHub` / `registry` / `ghcrRepo` / `gcpRepo` should be `true` at a time; `smurf deploy` picks the first matching registry in that order and prints a warning.
 
 ## `selm` section (`SelmConfig`)
 

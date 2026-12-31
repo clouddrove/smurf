@@ -41,7 +41,7 @@ sdkr:
   provisionGcrProjectID / google_application_credentials
   imageName / targetImageTag / dockerfile / cache
   awsAccessKey / awsSecretKey / awsRegion
-  awsECR / dockerHub / ghcrRepo / gcpRepo   # booleans selecting the registry
+  awsECR / dockerHub / registry / ghcrRepo / gcpRepo   # booleans selecting the registry
 selm:
   deployHelm / releaseName / namespace / chartName / fileName / revision
 stf:

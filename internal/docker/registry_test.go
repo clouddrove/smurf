@@ -18,6 +18,7 @@ import (
 )
 
 func TestCheckHubImage(t *testing.T) {
+	t.Setenv("DOCKER_CONFIG", t.TempDir()) // never the logins of this machine
 	for _, image := range []string{"app:v1", "me/app:v1", "docker.io/me/app", "localhost:5055/app:v1", "registry.example.com/app:v1"} {
 		if err := CheckHubImage(image); err != nil {
 			t.Errorf("%s: %v", image, err)

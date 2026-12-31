@@ -15,6 +15,7 @@ import (
 )
 
 func TestCommandsThatMustFail(t *testing.T) {
+	t.Setenv("DOCKER_CONFIG", t.TempDir()) // never the logins of this machine
 	t.Chdir(t.TempDir())
 	for name, tc := range map[string]struct{ args, want string }{
 		"unknown push target":        {"push ecr app:v1", "unknown command"},
