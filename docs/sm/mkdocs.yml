@@ -56,6 +56,9 @@ nav:
   - AI agents: ai-agents.md
   - Changelog: changelog.md
 
+hooks:
+  - hooks.py
+
 plugins:
   - search
   - git-revision-date-localized:

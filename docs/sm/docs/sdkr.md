@@ -1,3 +1,7 @@
+---
+description: Build, scan, tag and push container images with Smurf. Registry build cache, vulnerability gates, and pushes to Docker Hub, GHCR, ECR, ACR and Google Cloud.
+---
+
 # Docker (sdkr)
 
 The `sdkr` subcommand group wraps Docker operations for building, scanning, tagging, and pushing container images to multiple registries.
@@ -244,15 +248,15 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

@@ -1,3 +1,7 @@
+---
+description: Install Smurf in GitHub Actions and use it to build images, deploy Helm charts and run Terraform. Complete workflow examples.
+---
+
 # GitHub Actions
 
 Smurf provides an official [composite GitHub Action](https://github.com/clouddrove/smurf/blob/master/action.yml) that downloads and installs the CLI on `ubuntu`, `macos`, and `windows` runners.
@@ -6,9 +10,9 @@ Smurf provides an official [composite GitHub Action](https://github.com/clouddro
 
 ```yaml
 - name: Setup Smurf
-  uses: clouddrove/smurf@v1.4.0
+  uses: clouddrove/smurf@v1.5.0
   with:
-    version: v1.4.0   # or "latest"
+    version: v1.5.0   # or "latest"
 ```
 
 ### Inputs
@@ -34,15 +38,15 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -69,12 +73,12 @@ jobs:
   helm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Lint
         run: smurf selm lint ./charts/my-app
@@ -109,12 +113,12 @@ jobs:
   terraform:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Init and validate
         run: |
@@ -144,15 +148,15 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -169,9 +173,9 @@ Ensure `smurf.yaml` is committed with the correct registry and Helm settings. Se
 Always pin the action tag and version input in production workflows:
 
 ```yaml
-uses: clouddrove/smurf@v1.4.0
+uses: clouddrove/smurf@v1.5.0
 with:
-  version: v1.4.0
+  version: v1.5.0
 ```
 
 Using `latest` is convenient for development but may introduce breaking changes without notice.

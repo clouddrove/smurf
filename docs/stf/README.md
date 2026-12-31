@@ -26,10 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.1.5
+        uses: clouddrove/smurf@v1.5.0
 
       - name: Smurf stf init
         working-directory: tf

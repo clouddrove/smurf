@@ -1,3 +1,7 @@
+---
+description: Every field of smurf.yaml, with environments for dev and prod, environment variables and credentials.
+---
+
 # smurf.yaml Configuration Reference
 
 `smurf.yaml` is the shared configuration file read by `sdkr`, `selm`, `stf`, and `smurf deploy`. Its structure is defined by the `Config` struct in `configs/types.go`. If a required flag or environment variable is missing at runtime, the command falls back to the matching value in this file.

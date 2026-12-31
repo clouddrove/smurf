@@ -1,3 +1,7 @@
+---
+description: Deploy Helm charts with Smurf. Review a diff first, fail when pods are not ready, see the reason, and roll back. Works with Helm 3 and Helm 4 releases.
+---
+
 # Helm (selm)
 
 The `selm` subcommand group wraps Helm operations for chart management, deployment, and release lifecycle in Kubernetes clusters.
@@ -91,6 +95,9 @@ After an upgrade, Smurf waits until the pods are ready or `--timeout` runs out. 
 
 A slow application may need a longer `--timeout`. `--skip-verify` turns the check off.
 
+!!! warning "An upgrade without values repeats the last ones"
+    If you pass no `--values` and no `--set`, Helm reuses the values of the previous release. After a failed `--set image.tag=v9`, a plain upgrade deploys `v9` again. Pass the values you want on every upgrade, or run `smurf selm diff` first to see the result.
+
 ## diff
 
 Show what an upgrade would change, without changing it. Pass the same chart and values as for the upgrade.
@@ -98,6 +105,10 @@ Show what an upgrade would change, without changing it. Pass the same chart and 
 ```bash
 smurf selm diff [RELEASE] [CHART] [flags]
 ```
+
+![A diff of a Deployment where replicas goes from 1 to 3](img/diff.svg){ .term }
+
+A changed Secret shows which key differs, never its value:
 
 ```console
 $ smurf selm diff my-app ./charts/my-app -n production --set db.password=new
@@ -112,7 +123,7 @@ Secret/my-app-db (namespace production) will be changed
 INFO: 0 to add, 1 to change, 0 to remove
 ```
 
-The values of a Secret are never shown. The number only tells you that a value differs. In other objects, credentials are masked when their name or format gives them away.
+The number only tells you that the value differs. In other objects, credentials are masked when their name or format gives them away.
 
 | Flag | Description |
 |------|-------------|
@@ -285,12 +296,12 @@ jobs:
   helm-deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Lint chart
         run: smurf selm lint ./charts/my-app

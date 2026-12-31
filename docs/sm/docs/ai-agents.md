@@ -1,3 +1,7 @@
+---
+description: Connect AI agents to Smurf through its read-only MCP server, or read its JSON output and exit codes. Agents can inspect and diff, not deploy.
+---
+
 # AI agents and automation
 
 smurf gives scripts and AI agents the same answers it gives people, without anyone parsing terminal text.

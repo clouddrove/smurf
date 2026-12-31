@@ -1,6 +1,10 @@
+---
+description: AI error explanations, provision commands, verbose output and troubleshooting for Smurf.
+---
+
 # Advanced
 
-Advanced topics, optional features, and troubleshooting for Smurf v1.4.0.
+Advanced topics, optional features, and troubleshooting for Smurf v1.5.0.
 
 ## AI-assisted error analysis
 
@@ -89,7 +93,7 @@ Pin the version with a `v` prefix:
 
 ```yaml
 with:
-  version: v1.4.0
+  version: v1.5.0
 ```
 
 ### smurf.yaml not found

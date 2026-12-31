@@ -83,6 +83,14 @@ smurf selm upgrade hello ./chart -n demo --install
 
 `--install` creates the release the first time, so the same command works for every deploy. To see the page, run `kubectl -n demo port-forward service/hello-chart 8080:80` and open <http://localhost:8080>.
 
+Want to see what the next upgrade changes before you run it? `diff` compares it with the release in the cluster and changes nothing:
+
+```bash
+smurf selm diff hello ./chart -n demo --set replicaCount=3
+```
+
+![A diff of the Deployment where replicas goes from 1 to 3](img/diff.svg){ .term }
+
 ## 5. Break it, and roll back
 
 Deploy a tag that does not exist:
