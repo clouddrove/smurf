@@ -9,7 +9,6 @@ import (
 	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
-	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/registry"
 )
 
@@ -27,7 +26,7 @@ func HelmTemplate(releaseName, chartPath, namespace, repoURL string, valuesFiles
 }
 
 func renderTemplate(releaseName, chartPath, namespace, repoURL string, valuesFiles []string) (string, error) {
-	settings := cli.New()
+	settings := newSettings()
 	actionConfig, err := newActionConfig(settings, namespace, false)
 	if err != nil {
 		return "", fmt.Errorf("failed to initialize Helm: %w", err)

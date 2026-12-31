@@ -16,11 +16,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/tools/clientcmd"
 )
 
-// getKubeClient returns the shared Kubernetes clientset, built from the kubeconfig
-// file specified in settings. Initialization runs exactly once via kubeClientOnce,
+// getKubeClient returns the shared Kubernetes clientset, for the same cluster
+// that Helm uses. Initialization runs exactly once via kubeClientOnce,
 // even when called concurrently (e.g. HelmProvision's parallel lint/template/install
 // goroutines, or the upgrade monitor's poll goroutine racing the main goroutine).
 //
@@ -31,7 +30,7 @@ import (
 // transient kubeconfig problem can be fixed by simply re-running the command.
 func getKubeClient() (*kubernetes.Clientset, error) {
 	kubeClientOnce.Do(func() {
-		config, err := clientcmd.BuildConfigFromFlags("", settings.KubeConfig)
+		config, err := settings.RESTClientGetter().ToRESTConfig()
 		if err != nil {
 			pterm.Error.Println("Failed to build Kubernetes configuration: ", err)
 			kubeClientErr = fmt.Errorf("failed to build Kubernetes configuration: %v", err)
@@ -60,7 +59,7 @@ func getKubeClient() (*kubernetes.Clientset, error) {
 // regular command output but would violate the "completion functions never
 // print" rule.
 func ListNamespaces(ctx context.Context) ([]string, error) {
-	config, err := clientcmd.BuildConfigFromFlags("", settings.KubeConfig)
+	config, err := settings.RESTClientGetter().ToRESTConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -328,20 +327,18 @@ func describeFailedResources(namespace, releaseName string) {
 		return
 	}
 
-	podList, err := clientset.CoreV1().Pods(namespace).List(context.Background(), metav1.ListOptions{
-		LabelSelector: fmt.Sprintf("app.kubernetes.io/instance=%s", releaseName),
-	})
+	pods, err := getPods(namespace, releaseName)
 	if err != nil {
 		pterm.Error.Printfln("Failed to list pods for troubleshooting: %v \n", err)
 		return
 	}
 
-	if len(podList.Items) == 0 {
+	if len(pods) == 0 {
 		pterm.Warning.Printfln("No pods found for release '%s', cannot diagnose further.\n", releaseName)
 		return
 	}
 
-	for _, pod := range podList.Items {
+	for _, pod := range pods {
 		status := getKubectlLikeStatus(pod)
 		unhealthy := isPodUnhealthyForUpgrade(&pod) ||
 			pod.Status.Phase == corev1.PodFailed ||
@@ -685,15 +682,13 @@ func printResourcesFromRelease(rel *release.Release) {
 	// Print pods section
 	pterm.DefaultSection.Println("PODS ASSOCIATED WITH THE RELEASE")
 
-	podList, err := clientset.CoreV1().Pods(rel.Namespace).List(context.Background(), metav1.ListOptions{
-		LabelSelector: fmt.Sprintf("app.kubernetes.io/instance=%s", rel.Name),
-	})
+	pods, err := getPods(rel.Namespace, rel.Name)
 	if err != nil {
 		pterm.Error.WithShowLineNumber(false).Printfln("Error listing pods for release '%s': %v", rel.Name, err)
-	} else if len(podList.Items) == 0 {
+	} else if len(pods) == 0 {
 		pterm.Warning.Printf("No pods found for release '%s'\n", rel.Name)
 	} else {
-		for _, pod := range podList.Items {
+		for _, pod := range pods {
 			pterm.DefaultSection.Printf("Pod: %s", pod.Name)
 
 			ready := false

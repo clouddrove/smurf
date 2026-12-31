@@ -78,7 +78,7 @@ The first argument is the name of the release to roll back, and the second is th
 				return errors.New("revision must be a positive integer")
 			}
 
-			if configs.Namespace == "default" && data.Selm.Namespace != "" {
+			if configs.Namespace == "" && data.Selm.Namespace != "" {
 				configs.Namespace = data.Selm.Namespace
 			}
 		}
@@ -110,7 +110,7 @@ The first argument is the name of the release to roll back, and the second is th
 }
 
 func init() {
-	rollbackCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "default", "Namespace of the release")
+	rollbackCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "", "Namespace of the release (default: the one in smurf.yaml, or \"default\")")
 	rollbackCmd.Flags().BoolVar(&configs.Debug, "debug", false, "Enable debug logging")
 	rollbackCmd.Flags().BoolVar(&configs.Force, "force", false, "Force rollback even if there are conflicts")
 	rollbackCmd.Flags().IntVar(&rollbackTimeout, "timeout", 300, "Timeout for the rollback operation in seconds")

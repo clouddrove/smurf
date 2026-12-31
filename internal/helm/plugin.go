@@ -2,6 +2,8 @@ package helm
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/clouddrove/smurf/internal/utils"
@@ -10,6 +12,7 @@ import (
 
 // HelmPluginInstall installs one or more Helm plugins
 func HelmPluginInstall(plugins string) error {
+	var failed []error
 	pluginList := strings.Split(plugins, ",")
 	for _, plugin := range pluginList {
 		plugin = strings.TrimSpace(plugin)
@@ -22,8 +25,7 @@ func HelmPluginInstall(plugins string) error {
 		checkCmd := utils.Command(context.Background(), "helm", "plugin", "list")
 		output, err := checkCmd.CombinedOutput()
 		if err != nil {
-			pterm.Warning.Printfln("Failed to check existing Helm plugins: %v\n", err)
-			continue
+			return fmt.Errorf("failed to list the installed Helm plugins: %w: %s", err, strings.TrimSpace(string(output)))
 		}
 
 		if strings.Contains(string(output), plugin) {
@@ -36,10 +38,10 @@ func HelmPluginInstall(plugins string) error {
 		cmd := utils.Command(context.Background(), "helm", "plugin", "install", plugin)
 		installOutput, err := cmd.CombinedOutput()
 		if err != nil {
-			pterm.Warning.Printfln("Failed to install Helm plugin: %s\nError: %v\nOutput: %s\n", plugin, err, installOutput)
+			failed = append(failed, fmt.Errorf("%s: %w: %s", plugin, err, strings.TrimSpace(string(installOutput))))
 			continue
 		}
 		pterm.Success.Printfln("Helm plugin installed successfully: %s\n", plugin)
 	}
-	return nil
+	return errors.Join(failed...)
 }

@@ -41,7 +41,7 @@ smurf selm diff [RELEASE] [CHART] [flags]
       --ai                    To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --detailed-exitcode     Return exit code 2 when changes are pending (0 = no changes, 1 = error)
   -h, --help                  help for diff
-  -n, --namespace string      Specify the namespace of the release (default "default")
+  -n, --namespace string      Namespace of the release (default: the one in smurf.yaml, or "default")
   -o, --output string         output format (table|json) (default "table")
       --repo-url string       Helm repository URL
       --set strings           Set values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)

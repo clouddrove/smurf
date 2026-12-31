@@ -32,7 +32,7 @@ smurf selm rollback [RELEASE] [REVISION] [flags]
       --force              Force rollback even if there are conflicts
   -h, --help               help for rollback
       --history-max int    Limit the maximum number of revisions saved per release (default 10)
-  -n, --namespace string   Namespace of the release (default "default")
+  -n, --namespace string   Namespace of the release (default: the one in smurf.yaml, or "default")
       --timeout int        Timeout for the rollback operation in seconds (default 300)
       --wait               Wait until all resources are rolled back successfully (default true)
 ```

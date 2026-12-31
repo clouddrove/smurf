@@ -1,7 +1,6 @@
 package selm
 
 import (
-	"cmp"
 	"os"
 
 	"github.com/clouddrove/smurf/configs"
@@ -39,7 +38,7 @@ kubectl does not appear. Helm hooks and the crds directory of a chart are left o
 				return err
 			}
 			report, err = helm.DiffRelease(cmd.Context(), helm.DiffOptions{
-				Release: releaseName, Chart: chartPath, Namespace: cmp.Or(configs.Namespace, "default"),
+				Release: releaseName, Chart: chartPath, Namespace: configs.Namespace,
 				ValuesFiles: configs.File, Set: configs.Set, SetLiteral: configs.SetLiteral,
 				RepoURL: RepoURL, Version: Version,
 			})
@@ -89,7 +88,7 @@ func init() {
 	diffCmd.Flags().StringSliceVar(&configs.Set, "set", []string{}, "Set values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)")
 	diffCmd.Flags().StringSliceVar(&configs.SetLiteral, "set-literal", []string{}, "Set literal values on the command line (values are always treated as strings)")
 	diffCmd.Flags().StringSliceVarP(&configs.File, "values", "f", []string{}, "Specify values in a YAML file (can specify multiple)")
-	diffCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "default", "Specify the namespace of the release")
+	diffCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "", "Namespace of the release (default: the one in smurf.yaml, or \"default\")")
 	diffCmd.Flags().StringVar(&RepoURL, "repo-url", "", "Helm repository URL")
 	diffCmd.Flags().StringVar(&Version, "version", "", "Helm chart version")
 	diffCmd.Flags().BoolVar(&diffDetailedExitCode, "detailed-exitcode", false, "Return exit code 2 when changes are pending (0 = no changes, 1 = error)")

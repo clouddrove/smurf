@@ -14,8 +14,9 @@ import (
 var uninstallCmd = &cobra.Command{
 	Use:   "uninstall [NAME]",
 	Short: "Uninstall a Helm release and all its resources",
-	Long: `This command uninstalls a Helm release and ensures all associated Kubernetes resources
-are properly deleted. It automatically handles cleanup of remaining resources.`,
+	Long: `Uninstall a Helm release with the Kubernetes objects it installed. Objects with the
+annotation "helm.sh/resource-policy: keep" stay in the cluster. A release that does
+not exist is an error, unless you pass --ignore-not-found.`,
 	Args:         cobra.MaximumNArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -53,15 +54,17 @@ are properly deleted. It automatically handles cleanup of remaining resources.`,
 		// Get flags
 		timeout, _ := cmd.Flags().GetDuration("timeout")
 		disableHooks, _ := cmd.Flags().GetBool("no-hooks")
+		ignoreNotFound, _ := cmd.Flags().GetBool("ignore-not-found")
 		cascade, _ := cmd.Flags().GetString("cascade")
 
 		// Configure uninstall options
 		opts := helm.UninstallOptions{
-			ReleaseName:  releaseName,
-			Namespace:    configs.Namespace,
-			Timeout:      timeout,
-			DisableHooks: disableHooks,
-			Cascade:      cascade,
+			ReleaseName:    releaseName,
+			Namespace:      configs.Namespace,
+			Timeout:        timeout,
+			DisableHooks:   disableHooks,
+			IgnoreNotFound: ignoreNotFound,
+			Cascade:        cascade,
 		}
 
 		err := helm.HelmUninstall(opts, useAI)
@@ -86,6 +89,7 @@ func init() {
 	uninstallCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "", "Namespace of the release")
 	uninstallCmd.Flags().Duration("timeout", 10*time.Minute, "Time to wait for deletion")
 	uninstallCmd.Flags().Bool("no-hooks", false, "Prevent hooks from running during uninstall")
+	uninstallCmd.Flags().Bool("ignore-not-found", false, "Succeed when the release does not exist")
 	uninstallCmd.Flags().String("cascade", "background", "Delete cascading policy (background, foreground, orphan)")
 	uninstallCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 

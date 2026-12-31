@@ -2,6 +2,7 @@
 package selm
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/clouddrove/smurf/configs"
@@ -22,19 +23,7 @@ var historyCmd = &cobra.Command{
 		}
 
 		releaseName := args[0]
-		namespace := configs.Namespace
-
-		if namespace == "" {
-			data, err := configs.LoadConfig(configs.FileName)
-			if err != nil {
-				return err
-			}
-			namespace = data.Selm.Namespace
-		}
-
-		if namespace == "" {
-			namespace = "default"
-		}
+		namespace := cmp.Or(configs.Namespace, "default")
 
 		max, err := cmd.Flags().GetInt("max")
 		if err != nil {

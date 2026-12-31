@@ -6,7 +6,6 @@ import (
 
 	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/cli"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -20,7 +19,7 @@ func HelmReleaseExists(releaseName, namespace string, debug, useAI bool) (bool, 
 		pterm.Printf("Release: %s, Namespace: %s\n", releaseName, namespace)
 	}
 
-	settings := cli.New()
+	settings := newSettings()
 	settings.SetNamespace(namespace)
 
 	actionConfig, err := newActionConfig(settings, namespace, debug)

@@ -96,17 +96,16 @@ func ListReleaseNames(namespace string, timeout time.Duration) ([]string, error)
 }
 
 func printOutput(releases []*release.Release, format, namespace string) error {
-	if len(releases) == 0 {
-		printNoReleasesFound(namespace)
-		return nil
-	}
-
 	switch format {
 	case "json":
 		return printJSON(convertToElements(releases))
 	case "yaml":
 		return printYAML(convertToElements(releases))
 	default:
+		if len(releases) == 0 {
+			printNoReleasesFound(namespace)
+			return nil
+		}
 		printTable(releases)
 	}
 	return nil
@@ -169,7 +168,7 @@ func printTable(releases []*release.Release) {
 }
 
 func convertToElements(releases []*release.Release) []map[string]interface{} {
-	var elements []map[string]interface{}
+	elements := []map[string]interface{}{}
 	for _, r := range releases {
 		elements = append(elements, map[string]interface{}{
 			"name":        r.Name,
