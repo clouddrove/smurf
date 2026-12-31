@@ -34,6 +34,14 @@ RUN curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -o trivy.tar.gz
     echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c - && \
     tar -xzf trivy.tar.gz -C /out/bin trivy
 
+# Decrypts values files. Checksum from the published sops-v3.13.3.checksums.txt.
+ARG SOPS_VERSION=3.13.3
+ARG SOPS_SHA256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+RUN curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -o /out/bin/sops \
+      "https://github.com/getsops/sops/releases/download/v${SOPS_VERSION}/sops-v${SOPS_VERSION}.linux.amd64" && \
+    echo "${SOPS_SHA256}  /out/bin/sops" | sha256sum -c - && \
+    chmod 755 /out/bin/sops
+
 # gcloud, and the plugin that logs in to GKE clusters. Left out, because smurf
 # never uses them: a second Python (gcloud takes the one of Alpine), gsutil, bq,
 # compiled Python files, and the backup that installing a component makes.

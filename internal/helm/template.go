@@ -2,11 +2,9 @@ package helm
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/clouddrove/smurf/internal/ai"
-	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/registry"
 )
@@ -16,7 +14,6 @@ import (
 func HelmTemplate(releaseName, chartPath, namespace, repoURL string, valuesFiles []string, useAI bool) error {
 	manifest, err := renderTemplate(releaseName, chartPath, namespace, repoURL, valuesFiles)
 	if err != nil {
-		pterm.Error.WithWriter(os.Stderr).Printfln("%v", err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}

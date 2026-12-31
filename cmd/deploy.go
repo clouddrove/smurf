@@ -171,8 +171,10 @@ func deployInputs(cfg *configs.Config) []string {
 		return paths
 	}
 	chart := cfg.Selm.ChartName
-	if values, err := getValuesFilePath(cfg.Selm, chart); err == nil {
-		paths = append(paths, values)
+	for _, name := range append([]string{cfg.Selm.FileName}, cfg.Selm.ValuesFiles...) {
+		if values, err := findValuesFile(name, chart); err == nil {
+			paths = append(paths, values)
+		}
 	}
 	if info, err := os.Stat(chart); err != nil || !info.IsDir() {
 		return paths // from a repository
@@ -487,12 +489,15 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		return errors.New("release name or chart path missing in config")
 	}
 
-	valuesFilePath, err := getValuesFilePath(data.Selm, chartPath)
+	valuesFilePath, valuesFiles, err := helmValues(data.Selm)
 	if err != nil {
 		return err
 	}
 
-	if imageRepo != "" && imageTag != "" {
+	setLiteral := configs.SetLiteral
+	if imageRepo != "" && imageTag != "" && helm.EncryptedValues(valuesFilePath) {
+		setLiteral = append(setLiteral, imageSettings(imageRepo, imageTag)...)
+	} else if imageRepo != "" && imageTag != "" {
 		if err := updateValuesYamlFile(valuesFilePath, imageRepo, imageTag); err != nil {
 			return fmt.Errorf("failed to update values.yaml: %v", err)
 		}
@@ -500,7 +505,6 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 	}
 
 	timeoutDuration := timeout
-	valuesFiles := helmValuesFiles(chartPath, valuesFilePath)
 
 	exists, err := helm.HelmReleaseExists(releaseName, namespace, configs.Debug)
 	if err != nil {
@@ -518,7 +522,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 			data.Selm.Atomic,
 			configs.Debug,
 			configs.Set,
-			configs.SetLiteral,
+			setLiteral,
 			"",
 			"",
 			true,
@@ -533,7 +537,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		namespace,
 		configs.Set,
 		valuesFiles,
-		configs.SetLiteral,
+		setLiteral,
 		true,
 		data.Selm.Atomic,
 		timeoutDuration,
@@ -548,14 +552,29 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 	)
 }
 
-// helmValuesFiles returns the values files to pass to Helm. Helm reads the
-// chart's own values.yaml by itself; any other file, such as selm.fileName, has
-// to be passed or the image just written into it is never deployed.
-func helmValuesFiles(chartPath, valuesFilePath string) []string {
-	if filepath.Clean(valuesFilePath) == filepath.Join(chartPath, "values.yaml") {
-		return configs.File
+// helmValues returns the values file that gets the image, and all files to pass
+// to Helm. Helm reads the chart's own values.yaml by itself; any other file, such
+// as selm.fileName, has to be passed or the image in it is never deployed.
+func helmValues(selm configs.SelmConfig) (main string, files []string, err error) {
+	main, err = findValuesFile(selm.FileName, selm.ChartName)
+	if err != nil {
+		return "", nil, err
 	}
-	return append([]string{valuesFilePath}, configs.File...)
+	if filepath.Clean(main) != filepath.Join(selm.ChartName, "values.yaml") || helm.EncryptedValues(main) {
+		files = append(files, main)
+	}
+	for _, name := range selm.ValuesFiles {
+		path, err := findValuesFile(name, selm.ChartName)
+		if err != nil {
+			return "", nil, err
+		}
+		files = append(files, path)
+	}
+	return main, append(files, configs.File...), nil
+}
+
+func imageSettings(repo, tag string) []string {
+	return []string{"image.repository=" + repo, "image.tag=" + tag}
 }
 
 // updateValuesYamlFile sets image.repository and image.tag in a values file.
@@ -687,9 +706,9 @@ func mapEntry(mapping *yaml.Node, name string) (key, value *yaml.Node) {
 	return nil, nil
 }
 
-// getValuesFilePath finds selm.fileName, or the values.yaml of the chart.
-func getValuesFilePath(selmConfig configs.SelmConfig, chartPath string) (string, error) {
-	name := selmConfig.FileName
+// findValuesFile finds a values file of smurf.yaml, or without a name the
+// values.yaml of the chart.
+func findValuesFile(name, chartPath string) (string, error) {
 	var candidates []string
 	if name == "" {
 		name = "values.yaml"

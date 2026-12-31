@@ -14,7 +14,6 @@ import (
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/strvals"
@@ -244,7 +243,7 @@ func loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues []strin
 		if _, err := os.Stat(path); err != nil {
 			return nil, fmt.Errorf("values file not found: %s", path)
 		}
-		current, err := common.ReadValuesFile(path)
+		current, err := readValues(path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read %s: %w", path, err)
 		}

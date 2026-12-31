@@ -78,6 +78,7 @@ Only one of `awsECR` / `dockerHub` / `ghcrRepo` / `gcpRepo` should be `true` at 
 | `releaseName` | string | Helm release name used by `smurf deploy` (defaults to the chart's base name if empty). |
 | `namespace` | string | Kubernetes namespace for the release (defaults to `default` if empty). |
 | `chartName` | string | Path to the Helm chart to install/upgrade. |
+| `valuesFiles` | list | More values files, applied after `fileName` in this order, such as one [encrypted with SOPS](selm.md#encrypted-values). |
 | `fileName` | string | Path to a values file to apply; if empty, `smurf deploy` uses the `values.yaml` inside the chart, or else the one next to it. |
 | `atomic` | bool | When `true`, `smurf deploy` rolls back a Helm upgrade that fails, and removes an installation that fails. |
 | `revision` | int | Revision number used as the fallback for `smurf selm rollback` when no `[REVISION]` argument is given. Not string-interpolated (it is an integer field). |
@@ -150,7 +151,7 @@ smurf deploy --env prod        # namespace prod, values-prod.yaml
 - `vars` is merged by name. `vars: {}` removes the variables of the base.
 - Without `--env` and `SMURF_ENV`, the base sections are used and `environments` is ignored.
 - An unknown name, or a misspelled field in the chosen environment, is an error. smurf never falls back to the base silently.
-- With an environment chosen, `selm` commands use its namespace and its `fileName`, even if the release and chart are arguments. `--namespace` and `--values` win over them. Without an environment, `fileName` is read only by `smurf deploy`.
+- With an environment chosen, `selm` commands use its namespace and its `fileName` and `valuesFiles`, even if the release and chart are arguments. `--namespace` and `--values` win over them. Without an environment, they are read only by `smurf deploy`.
 - Environments do not select a Terraform workspace or a backend. Use one directory per environment, or `stf init --reconfigure --backend-config`, to keep their states apart.
 
 !!! warning
