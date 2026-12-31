@@ -2,6 +2,18 @@
 
 All notable changes to Smurf are documented here. For the full commit history, see the [GitHub repository](https://github.com/clouddrove/smurf).
 
+## v1.4.1 (2026-12-31)
+
+### Security
+
+These commands printed secrets, also in CI logs. If you ran one of them with secrets, change those secrets:
+
+- `stf output` and `stf provision` printed the values of sensitive outputs
+- `stf show` printed the values of sensitive outputs and attributes
+- `selm provision` printed the rendered chart with its Secrets
+- `selm install` and `selm upgrade` with `--debug` printed the values of `--set` and `--set-literal`
+- `selm install` and `selm upgrade` quoted part of a `--set` value that contains a comma in the error
+
 ## v1.4.0 (2026-12-30)
 
 Two checks are stricter, so a pipeline that passed by mistake can now fail: `selm upgrade` waits for its pods, and `selm lint` fails on a broken chart.

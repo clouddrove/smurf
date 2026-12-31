@@ -83,7 +83,7 @@ jobs:
           cd rel
           tar -xzf "smurf-${TAG}-linux-amd64.tar.gz"
           ./smurf version
-          ./smurf version | grep -Eq "^Version: +${TAG}$" || {
+          ./smurf version | grep -E "^Version: +${TAG}$" >/dev/null || {
             echo "published binary does not report the tag it was released under"
             ./smurf version; exit 1; }
           ./smurf --help >/dev/null
@@ -126,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --entrypoint smurf "ghcr.io/${{ github.repository }}:${TAG}" version \
-            | grep -Eq "^Version: +${TAG}$" || {
+            | grep -E "^Version: +${TAG}$" >/dev/null || {
               echo "image reports a different version than the tag it was published under"
               docker run --rm --entrypoint smurf "ghcr.io/${{ github.repository }}:${TAG}" version
               exit 1; }
@@ -183,7 +183,7 @@ jobs:
           set -euo pipefail
           command -v smurf
           smurf version
-          smurf version | grep -Eq "^Version: +${TAG}$" || {
+          smurf version | grep -E "^Version: +${TAG}$" >/dev/null || {
             echo "the action installed a different version than requested"; smurf version; exit 1; }
           smurf sdkr --help >/dev/null
           smurf selm --help >/dev/null

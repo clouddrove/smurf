@@ -216,6 +216,56 @@ func searchResourceInModules(modules []*tfjson.StateModule, resourceAddr string)
 	return nil
 }
 
+// visibleAttributes returns the attributes of a resource with the sensitive ones
+// hidden. If the marks cannot be read, everything is hidden.
+func visibleAttributes(resource *tfjson.StateResource) map[string]interface{} {
+	var marks interface{}
+	if len(resource.SensitiveValues) > 0 {
+		if err := json.Unmarshal(resource.SensitiveValues, &marks); err != nil {
+			marks = true
+		}
+	}
+	visible := make(map[string]interface{}, len(resource.AttributeValues))
+	for key, value := range resource.AttributeValues {
+		visible[key] = maskSensitive(value, childMark(marks, key))
+	}
+	return visible
+}
+
+func childMark(marks interface{}, key string) interface{} {
+	if m, ok := marks.(map[string]interface{}); ok {
+		return m[key]
+	}
+	return marks
+}
+
+// maskSensitive hides the parts of value that marks flags. Terraform gives marks
+// the shape of the value, with true in place of each sensitive part.
+func maskSensitive(value, marks interface{}) interface{} {
+	if marks == true {
+		return sensitiveHidden
+	}
+	switch v := value.(type) {
+	case map[string]interface{}:
+		masked := make(map[string]interface{}, len(v))
+		for key, item := range v {
+			masked[key] = maskSensitive(item, childMark(marks, key))
+		}
+		return masked
+	case []interface{}:
+		list, _ := marks.([]interface{})
+		masked := make([]interface{}, len(v))
+		for i, item := range v {
+			if i < len(list) {
+				item = maskSensitive(item, list[i])
+			}
+			masked[i] = item
+		}
+		return masked
+	}
+	return value
+}
+
 // Helper function to print state in human-readable format
 func printStateHumanReadable(state *tfjson.State) {
 	if state == nil || state.Values == nil {
@@ -232,7 +282,7 @@ func printStateHumanReadable(state *tfjson.State) {
 	if len(state.Values.Outputs) > 0 {
 		pterm.DefaultSection.Println("Outputs")
 		for name, output := range state.Values.Outputs {
-			pterm.Printf("  %s = %v\n", pterm.FgYellow.Sprint(name), output.Value)
+			pterm.Printf("  %s = %v\n", pterm.FgYellow.Sprint(name), maskSensitive(output.Value, output.Sensitive))
 		}
 	}
 }
@@ -242,15 +292,16 @@ func printResourcesFromModule(module *tfjson.StateModule, indent int) {
 	indentStr := strings.Repeat("  ", indent)
 
 	for _, resource := range module.Resources {
+		attributes := visibleAttributes(resource)
 		pterm.Printf("%s%s\n", indentStr, pterm.FgCyan.Sprint(resource.Address))
 		pterm.Printf("%s  Type: %s\n", indentStr, resource.Type)
 		pterm.Printf("%s  Provider: %s\n", indentStr, resource.ProviderName)
 
 		// Print important attributes
-		if id, ok := resource.AttributeValues["id"]; ok {
+		if id, ok := attributes["id"]; ok {
 			pterm.Printf("%s  ID: %v\n", indentStr, id)
 		}
-		if arn, ok := resource.AttributeValues["arn"]; ok {
+		if arn, ok := attributes["arn"]; ok {
 			pterm.Printf("%s  ARN: %v\n", indentStr, arn)
 		}
 		pterm.Println()
@@ -270,8 +321,8 @@ func printResourceHumanReadable(resource *tfjson.StateResource) {
 
 	pterm.Println()
 	pterm.DefaultSection.Println("Attributes")
-	for key, value := range resource.AttributeValues {
-		// Skip sensitive values or very long values for readability
+	for key, value := range visibleAttributes(resource) {
+		// Shorten very long values for readability
 		valueStr := fmt.Sprintf("%v", value)
 		if len(valueStr) > 100 {
 			valueStr = valueStr[:97] + "..."
