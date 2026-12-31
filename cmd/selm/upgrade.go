@@ -233,5 +233,6 @@ func init() {
 	upgradeCmd.ValidArgsFunction = completeReleaseNames
 	_ = upgradeCmd.RegisterFlagCompletionFunc("namespace", completeNamespaces)
 
+	addKustomize(upgradeCmd)
 	selmCmd.AddCommand(upgradeCmd)
 }

@@ -84,5 +84,6 @@ func init() {
 
 	_ = templateCmd.RegisterFlagCompletionFunc("namespace", completeNamespaces)
 
+	addKustomize(templateCmd)
 	selmCmd.AddCommand(templateCmd)
 }

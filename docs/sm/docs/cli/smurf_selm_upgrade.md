@@ -54,6 +54,7 @@ smurf selm upgrade [NAME] [CHART] [flags]
   -h, --help                  help for upgrade
       --history-max int       Limit the maximum number of revisions saved per release (default 10)
       --install               Install the chart if it is not already installed
+      --kustomize string      Directory of a Kustomize component that changes what the chart renders
   -n, --namespace string      Namespace of the release (default: the one in smurf.yaml, or "default")
   -o, --output string         output format (table|json) (default "table")
       --repo-url string       Helm repository URL

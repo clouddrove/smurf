@@ -106,6 +106,8 @@ type SelmConfig struct {
 	ValuesFiles []string `yaml:"valuesFiles"`
 	Revision    int      `yaml:"revision"`
 	Atomic      bool     `yaml:"atomic"`
+	// Kustomize is the directory of a component that changes the rendered chart.
+	Kustomize string `yaml:"kustomize"`
 }
 
 // types for STF in the config file

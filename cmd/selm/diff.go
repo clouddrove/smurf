@@ -90,7 +90,7 @@ func compareRelease(ctx context.Context, args []string) (*helm.DiffReport, error
 	report, err := helm.DiffRelease(ctx, helm.DiffOptions{
 		Release: releaseName, Chart: chartPath, Namespace: configs.Namespace,
 		ValuesFiles: configs.File, Set: configs.Set, SetLiteral: configs.SetLiteral,
-		RepoURL: RepoURL, Version: Version,
+		RepoURL: RepoURL, Version: Version, Kustomize: helm.Kustomize,
 	})
 	if err != nil {
 		return nil, err
@@ -131,5 +131,6 @@ func init() {
 	diffCmd.ValidArgsFunction = completeReleaseNames
 	_ = diffCmd.RegisterFlagCompletionFunc("namespace", completeNamespaces)
 
+	addKustomize(diffCmd)
 	selmCmd.AddCommand(diffCmd)
 }

@@ -176,6 +176,9 @@ func deployInputs(cfg *configs.Config) []string {
 			paths = append(paths, values)
 		}
 	}
+	if cfg.Selm.Kustomize != "" {
+		paths = append(paths, cfg.Selm.Kustomize)
+	}
 	if info, err := os.Stat(chart); err != nil || !info.IsDir() {
 		return paths // from a repository
 	}
@@ -494,6 +497,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		return err
 	}
 
+	helm.Kustomize = data.Selm.Kustomize
 	setLiteral := configs.SetLiteral
 	if imageRepo != "" && imageTag != "" && helm.EncryptedValues(valuesFilePath) {
 		setLiteral = append(setLiteral, imageSettings(imageRepo, imageTag)...)

@@ -51,7 +51,7 @@ func previewRelease(ctx context.Context, cfg *configs.Config, image []string) (*
 	}
 	changes, err := helm.DiffRelease(ctx, helm.DiffOptions{
 		Release: release, Chart: cfg.Selm.ChartName, Namespace: namespace,
-		ValuesFiles: values, SetLiteral: image,
+		ValuesFiles: values, SetLiteral: image, Kustomize: cfg.Selm.Kustomize,
 	})
 	if err != nil {
 		return nil, err

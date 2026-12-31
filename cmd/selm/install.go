@@ -138,5 +138,6 @@ func init() {
 
 	_ = installCmd.RegisterFlagCompletionFunc("namespace", completeNamespaces)
 
+	addKustomize(installCmd)
 	selmCmd.AddCommand(installCmd)
 }

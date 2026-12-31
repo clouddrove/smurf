@@ -45,6 +45,7 @@ smurf selm diff [RELEASE] [CHART] [flags]
       --comment               Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)
       --detailed-exitcode     Return exit code 2 when changes are pending (0 = no changes, 1 = error)
   -h, --help                  help for diff
+      --kustomize string      Directory of a Kustomize component that changes what the chart renders
   -n, --namespace string      Namespace of the release (default: the one in smurf.yaml, or "default")
   -o, --output string         output format (table|json) (default "table")
       --repo-url string       Helm repository URL
