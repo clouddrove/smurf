@@ -54,6 +54,8 @@ func HelmInstall(
 	client.ServerSideApply = false // as Helm 3 does, so it can manage the release too
 	client.Timeout = duration
 	client.CreateNamespace = true
+	client.PostRenderer = patchedBy(Kustomize)
+	client.PostRenderStrategy = action.PostRenderStrategyNoHooks
 
 	fmt.Printf("📊 Loading chart '%s'...\n", chartRef)
 	chartObj, err := LoadChart(chartRef, repoURL, version, settings)

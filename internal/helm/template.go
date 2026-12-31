@@ -34,6 +34,8 @@ func renderTemplate(releaseName, chartPath, namespace, repoURL string, valuesFil
 	client.Namespace = namespace
 	client.Replace = true
 	client.RepoURL = repoURL
+	client.PostRenderer = patchedBy(Kustomize)
+	client.PostRenderStrategy = action.PostRenderStrategyNoHooks
 
 	if registry.IsOCI(chartPath) {
 		ociClient, err := newOCIClient(settings)

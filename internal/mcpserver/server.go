@@ -63,6 +63,7 @@ type diffInput struct {
 	SetLiteral  []string `json:"set_literal,omitempty" jsonschema:"overrides whose value is always a string, each as key=value"`
 	RepoURL     string   `json:"repo_url,omitempty" jsonschema:"chart repository URL"`
 	Version     string   `json:"version,omitempty" jsonschema:"chart version"`
+	Kustomize   string   `json:"kustomize,omitempty" jsonschema:"directory of a Kustomize component that the upgrade uses"`
 }
 
 type diffOutput struct {
@@ -121,7 +122,7 @@ func New(version string) *mcp.Server {
 			report, err := helm.DiffRelease(ctx, helm.DiffOptions{
 				Release: in.Release, Chart: in.Chart, Namespace: in.Namespace,
 				ValuesFiles: in.ValuesFiles, Set: in.Set, SetLiteral: in.SetLiteral,
-				RepoURL: in.RepoURL, Version: in.Version,
+				RepoURL: in.RepoURL, Version: in.Version, Kustomize: in.Kustomize,
 			})
 			if err != nil {
 				return diffOutput{}, err

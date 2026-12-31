@@ -100,6 +100,8 @@ func HelmUpgrade(
 	client.DisableHooks = false // Ensure hooks run
 	client.ResetValues = false
 	client.ReuseValues = false
+	client.PostRenderer = patchedBy(Kustomize)
+	client.PostRenderStrategy = action.PostRenderStrategyNoHooks
 
 	// Start upgrade
 	fmt.Printf("🚀 Starting upgrade for release '%s'...\n", releaseName)

@@ -42,6 +42,7 @@ type DiffOptions struct {
 	ValuesFiles               []string
 	Set, SetLiteral           []string
 	RepoURL, Version          string
+	Kustomize                 string // see the variable of this name
 }
 
 // DiffReport describes what an upgrade would change. It never holds the value
@@ -101,6 +102,8 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 	case errors.Is(err, driver.ErrReleaseNotFound):
 		client := action.NewInstall(cfg)
 		client.DryRunStrategy = action.DryRunServer
+		client.PostRenderer = patchedBy(opts.Kustomize)
+		client.PostRenderStrategy = action.PostRenderStrategyNoHooks
 		client.ReleaseName = opts.Release
 		client.Namespace = opts.Namespace
 		next, err = client.RunWithContext(ctx, chart, vals)
@@ -124,6 +127,8 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 
 		client := action.NewUpgrade(cfg)
 		client.DryRunStrategy = action.DryRunServer
+		client.PostRenderer = patchedBy(opts.Kustomize)
+		client.PostRenderStrategy = action.PostRenderStrategyNoHooks
 		client.Namespace = opts.Namespace
 		next, err = client.RunWithContext(ctx, opts.Release, chart, vals)
 	}

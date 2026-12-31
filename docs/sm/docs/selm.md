@@ -128,6 +128,29 @@ selm:
 - `diff` masks what a chart puts in a Secret. If your chart puts a secret into something else, such as a variable of a Deployment, it is visible in `diff`, in `template` and in the cluster.
 - The MCP server does not decrypt, so an AI agent cannot read these values.
 
+## Kustomize patches
+
+When a chart has no value for what you need, or is not yours, change its output with a [Kustomize component](https://kubectl.docs.kubernetes.io/guides/config_management/components/):
+
+```yaml title="patches/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: web}
+    patch: |
+      - {op: add, path: /spec/template/spec/priorityClassName, value: high}
+```
+
+```bash
+smurf selm diff web ./chart -n prod --kustomize patches
+smurf selm upgrade web ./chart -n prod --kustomize patches
+```
+
+- `install`, `upgrade`, `diff` and `template` take `--kustomize`. For `smurf deploy`, set `selm.kustomize` in `smurf.yaml`. An [environment](configuration.md#environments) can have its own.
+- The result is still a Helm release, with its history and rollback. Nothing else has to be installed.
+- `kind` must be `Component`, not `Kustomization`. Helm hooks are not patched, as with Helm 3.
+- Pass `--kustomize` on every upgrade. One without it removes the patches.
+
 ## diff
 
 Show what an upgrade would change, without changing it. Pass the same chart and values as for the upgrade.

@@ -26,6 +26,7 @@ smurf selm template my-release ./mychart -n my-namespace -f values.yaml
 ```
       --ai                   To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
   -h, --help                 help for template
+      --kustomize string     Directory of a Kustomize component that changes what the chart renders
   -n, --namespace string     Specify the namespace to template the Helm chart
   -r, --repo string          Specify Helm chart repository URL
   -f, --values stringArray   Specify values in a YAML file
