@@ -22,7 +22,7 @@ func TestChangedDirs(t *testing.T) {
 	})
 	put := func(path string) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil { // #nosec G703 -- fixed test input
 			t.Fatal(err)
 		}
 	}

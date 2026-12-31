@@ -64,7 +64,7 @@ func inputs(dir string, varFiles []string) []string {
 			if !strings.HasSuffix(e.Name(), ".tf") && !strings.HasSuffix(e.Name(), ".tf.json") {
 				continue
 			}
-			body, err := os.ReadFile(full) // #nosec G304 -- Terraform files of the chosen directory
+			body, err := os.ReadFile(full) // #nosec G304 G703 -- Terraform files of the chosen directory
 			if err != nil {
 				continue
 			}
