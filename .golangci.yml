@@ -1,8 +1,20 @@
 # golangci-lint v2 config. The v2 default set already runs errcheck, govet,
 # staticcheck, ineffassign, and unused; add gosec for security findings.
-# The lint workflow runs only on PRs with only-new-issues, so legacy findings
-# in existing files do not block — only newly introduced issues do.
 version: "2"
 linters:
   enable:
     - gosec
+  settings:
+    gosec:
+      excludes:
+        - G104 # unhandled errors, which errcheck reports already
+    errcheck:
+      # Nothing useful can be done when printing to the terminal fails.
+      exclude-functions:
+        - (github.com/pterm/pterm.TablePrinter).Render
+        - (github.com/pterm/pterm.BigTextPrinter).Render
+        - (*github.com/pterm/pterm.SpinnerPrinter).Stop
+        - (*github.com/fatih/color.Color).Fprint
+  exclusions:
+    presets:
+      - std-error-handling # Close, Flush, Fprint and the like

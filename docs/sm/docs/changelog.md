@@ -58,6 +58,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `chartName: charts/app` works on the first deploy, without `./` in front
 - `selm repo add` stores a changed login, `selm pull` honors `--devel` and `--prov`, and `selm create` accepts a path
 - `selm plugin install --verify=false` installs plugins from Git repositories with Helm 4
+- Pushing to Google registries works with the login of the machine on Google Cloud, such as in Cloud Build or GKE
 - The GitHub Action works on Windows and in containers without sudo, and leaves the files of your checkout alone
 - `sdkr push` and `provision-*` use credentials from `smurf.yaml` when the image is an argument
 - `sdkr scan` shows why trivy failed in every output format, and `stf validate` shows errors that have only a summary

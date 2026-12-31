@@ -173,7 +173,7 @@ func buildPlanOptions(dir string, vars []string, varFiles []string, targets []st
 	opts := []tfexec.PlanOption{}
 
 	if state != "" {
-		opts = append(opts, tfexec.State(state))
+		opts = append(opts, tfexec.State(state)) //nolint:staticcheck // behind the --state flag, which people still use
 	}
 
 	for _, v := range vars {
@@ -202,7 +202,7 @@ func buildApplyOptions(lock bool, planOrDir string, state string, targets []stri
 	}
 
 	if state != "" {
-		opts = append(opts, tfexec.State(state))
+		opts = append(opts, tfexec.State(state)) //nolint:staticcheck // behind the --state flag, which people still use
 	}
 
 	for _, t := range targets {
@@ -244,7 +244,7 @@ func showPlan(tf *tfexec.Terraform, planFile string, useAI bool) (*tfjson.Plan, 
 		Writer: os.Stdout,
 	}
 
-	writer.Write([]byte(colorizeNoChanges(string(planDetail))))
+	_, _ = writer.Write([]byte(colorizeNoChanges(string(planDetail))))
 
 	show, err := tf.ShowPlanFile(context.Background(), planFile)
 	if err != nil {
@@ -278,7 +278,7 @@ func summarizeChanges(show *tfjson.Plan) {
 func askForApproval() bool {
 	var input string
 	fmt.Print("\nDo you want to perform these actions? Only 'yes' will be accepted to approve.\nEnter a value: ")
-	fmt.Scanln(&input)
+	_, _ = fmt.Scanln(&input) // no answer is a no
 	fmt.Println()
 	return input == "yes"
 }

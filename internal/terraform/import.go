@@ -35,7 +35,7 @@ func Import(address, id, dir string, vars, varFiles []string,
 	// Handle state file
 	if state != "" {
 		Info("Using custom state file: %s", state)
-		importOptions = append(importOptions, tfexec.State(state))
+		importOptions = append(importOptions, tfexec.State(state)) //nolint:staticcheck // behind the --state flag, which people still use
 	}
 
 	// Handle config directory

@@ -111,19 +111,6 @@ func logDetailedError(operation string, err error, namespace, releaseName string
 	describeFailedResources(namespace, releaseName)
 }
 
-// debugLog prints a debug log message to the console.
-// This function is used for debugging purposes to print additional information during execution
-func debugLog(format string, v ...interface{}) {
-	pterm.Debug.Printf(format, v...)
-}
-
-// logOperation prints consistent operation logs with timing
-func logOperation(debug bool, operation string, args ...interface{}) {
-	if debug {
-		pterm.Info.Printf("[%s] %s\n", time.Now().Format("15:04:05.000"), fmt.Sprintf(operation, args...))
-	}
-}
-
 func ensureNamespace(namespace string, create bool) error {
 	clientset, err := getKubeClient()
 	if err != nil {
@@ -169,46 +156,6 @@ func mergeMaps(a, b map[string]interface{}) map[string]interface{} {
 		out[k] = v
 	}
 	return out
-}
-
-// printReleaseInfo prints detailed information about the specified Helm release.
-func printReleaseInfo(rel *release.Release, debug bool) {
-	logOperation(debug, "Printing release info for %s", rel.Name)
-
-	// Clean header with release name
-	pterm.Println()
-	pterm.Printf("%s %s\n\n",
-		pterm.Bold.Sprint("RELEASE :"),
-		pterm.Cyan(rel.Name))
-
-	// Release information in a clean table
-	releaseTable := pterm.TableData{
-		{"NAME", rel.Name},
-		{"CHART", fmt.Sprintf("%s-%s", rel.Chart.Metadata.Name, rel.Chart.Metadata.Version)},
-		{"NAMESPACE", rel.Namespace},
-		{"LAST DEPLOYED", rel.Info.LastDeployed.Format("2006-01-02 15:04:05")},
-		{"STATUS", string(rel.Info.Status)},
-		{"REVISION", fmt.Sprintf("%d", rel.Version)},
-	}
-
-	pterm.DefaultTable.
-		WithBoxed(true).
-		WithHeaderStyle(pterm.NewStyle(pterm.Bold)).
-		WithLeftAlignment().
-		WithData(releaseTable).
-		Render()
-
-	// Application notes section (completely separate from table)
-	if rel.Info.Notes != "" {
-		pterm.Println("\n" + pterm.DefaultSection.
-			WithLevel(2).
-			WithStyle(pterm.NewStyle(pterm.Bold)).
-			Sprint("NOTES : "))
-
-		// Print raw notes without table formatting
-		fmt.Println(rel.Info.Notes)
-	}
-	pterm.Println()
 }
 
 // convertToMapStringInterface converts an interface{} to a map[string]interface{} recursively.

@@ -63,8 +63,8 @@ func processModule(sb *strings.Builder, module *tfjson.StateModule, prefix strin
 
 	moduleName := strings.TrimPrefix(prefix, ".")
 	if moduleName != "" {
-		sb.WriteString(fmt.Sprintf("  subgraph \"cluster_%s\" {\n", moduleName))
-		sb.WriteString(fmt.Sprintf("    label = \"%s\";\n", moduleName))
+		fmt.Fprintf(sb, "  subgraph \"cluster_%s\" {\n", moduleName)
+		fmt.Fprintf(sb, "    label = \"%s\";\n", moduleName)
 		sb.WriteString("    fontname = \"sans-serif\";\n")
 	}
 
@@ -74,7 +74,7 @@ func processModule(sb *strings.Builder, module *tfjson.StateModule, prefix strin
 		label := strings.TrimPrefix(resource.Address, prefix+".")
 
 		if !processedNodes[resourceAddr] {
-			sb.WriteString(fmt.Sprintf("    %s [label=\"%s\"];\n", nodeName, label))
+			fmt.Fprintf(sb, "    %s [label=\"%s\"];\n", nodeName, label)
 			processedNodes[resourceAddr] = true
 		}
 	}
@@ -88,7 +88,7 @@ func processModule(sb *strings.Builder, module *tfjson.StateModule, prefix strin
 
 		for _, dep := range resource.DependsOn {
 			depAddr := getResourceAddress(&tfjson.StateResource{Address: dep}, prefix)
-			sb.WriteString(fmt.Sprintf("  \"%s\" -> \"%s\";\n", resourceAddr, depAddr))
+			fmt.Fprintf(sb, "  \"%s\" -> \"%s\";\n", resourceAddr, depAddr)
 		}
 	}
 

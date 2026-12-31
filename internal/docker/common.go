@@ -18,7 +18,7 @@ import (
 // encodeAuthToBase64 encodes the given registry.AuthConfig as a base64-encoded string.
 // used in the push function to authenticate with the Docker registry.
 func encodeAuthToBase64(authConfig registry.AuthConfig) (string, error) {
-	authJSON, err := json.Marshal(authConfig)
+	authJSON, err := json.Marshal(authConfig) // #nosec G117 -- Docker expects the login in this form
 	if err != nil {
 		return "", err
 	}
@@ -50,7 +50,7 @@ func prepareAuth(username, password, server string) (string, error) {
 		Password:      password,
 		ServerAddress: server,
 	}
-	encodedJSON, err := json.Marshal(authConfig)
+	encodedJSON, err := json.Marshal(authConfig) // #nosec G117 -- Docker expects the login in this form
 	if err != nil {
 		return "", fmt.Errorf("failed to encode auth: %w", err)
 	}

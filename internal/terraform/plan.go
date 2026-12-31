@@ -47,7 +47,7 @@ func Plan(vars []string, varFiles []string,
 	// Handle state file
 	if state != "" {
 		Info("Using custom state file: %s", state)
-		planOptions = append(planOptions, tfexec.State(state))
+		planOptions = append(planOptions, tfexec.State(state)) //nolint:staticcheck // behind the --state flag, which people still use
 	}
 
 	// Handle output plan file

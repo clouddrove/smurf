@@ -6,8 +6,7 @@ import (
 )
 
 var (
-	statePullDir    string
-	statePullBackup bool
+	statePullDir string
 )
 
 // statePullCmd represents the command to pull and display remote Terraform state

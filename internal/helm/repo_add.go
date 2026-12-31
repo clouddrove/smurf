@@ -32,13 +32,13 @@ func Repo_Add(args []string,
 	pterm.Debug.Printfln("Using repository cache: %s", settings.RepositoryCache)
 
 	// Ensure directories exist with correct permissions
-	if err := os.MkdirAll(filepath.Dir(settings.RepositoryConfig), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(settings.RepositoryConfig), 0o750); err != nil {
 		pterm.Error.Printfln("✗ Failed to create config directory: %v", err)
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to create config directory: %v", err)
 	}
 
-	if err := os.MkdirAll(settings.RepositoryCache, 0755); err != nil {
+	if err := os.MkdirAll(settings.RepositoryCache, 0o750); err != nil {
 		pterm.Error.Printfln("✗ Failed to create cache directory: %v", err)
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to create cache directory: %v", err)

@@ -39,15 +39,15 @@ func (cv *CustomValidator) formatValidationError(err ValidationError) string {
 	sb.WriteString("\n╷\n")
 	fmt.Fprintf(&sb, "│ %s%s\n", RedText("Error: "), err.ErrorType)
 	sb.WriteString("│\n")
-	sb.WriteString(fmt.Sprintf("│   on %s line %d:\n", GreyText(err.Location), err.LineNumber))
-	sb.WriteString(fmt.Sprintf("│   %d:   %s\n", err.LineNumber, err.LineContent))
+	fmt.Fprintf(&sb, "│   on %s line %d:\n", GreyText(err.Location), err.LineNumber)
+	fmt.Fprintf(&sb, "│   %d:   %s\n", err.LineNumber, err.LineContent)
 	if err.Description != "" {
 		sb.WriteString("│\n")
 		fmt.Fprintf(&sb, "│ %s\n", strings.ReplaceAll(err.Description, "\n", "\n│ "))
 	}
 	if err.HelpText != "" {
 		sb.WriteString("│\n")
-		sb.WriteString(fmt.Sprintf("│   %s\n", GreyText(err.HelpText)))
+		fmt.Fprintf(&sb, "│   %s\n", GreyText(err.HelpText))
 	}
 	sb.WriteString("╵\n")
 

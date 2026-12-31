@@ -22,7 +22,7 @@ var docsCmd = &cobra.Command{
 	Long:   `Generate CLI reference documentation for smurf from the current command tree, as markdown or man pages.`,
 	Hidden: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if err := os.MkdirAll(docsDir, 0o755); err != nil {
+		if err := os.MkdirAll(docsDir, 0o755); err != nil { // #nosec G301 -- documentation is public
 			return fmt.Errorf("failed to create output directory %q: %w", docsDir, err)
 		}
 

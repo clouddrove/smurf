@@ -125,7 +125,7 @@ func TestCreateYamlFile(t *testing.T) {
 			t.Errorf("error %q does not mention 'already exists'", err.Error())
 		}
 		// the original content must be untouched
-		got, _ := os.ReadFile(filepath.Join(dir, "smurf.yaml"))
+		got, _ := os.ReadFile(filepath.Join(dir, "smurf.yaml")) // #nosec G304 -- a file of this test
 		if string(got) != "existing" {
 			t.Errorf("existing file was modified: %q", string(got))
 		}

@@ -297,7 +297,6 @@ func getDetailedPods(namespace, releaseName string) ([]PodInfo, error) {
 
 	var podInfos []PodInfo
 	for _, pod := range pods {
-		ready := "0/0"
 		totalContainers := len(pod.Spec.Containers)
 		readyContainers := 0
 		for _, status := range pod.Status.ContainerStatuses {
@@ -305,7 +304,7 @@ func getDetailedPods(namespace, releaseName string) ([]PodInfo, error) {
 				readyContainers++
 			}
 		}
-		ready = fmt.Sprintf("%d/%d", readyContainers, totalContainers)
+		ready := fmt.Sprintf("%d/%d", readyContainers, totalContainers)
 
 		restarts := int32(0)
 		for _, status := range pod.Status.ContainerStatuses {
