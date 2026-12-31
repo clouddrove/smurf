@@ -120,9 +120,12 @@ In CI, the plan also appears as a table in the job summary. See [Terraform plan 
 
 ### Several directories
 
-`stf plan` and `stf drift` accept `--dir` more than once, or a glob in quotes. A glob matches only directories that contain `.tf` files. Run `stf init` in each directory first.
+`stf plan` and `stf drift` accept `--dir` more than once, or a glob in quotes. A glob matches only directories that contain `.tf` files. `stf init` accepts the same.
+
+To change several directories, see [apply in order](#apply-several-directories-in-order).
 
 ```bash
+smurf stf init --dir 'infra/*'
 smurf stf plan --dir 'infra/*'
 smurf stf plan --dir network --dir database --parallel 2
 smurf stf drift --dir 'infra/*' -o json
@@ -132,7 +135,7 @@ smurf stf drift --dir 'infra/*' -o json
 - One failure does not stop the others. The exit code is `1` if any directory failed. With `--detailed-exitcode`, `stf plan` exits `2` if any has changes and none failed.
 - `--var`, `--var-file` and `--target` apply to every directory. A variable file is looked up in each directory first.
 - `--out` is an error, because a plan file belongs to one directory.
-- `stf.dir` in `smurf.yaml` can be a glob too. Commands other than `plan` and `drift` then need `--dir`.
+- `stf.dir` in `smurf.yaml` can be a glob too. Commands other than `init`, `plan`, `drift`, `apply` and `destroy` then need `--dir`.
 
 With `-o json`, `data` holds a `directories` list. This also applies when a glob matches a single directory:
 
@@ -201,6 +204,31 @@ smurf stf apply reviewed.tfplan --dir=./infra
 
 A plan file holds secrets in clear text. Delete it after the apply.
 
+### Apply several directories in order
+
+When one directory uses what another creates, name that in `smurf.yaml`. Paths are relative to where you run smurf:
+
+```yaml
+stf:
+  dependsOn:
+    infra/database: ["infra/network"]
+    infra/app: ["infra/database"]
+```
+
+```bash
+smurf stf init --dir 'infra/*'
+smurf stf apply --dir 'infra/*'      # network, database, app
+smurf stf destroy --dir 'infra/*'    # app, database, network
+```
+
+- Each directory is planned right before it is applied, so it sees the new outputs of those before it. Without `--auto-approve`, each one asks.
+- When a directory fails or is not approved, those that depend on it are skipped. The others still run, and the exit code is `1`.
+- `dependsOn` only sets the order. A directory that `--dir` does not match is not applied.
+- A circle, or a directory that does not exist, is an error before anything runs.
+- A plan file and `--state` belong to one directory, and cannot be used with several.
+
+A plan of all directories before the first apply can fail in those that need outputs which do not exist yet.
+
 ## destroy
 
 Destroy managed infrastructure.
@@ -212,6 +240,8 @@ smurf stf destroy [flags]
 ```bash
 smurf stf destroy --dir=./infra --auto-approve
 ```
+
+Several directories are destroyed in the reverse of the [apply order](#apply-several-directories-in-order).
 
 ## output
 

@@ -116,6 +116,8 @@ stf:
   varFiles: ["staging.tfvars"]
   vars:
     region: "eu-west-1"
+  # dependsOn:                     # order for several directories
+  #   infra/app: ["infra/network"]
 
 environments:
   staging:            # the base sections, unchanged

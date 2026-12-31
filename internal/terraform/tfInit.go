@@ -100,7 +100,7 @@ func InitWithOptions(opts configs.InitOptions) error {
 	// Setup logging
 	logger := &CustomLogger{writer: os.Stdout}
 	tf.SetStdout(logger)
-	tf.SetStderr(logger)
+	tf.SetStderr(io.Discard) // the returned error holds it, and is printed once
 
 	// Show working directory
 	workingDir := "."
@@ -120,7 +120,7 @@ func InitWithOptions(opts configs.InitOptions) error {
 	if err := runInitWithRetry(run); err != nil {
 		reportInitError(err)
 		ai.AIExplainError(opts.UseAI, err.Error())
-		return err
+		return tidyError(err)
 	}
 
 	// Display success message with backend info
@@ -188,7 +188,7 @@ func reportInitError(err error) {
 		Error("Failed to acquire state lock")
 		Info("Check if another process is holding the lock")
 	default:
-		Error("Initialization failed: %v", err)
+		Error("Initialization failed.")
 	}
 }
 
