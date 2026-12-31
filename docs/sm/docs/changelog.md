@@ -30,6 +30,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- The Docker image is a third smaller to download, 218 MB instead of 340, and the smurf binary about half. `gsutil` and `bq`, which smurf never used, are not in the image any more. Use `gcloud storage` instead of `gsutil`
 - `sdkr.dockerfile` in `smurf.yaml` is used now. It was ignored before, so check that the path is right: it is relative to the build context
 - Logs no longer hold the leftovers of a spinner, and `selm lint` prints an error once
 - The first line of an error is red, and `selm diff` shows colors in the log of a CI system
