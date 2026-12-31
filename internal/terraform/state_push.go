@@ -12,10 +12,10 @@ import (
 	"github.com/clouddrove/smurf/internal/ai"
 )
 
-// terraformCmd runs the terraform found in PATH with the caller's environment,
+// terraformCmd runs Terraform or OpenTofu with the caller's environment,
 // as tfexec does, so every command uses the same version, workspace and credentials.
 func terraformCmd(dir string, args ...string) *exec.Cmd {
-	path, err := exec.LookPath("terraform")
+	path, err := findBinary()
 	cmd := exec.Command(path, args...) // #nosec G204 -- no shell, and the program is fixed
 	if err != nil {
 		cmd.Err = err // returned by Run and Output

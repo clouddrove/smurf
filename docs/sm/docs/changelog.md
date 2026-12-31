@@ -17,6 +17,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
 - `smurf deploy` and the build commands read `context`, `dockerfile`, `target`, `platform` and `buildArgs` from `smurf.yaml`, and deploy also reads `selm.atomic`
+- All `stf` commands work with OpenTofu: set `stf.tool: tofu` in `smurf.yaml` or `SMURF_STF_TOOL=tofu`. Where only OpenTofu is installed, nothing has to be set
 - `stf drift --detailed-exitcode` exits with 2 when there is drift, and drift of a single directory is in the job summary too
 - `--lock-timeout` for the `stf` commands waits for a state lock that another pipeline holds
 - `smurf deploy --dry-run` shows what a deploy would change in the cluster, without building anything. With `--comment` the changes of every service are in the pull request

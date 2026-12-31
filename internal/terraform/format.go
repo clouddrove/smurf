@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -24,7 +23,7 @@ func NewCustomFormatter(tf *tfexec.Terraform, workDir string) *CustomFormatter {
 	return &CustomFormatter{tf: tf, workDir: workDir}
 }
 
-// findTerraformFiles finds all `.tf` files in the given directory
+// findTerraformFiles finds all `.tf` and `.tofu` files in the given directory
 func (cf *CustomFormatter) findTerraformFiles(root string, recursive bool) ([]string, error) {
 	var files []string
 
@@ -33,7 +32,7 @@ func (cf *CustomFormatter) findTerraformFiles(root string, recursive bool) ([]st
 			return err
 		}
 
-		if !info.IsDir() && strings.HasSuffix(path, ".tf") && !strings.HasPrefix(filepath.Base(path), ".") {
+		if !info.IsDir() && isCode(path) && !strings.HasPrefix(filepath.Base(path), ".") {
 			absPath, err := filepath.Abs(path)
 			if err != nil {
 				return err
@@ -146,7 +145,7 @@ func GetFmtTerraform() (*tfexec.Terraform, error) {
 		return nil, fmt.Errorf("failed to get working directory: %w", err)
 	}
 
-	terraformPath, err := exec.LookPath("terraform")
+	terraformPath, err := findBinary()
 	if err != nil {
 		Error("Terraform executable not found: %v", err)
 		return nil, fmt.Errorf("terraform executable not found: %w", err)

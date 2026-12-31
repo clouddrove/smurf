@@ -12,6 +12,17 @@ The `stf` subcommand group wraps Terraform operations for infrastructure provisi
 smurf stf <command> [flags] [args]
 ```
 
+## OpenTofu
+
+Every `stf` command can run OpenTofu instead of Terraform:
+
+```yaml
+stf:
+  tool: tofu
+```
+
+`SMURF_STF_TOOL=tofu` does the same and wins over the file. Without either, smurf runs `terraform`, or `tofu` where only that is installed. The Docker image has Terraform only, so install OpenTofu in the job before you use it there.
+
 ## Commands
 
 | Command | Description |

@@ -106,6 +106,8 @@ type SelmConfig struct {
 
 // types for STF in the config file
 type StfConfig struct {
+	// Tool is terraform (the default) or tofu.
+	Tool     string            `yaml:"tool"`
 	Dir      string            `yaml:"dir"`
 	VarFiles []string          `yaml:"varFiles"`
 	Vars     map[string]string `yaml:"vars"`

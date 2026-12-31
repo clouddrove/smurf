@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -13,8 +12,8 @@ import (
 
 // getTerraform locates the Terraform binary and initializes a Terraform instance
 func GetTerraform(dir string) (*tfexec.Terraform, error) {
-	if _, err := exec.LookPath("terraform"); err != nil {
-		pterm.Error.Println("Terraform binary not found in PATH. Please install Terraform.")
+	if _, err := findBinary(); err != nil {
+		pterm.Error.Println(err)
 		return nil, err
 	}
 
@@ -28,7 +27,7 @@ func GetTerraform(dir string) (*tfexec.Terraform, error) {
 // newTerraform is GetTerraform without messages, for callers that run several
 // at once.
 func newTerraform(dir string) (*tfexec.Terraform, error) {
-	terraformBinary, err := exec.LookPath("terraform")
+	terraformBinary, err := findBinary()
 	if err != nil {
 		return nil, err
 	}
