@@ -79,6 +79,9 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
   # Several services, each with its own smurf.yaml, two at a time
   smurf deploy --dir='services/*' --parallel 2
 
+  # On a pull request: show what each changed service would change
+  smurf deploy --dir='services/*' --changed-since origin/main --dry-run --comment
+
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
 
@@ -112,15 +115,27 @@ type deployReport struct {
 	Release *helm.ReleaseReport `json:"release,omitempty"`
 	// Skipped is true when --changed-since found nothing to deploy.
 	Skipped bool `json:"skipped,omitempty"`
+	// DryRun is true when nothing was done, and Changes says what would be.
+	DryRun  bool             `json:"dry_run,omitempty"`
+	Changes *helm.DiffReport `json:"changes,omitempty"`
 }
+
+// deployDryRun and deployComment back --dry-run and --comment.
+var deployDryRun, deployComment bool
 
 // deployChangedSince backs deploy's --changed-since flag.
 var deployChangedSince string
 
 // deploy is runDeploy, unless --changed-since finds that nothing changed.
 func deploy(c *cobra.Command) (*deployReport, error) {
+	run := runDeploy
+	if deployDryRun {
+		run = func() (*deployReport, error) { return previewDeploy(c.Context()) }
+	} else if deployComment {
+		return &deployReport{}, errors.New("--comment needs --dry-run")
+	}
 	if !c.Flags().Changed("changed-since") {
-		return runDeploy()
+		return run()
 	}
 	cfg, err := configs.LoadConfig(configs.FileName)
 	if err != nil {
@@ -135,7 +150,7 @@ func deploy(c *cobra.Command) (*deployReport, error) {
 		pterm.Info.Printfln("Nothing changed since %s, so there is nothing to deploy.", deployChangedSince)
 		return &deployReport{Skipped: true}, nil
 	}
-	return runDeploy()
+	return run()
 }
 
 // chartFileDependency matches the path of a chart that Chart.yaml takes from
@@ -252,6 +267,8 @@ func init() {
 	deployCmd.Flags().StringVar(&deployChangedSince, "changed-since", "", "Do nothing when the current directory and the chart did not change since this Git branch, tag or commit")
 	deployCmd.Flags().StringArrayVar(&deployDirs, "dir", nil, "Deploy the service in this directory, which has its own smurf.yaml (can be repeated, or a quoted glob such as 'services/*')")
 	deployCmd.Flags().IntVar(&deployParallel, "parallel", 1, "How many services to deploy at the same time")
+	deployCmd.Flags().BoolVar(&deployDryRun, "dry-run", false, "Build and change nothing, and show what the deploy would change in the cluster")
+	deployCmd.Flags().BoolVar(&deployComment, "comment", false, "With --dry-run, write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)")
 	deployCmd.Flags().BoolVar(&deployUseAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	deployCmd.Flags().StringVarP(&deployOutputFormat, "output", "o", "table", "output format (table|json)")
 	_ = deployCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {

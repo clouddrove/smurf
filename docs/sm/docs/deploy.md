@@ -20,6 +20,8 @@ smurf deploy [flags]
 | `--dir` | Directory of a service with its own `smurf.yaml`. Can be repeated, or a pattern in quotes |
 | `--parallel` | How many services to deploy at the same time (default `1`) |
 | `--changed-since` | Skip what did not change since a Git branch, tag or commit |
+| `--dry-run` | Build and change nothing, and show what the deploy would change in the cluster |
+| `--comment` | With `--dry-run`, write the changes to the pull or merge request |
 | `-o json` | Print one JSON document. Logs go to stderr |
 
 ## Prerequisites
@@ -103,6 +105,38 @@ smurf deploy --dir 'services/*' --changed-since "$LAST_DEPLOYED_COMMIT"
 A service is not built, pushed or deployed if its directory, the chart, the charts it takes from `file://` paths and the values file are the same as in that commit. The JSON field `skipped` says so, and without `--dir` the step output `skipped` too.
 
 Compare with the commit you deployed last, not only with the previous one. If a deployment fails and the next commit changes another service, the previous commit would hide that this one is still waiting.
+
+## See the changes first
+
+```bash
+smurf deploy --dry-run
+```
+
+This compares the release in the cluster with what the deploy would install, new image included, as [`selm diff`](selm.md#diff) does. No image is built or pushed, and neither the cluster nor your values file changes. It needs read access to the cluster, and permission for a server-side dry run.
+
+On a pull request, for each service that it changes:
+
+```bash
+smurf deploy --dir 'services/*' --changed-since origin/main --dry-run --comment
+```
+
+## Build settings
+
+By default `smurf deploy` builds the `Dockerfile` in the current directory. `smurf.yaml` can say otherwise:
+
+```yaml
+sdkr:
+  imageName: ghcr.io/acme/api:${GITHUB_SHA}
+  ghcrRepo: true
+  context: ../..                     # the root of the repository
+  dockerfile: services/api/Dockerfile # inside the context
+  target: production
+  platform: linux/arm64
+  buildArgs:
+    NODE_ENV: production
+```
+
+`smurf sdkr build` and the `provision` commands read the same settings.
 
 ## Registry behavior
 

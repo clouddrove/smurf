@@ -59,7 +59,7 @@ A plan file holds secrets in clear text. Store it only where the state is allowe
 
 ## Comment on the pull request
 
-`--comment` writes the summary of `stf plan` or `selm diff` to the pull request, or the merge request in GitLab. The next run updates that comment, so there is one per plan and per release.
+`--comment` writes the summary of `stf plan`, `selm diff` or `deploy --dry-run` to the pull request, or the merge request in GitLab. The next run updates that comment, so there is one per plan and per release.
 
 === "GitHub Actions"
 
