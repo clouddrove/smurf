@@ -17,11 +17,14 @@ func contextEntries(t *testing.T, dir, dockerfile string) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rc, err := createTarball(dir, patterns)
+	rc, _, err := createTarball(dir, patterns)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = rc.Close() }()
+	defer func() {
+		_ = rc.Close()
+		_ = os.Remove(rc.Name())
+	}()
 
 	entries := map[string]string{}
 	for tr := tar.NewReader(rc); ; {
@@ -108,5 +111,16 @@ func TestBuildContext_NoIgnoreFileSendsEverything(t *testing.T) {
 	}
 	if got["link"] != "a.txt" {
 		t.Errorf("symlink points at %q, want a.txt", got["link"])
+	}
+}
+
+func TestCheckPlatform(t *testing.T) {
+	for platform, valid := range map[string]bool{
+		"": true, "linux/amd64": true, "linux/arm/v7": true,
+		"linux": false, "linux/": false, "linux/arm/v7/x": false,
+	} {
+		if err := checkPlatform(platform); (err == nil) != valid {
+			t.Errorf("checkPlatform(%q) = %v", platform, err)
+		}
 	}
 }

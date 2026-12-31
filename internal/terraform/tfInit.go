@@ -61,8 +61,7 @@ func (l *CustomLogger) Write(p []byte) (n int, err error) {
 		return len(p), nil
 
 	case strings.Contains(msg, "successfully initialized"):
-		Success("Infrastructure successfully initialized!")
-		Info("You may now begin working with Smurf. Run `smurf stf plan` to review changes.")
+		// displayBackendInfo says so at the end.
 		return len(p), nil
 
 	case strings.Contains(msg, "Backend reinitialization required"):
@@ -220,7 +219,7 @@ func runInitWithRetry(run func() error) error {
 
 // displayBackendInfo shows information about the configured backend
 func displayBackendInfo(opts configs.InitOptions) {
-	Success("Terraform backend and providers successfully initialized.")
+	Success("Terraform is initialized")
 
 	// Show backend configuration info if available
 	if len(opts.BackendConfig) > 0 {
@@ -236,11 +235,11 @@ func displayBackendInfo(opts configs.InitOptions) {
 		Info("State migration finished. Terraform copies state only if the backend changed.")
 	}
 
-	// Provide next steps
-	Info("\nNext steps:")
-	Info("  1. Review infrastructure changes: smurf stf plan")
-	Info("  2. Apply infrastructure changes: smurf stf apply")
-	Info("  3. Check resource state: smurf stf state-list")
+	next := "smurf stf plan"
+	if opts.Dir != "" {
+		next += " --dir " + opts.Dir
+	}
+	Info("To see what would change, run: %s", next)
 }
 
 // Init - Simplified version for backward compatibility

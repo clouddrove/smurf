@@ -2,7 +2,6 @@ package sdkr
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
@@ -48,17 +47,11 @@ var tagCmd = &cobra.Command{
 			}
 		}
 
-		pterm.Info.Printf("Tagging image from %q to %q...\n", source, target)
 		opts := docker.TagOptions{
 			Source: source,
 			Target: target,
 		}
-		if err := docker.TagImage(opts, useAI); err != nil {
-			pterm.Error.Printfln("failed to tag image: %v", err)
-			return fmt.Errorf("failed to tag image: %v", err)
-		}
-		pterm.Success.Printf("Successfully tagged image from %q to %q.\n", source, target)
-		return nil
+		return docker.TagImage(opts, useAI)
 	},
 	Example: `
   smurf sdkr tag my-app:latest my-org/my-app:prod

@@ -18,4 +18,6 @@
   CrashLoopBackOff: back-off 5m0s restarting failed container app in pod web-1-crash, which is a long message
   Container app ended with exit code 1, restarts: 4
   Container proxy ended with exit code 2: no config
+  Logs of app before its last restart:
+    │ no database
 

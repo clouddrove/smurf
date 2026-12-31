@@ -162,8 +162,10 @@ func TestPrintedOutput(t *testing.T) {
 		"failure-after-rollback": func() {
 			gone := clusterObjects()[6].(*corev1.Pod)
 			gone.Name = "web-2-gone"
+			recovered := gone.DeepCopy()
+			recovered.Name = "web-1-ok"
 			printUnreadyPods("shop", "web", &upgradePodMonitor{
-				snapshots:   map[string]*corev1.Pod{gone.Name: gone, "web-1-ok": gone},
+				snapshots:   map[string]*corev1.Pod{gone.Name: gone, recovered.Name: recovered},
 				diagnostics: map[string]*cachedPodDiagnostics{gone.Name: {previous: map[string]string{"app": "no database\n"}}},
 			})
 		},
