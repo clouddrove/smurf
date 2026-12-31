@@ -72,6 +72,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Fixed
 
+- `--atomic` and `selm.atomic` also roll back when the pods start and then crash. The command failed before, but the broken version stayed deployed. A first installation is removed again
 - `sdkr build --buildkit=false` accepts platforms with a variant, such as `linux/arm/v7`, and packs the build context once instead of twice
 - **Security:** `stf output` and `stf provision` printed the real values of sensitive outputs, also in CI logs. Every earlier release does this. If you ran one of them in CI with sensitive outputs, change those secrets
 - **Security:** `--debug` on `selm install` and `selm upgrade` printed the values of `--set` and `--set-literal`. It prints only their names

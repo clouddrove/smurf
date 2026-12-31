@@ -53,7 +53,7 @@ smurf selm install [RELEASE] [CHART] [flags]
 | `-n, --namespace` | Target namespace |
 | `-f, --values` | Values file(s) |
 | `--set` | Set values on the command line |
-| `--atomic` | Roll back on failure |
+| `--atomic` | Remove the release again when it fails or its pods are not healthy |
 | `--timeout` | Operation timeout in seconds |
 | `--debug` | Enable debug output |
 
@@ -74,7 +74,7 @@ smurf selm upgrade [RELEASE] [CHART] [flags]
 | Flag | Description |
 |------|-------------|
 | `--install` | Install if release does not exist |
-| `--atomic` | Roll back on failure |
+| `--atomic` | Roll back to the last revision that worked when the upgrade fails or its pods are not healthy |
 | `--wait` | Wait for resources to be ready |
 | `--force` | Force resource updates |
 | `--history-max` | Maximum revision history to retain |
