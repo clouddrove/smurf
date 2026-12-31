@@ -204,7 +204,8 @@ func TestEntrypointArguments(t *testing.T) {
 	}{
 		"none":                {nil, ""},
 		"list":                {[]string{"stf", "plan", "--dir", "a b"}, "[stf]\n[plan]\n[--dir]\n[a b]\n"},
-		"empty value":         {[]string{"sdkr", "scan", "app", "--fail-on", ""}, "[sdkr]\n[scan]\n[app]\n[--fail-on]\n[]\n"},
+		"empty value":         {[]string{"stf", "plan", "--var", "", "--dir", "x"}, "[stf]\n[plan]\n[--var]\n[]\n[--dir]\n[x]\n"},
+		"unset input":         {[]string{"stf", "plan", "", ""}, "[stf]\n[plan]\n"},
 		"one string":          {[]string{"stf plan --set *"}, "[stf]\n[plan]\n[--set]\n[*]\n"},
 		"tool and one string": {[]string{"stf", "plan --dir x"}, "[stf]\n[plan]\n[--dir]\n[x]\n"},
 		"shell":               {[]string{"sh", "-c", "echo ok"}, "ok\n"},

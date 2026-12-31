@@ -10,6 +10,7 @@ import (
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
+	ichart "helm.sh/helm/v4/pkg/chart"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/cli"
@@ -93,7 +94,7 @@ func HelmInstall(
 		return err
 	}
 	fmt.Printf("🔍 Checking that the release is healthy...\n")
-	if err := verifyFinalReadiness(installed, duration, true, debug); err != nil {
+	if err := verifyFinalReadiness(installed, duration, nil, debug); err != nil {
 		printReleaseResources(namespace, releaseName)
 		printErrorSummary("Chart Installation", releaseName, namespace, chartRef, err)
 		ai.AIExplainError(useAI, err.Error())
@@ -115,13 +116,32 @@ func LoadChart(chartRef, repoURL, version string, settings *cli.EnvSettings) (*c
 		return LoadRemoteChart(chartRef, repoURL, version, settings)
 	}
 
-	if strings.Contains(chartRef, "/") && !strings.HasPrefix(chartRef, ".") && !filepath.IsAbs(chartRef) {
+	// Like helm, prefer a chart on disk: "charts/app" can be both.
+	_, statErr := os.Stat(chartRef)
+	if statErr != nil && strings.Contains(chartRef, "/") && !strings.HasPrefix(chartRef, ".") && !filepath.IsAbs(chartRef) {
 		fmt.Printf("📂 Loading chart from local repository...\n")
 		return LoadFromLocalRepo(chartRef, version, settings)
 	}
 
 	// Handle local chart file or directory
-	return loader.Load(chartRef)
+	return loadChartFiles(chartRef)
+}
+
+// loadChartFiles reads a chart and, like helm, refuses one whose dependencies
+// are not there. They would silently be left out of the release.
+func loadChartFiles(path string) (*chart.Chart, error) {
+	ch, err := loader.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	required := make([]ichart.Dependency, 0, len(ch.Metadata.Dependencies))
+	for _, dependency := range ch.Metadata.Dependencies {
+		required = append(required, dependency)
+	}
+	if err := action.CheckDependencies(ch, required); err != nil {
+		return nil, fmt.Errorf("%w: run \"helm dependency build %s\" first", err, path)
+	}
+	return ch, nil
 }
 
 // LoadOCIChart loads a chart from an OCI registry. The chart is pulled into an
@@ -157,7 +177,7 @@ func LoadOCIChart(chartRef, version string, settings *cli.EnvSettings, debug boo
 	if len(files) != 1 {
 		return nil, fmt.Errorf("pulling %s gave %d charts, expected one", chartRef, len(files))
 	}
-	return loader.Load(files[0])
+	return loadChartFiles(files[0])
 }
 
 // loadFromLocalRepo loads a chart from a local repository
@@ -225,5 +245,5 @@ func LoadRemoteChart(chartName, repoURL string, version string, settings *cli.En
 	}
 
 	fmt.Printf("📦 Loading chart into memory...\n")
-	return loader.Load(chartPath)
+	return loadChartFiles(chartPath)
 }

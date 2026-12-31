@@ -10,6 +10,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var pluginVerify bool
+
 // pluginInstallCmd is a subcommand that installs multiple Helm plugins.
 var pluginInstallCmd = &cobra.Command{
 	Use:          "install [PLUGINS]",
@@ -24,7 +26,7 @@ var pluginInstallCmd = &cobra.Command{
 		}
 
 		pterm.Info.Println(fmt.Sprintf("Installing Helm plugins: %s", pluginNames))
-		err := helm.HelmPluginInstall(pluginNames)
+		err := helm.HelmPluginInstall(pluginNames, pluginVerify)
 		if err != nil {
 			pterm.Error.Printfln("Helm plugin install failed: %v", err)
 			return fmt.Errorf("helm plugin install failed: %w", err)
@@ -33,11 +35,13 @@ var pluginInstallCmd = &cobra.Command{
 		return nil
 	},
 	Example: `
-  smurf selm plugin install https://github.com/helm/helm-secrets
-  smurf selm plugin install https://github.com/helm/helm-secrets,https://github.com/helm/helm-diff
+  smurf selm plugin install ./my-plugin
+  # Helm 4 cannot check the signature of a plugin in a Git repository
+  smurf selm plugin install https://github.com/databus23/helm-diff --verify=false
   `,
 }
 
 func init() {
+	pluginInstallCmd.Flags().BoolVar(&pluginVerify, "verify", true, "Check the signature of the plugin (Helm 4). Needs to be off for plugins in a Git repository")
 	pluginCmd.AddCommand(pluginInstallCmd)
 }

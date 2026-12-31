@@ -8,7 +8,6 @@ import (
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/registry"
 )
 
@@ -51,7 +50,7 @@ func renderTemplate(releaseName, chartPath, namespace, repoURL string, valuesFil
 	if err != nil {
 		return "", fmt.Errorf("failed to locate chart %q: %w", chartPath, err)
 	}
-	chart, err := loader.Load(located)
+	chart, err := loadChartFiles(located)
 	if err != nil {
 		return "", fmt.Errorf("failed to load chart: %w", err)
 	}
@@ -67,5 +66,9 @@ func renderTemplate(releaseName, chartPath, namespace, repoURL string, valuesFil
 	if err != nil {
 		return "", err
 	}
-	return rel.Manifest, nil
+	manifest := strings.TrimSpace(rel.Manifest)
+	for _, hook := range rel.Hooks {
+		manifest += fmt.Sprintf("\n---\n# Source: %s\n%s", hook.Path, strings.TrimSpace(hook.Manifest))
+	}
+	return manifest, nil
 }

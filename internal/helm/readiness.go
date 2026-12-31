@@ -26,7 +26,6 @@ const readinessPollInterval = 5 * time.Second
 type workload struct {
 	kind, namespace, name string
 	pods                  metav1.ListOptions // selects the pods of the workload
-	scaledToZero          bool
 }
 
 // releaseWorkloads lists the workloads in the manifest of a release.
@@ -51,8 +50,6 @@ func releaseWorkloads(manifest, namespace string) ([]workload, error) {
 				return nil, fmt.Errorf("failed to read the selector of %s/%s: %w", key.kind, key.name, err)
 			}
 			w.pods.LabelSelector = metav1.FormatLabelSelector(&labels)
-			replicas, set := spec["replicas"]
-			w.scaledToZero = set && fmt.Sprint(replicas) == "0"
 		default:
 			continue
 		}
@@ -124,9 +121,9 @@ func latestWorkloads(namespace, releaseName string) []workload {
 }
 
 // verifyFinalReadiness waits until every workload of the release runs its new
-// version and every pod is ready. With failFast, a pod that cannot start ends
-// the wait at once.
-func verifyFinalReadiness(rel *release.Release, timeout time.Duration, failFast, debug bool) error {
+// version and every pod is ready. A pod that cannot start ends the wait at once,
+// unless it is one of the old pods from before an upgrade.
+func verifyFinalReadiness(rel *release.Release, timeout time.Duration, old []corev1.Pod, debug bool) error {
 	client, err := getKubeClient()
 	if err != nil {
 		return fmt.Errorf(kubErrorMgs, err)
@@ -139,7 +136,7 @@ func verifyFinalReadiness(rel *release.Release, timeout time.Duration, failFast,
 	deadline := time.Now().Add(timeout)
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		waiting, pods, err := checkRelease(ctx, client, workloads, rel, failFast)
+		waiting, pods, err := checkRelease(ctx, client, workloads, rel, old)
 		cancel()
 		if err != nil {
 			return err
@@ -161,21 +158,23 @@ func verifyFinalReadiness(rel *release.Release, timeout time.Duration, failFast,
 
 // checkRelease says what the release still waits for, or nothing when it is
 // ready. Its error is final: waiting longer cannot help.
-func checkRelease(ctx context.Context, client kubernetes.Interface, workloads []workload, rel *release.Release, failFast bool) (string, []corev1.Pod, error) {
+func checkRelease(ctx context.Context, client kubernetes.Interface, workloads []workload, rel *release.Release, old []corev1.Pod) (string, []corev1.Pod, error) {
 	pods, err := listReleasePods(ctx, client, workloads, rel.Namespace, rel.Name)
 	if err != nil {
 		return "the pods could not be listed: " + err.Error(), nil, nil
 	}
-	// Old pods that are shutting down say nothing about the new version.
-	pods = slices.DeleteFunc(pods, func(pod corev1.Pod) bool { return pod.DeletionTimestamp != nil })
-	if i := slices.IndexFunc(pods, func(pod corev1.Pod) bool { return isPodInFailureState(&pod) }); failFast && i >= 0 {
-		return "", pods, fmt.Errorf("pod %s failed: %s", pods[i].Name, getPodFailureReason(ctx, client, &pods[i]))
+	// Pods that are shutting down say nothing about the new version. Neither do
+	// failed ones with an owner: a Deployment replaces an evicted pod and a Job
+	// tries again, and their own status tells whether that worked.
+	pods = slices.DeleteFunc(pods, func(pod corev1.Pod) bool {
+		return pod.DeletionTimestamp != nil || pod.Status.Phase == corev1.PodFailed && metav1.GetControllerOf(&pod) != nil
+	})
+	if i := slices.IndexFunc(pods, func(pod corev1.Pod) bool { return cannotStart(pod) && !containsPod(old, pod) }); i >= 0 {
+		return "", pods, fmt.Errorf("a pod cannot start: %s", describeUnreadyPods(client, pods[i:i+1]))
 	}
 
 	var waiting []string
-	needsPods := false
 	for _, w := range workloads {
-		needsPods = needsPods || !w.scaledToZero
 		status, err := w.waitingFor(ctx, client)
 		if err != nil {
 			return "", pods, err
@@ -187,20 +186,28 @@ func checkRelease(ctx context.Context, client kubernetes.Interface, workloads []
 	if len(waiting) > 0 {
 		return strings.Join(waiting, ", "), pods, nil
 	}
-	if needsPods && len(pods) == 0 {
-		return "no pods were found for this release", pods, nil
-	}
 	if slices.ContainsFunc(pods, podNotReady) {
 		return "not every pod is ready", pods, nil
 	}
 	return "", pods, nil
 }
 
+// cannotStart reports a state that waiting does not improve. A few crashes do
+// not count, as many applications restart until their database is up.
+func cannotStart(pod corev1.Pod) bool {
+	return pod.Status.Phase == corev1.PodFailed || isUnrecoverablePodStatus(getKubectlLikeStatus(pod)) ||
+		!isPodReady(pod) && getTotalRestarts(pod) >= 3
+}
+
+func containsPod(pods []corev1.Pod, pod corev1.Pod) bool {
+	return slices.ContainsFunc(pods, func(p corev1.Pod) bool { return p.UID == pod.UID })
+}
+
 func podNotReady(pod corev1.Pod) bool { return !isPodReady(pod) }
 
 // withPodReasons adds to an error why pods are not ready. Helm itself often says
 // no more than "context deadline exceeded".
-func withPodReasons(err error, client *kubernetes.Clientset, pods []corev1.Pod) error {
+func withPodReasons(err error, client kubernetes.Interface, pods []corev1.Pod) error {
 	if !slices.ContainsFunc(pods, podNotReady) {
 		return err
 	}
@@ -222,48 +229,84 @@ func (w workload) waitingFor(ctx context.Context, client kubernetes.Interface) (
 		if err != nil {
 			return err.Error(), nil
 		}
-		return countReady(set.Generation, set.Status.ObservedGeneration, set.Status.ReadyReplicas, replicasOf(set.Spec.Replicas)), nil
+		want, updated := replicasOf(set.Spec.Replicas), int32(0)
+		if set.Spec.UpdateStrategy.Type != appsv1.OnDeleteStatefulSetStrategyType {
+			updated = want
+			if rolling := set.Spec.UpdateStrategy.RollingUpdate; rolling != nil && rolling.Partition != nil {
+				updated -= *rolling.Partition
+			}
+		}
+		return rolloutWaitingFor(set.Generation, set.Status.ObservedGeneration, set.Status.UpdatedReplicas, updated, set.Status.ReadyReplicas, want), nil
 	case "DaemonSet":
 		set, err := client.AppsV1().DaemonSets(w.namespace).Get(ctx, w.name, metav1.GetOptions{})
 		if err != nil {
 			return err.Error(), nil
 		}
-		return countReady(set.Generation, set.Status.ObservedGeneration, set.Status.NumberReady, set.Status.DesiredNumberScheduled), nil
+		want, updated := set.Status.DesiredNumberScheduled, int32(0)
+		if set.Spec.UpdateStrategy.Type != appsv1.OnDeleteDaemonSetStrategyType {
+			updated = want
+		}
+		return rolloutWaitingFor(set.Generation, set.Status.ObservedGeneration, set.Status.UpdatedNumberScheduled, updated, set.Status.NumberReady, want), nil
+	case "ReplicaSet":
+		set, err := client.AppsV1().ReplicaSets(w.namespace).Get(ctx, w.name, metav1.GetOptions{})
+		if err != nil {
+			return err.Error(), nil
+		}
+		return rolloutWaitingFor(set.Generation, set.Status.ObservedGeneration, 0, 0, set.Status.ReadyReplicas, replicasOf(set.Spec.Replicas)), nil
 	case "Job":
 		job, err := client.BatchV1().Jobs(w.namespace).Get(ctx, w.name, metav1.GetOptions{})
 		if err != nil {
 			return "", nil // a finished job may remove itself
 		}
-		for _, c := range job.Status.Conditions {
-			if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue {
-				return "", fmt.Errorf("job %s failed: %s", w.name, c.Message)
-			}
-		}
+		return jobWaitingFor(job)
 	}
 	return "", nil
 }
 
-// deploymentWaitingFor looks at the new pods first: the old ones stay ready
-// while a quota or an admission rule keeps the new ones from starting.
-func deploymentWaitingFor(dep *appsv1.Deployment) string {
-	want := replicasOf(dep.Spec.Replicas)
-	if dep.Status.ObservedGeneration >= dep.Generation && dep.Status.UpdatedReplicas < want {
-		status := fmt.Sprintf("%d/%d updated", dep.Status.UpdatedReplicas, want)
-		for _, c := range dep.Status.Conditions {
-			if c.Type == appsv1.DeploymentReplicaFailure && c.Status == corev1.ConditionTrue {
-				status += ", " + c.Message
-			}
+func jobWaitingFor(job *batchv1.Job) (string, error) {
+	for _, c := range job.Status.Conditions {
+		if c.Status != corev1.ConditionTrue {
+			continue
 		}
-		return status
+		switch c.Type {
+		case batchv1.JobFailed:
+			return "", fmt.Errorf("job %s failed: %s", job.Name, c.Message)
+		case batchv1.JobComplete, batchv1.JobSuspended:
+			return "", nil
+		}
 	}
-	return countReady(dep.Generation, dep.Status.ObservedGeneration, dep.Status.ReadyReplicas, want)
+	if job.Status.Failed > 0 {
+		return "trying again after a failed pod", nil
+	}
+	if job.Status.Active == 0 && job.Status.Succeeded == 0 {
+		return "no pod has started yet", nil
+	}
+	return "", nil
 }
 
-func countReady(generation, observed int64, ready, want int32) string {
-	if observed < generation {
-		return "the change has not been picked up yet"
+func deploymentWaitingFor(dep *appsv1.Deployment) string {
+	if dep.Spec.Paused {
+		return ""
 	}
-	if ready < want {
+	want := replicasOf(dep.Spec.Replicas)
+	status := rolloutWaitingFor(dep.Generation, dep.Status.ObservedGeneration, dep.Status.UpdatedReplicas, want, dep.Status.ReadyReplicas, want)
+	for _, c := range dep.Status.Conditions {
+		if status != "" && c.Type == appsv1.DeploymentReplicaFailure && c.Status == corev1.ConditionTrue {
+			status += ", " + c.Message
+		}
+	}
+	return status
+}
+
+// rolloutWaitingFor looks at the new pods first: the old ones stay ready while
+// the new ones start, or while a quota or an admission rule keeps them out.
+func rolloutWaitingFor(generation, observed int64, updated, wantUpdated, ready, want int32) string {
+	switch {
+	case observed < generation:
+		return "the change has not been picked up yet"
+	case updated < wantUpdated:
+		return fmt.Sprintf("%d/%d updated", updated, wantUpdated)
+	case ready < want:
 		return fmt.Sprintf("%d/%d ready", ready, want)
 	}
 	return ""

@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/clouddrove/smurf/internal/ci"
+	"github.com/clouddrove/smurf/internal/redact"
 )
 
 // Reporting a Helm failure to CI is deliberately separate from the pterm
@@ -47,7 +48,7 @@ func collectPodFailures(ctx context.Context, pods []corev1.Pod, reason func(cont
 			Status: getKubectlLikeStatus(pod),
 		}
 		if reason != nil {
-			f.Reason = reason(ctx, &pod)
+			f.Reason = redact.Secrets(reason(ctx, &pod))
 		}
 		failures = append(failures, f)
 	}

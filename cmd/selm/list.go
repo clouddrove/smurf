@@ -1,7 +1,11 @@
 package selm
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/clouddrove/smurf/internal/helm"
+	"github.com/clouddrove/smurf/internal/utils"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
@@ -21,11 +25,14 @@ Defaults to showing releases in the default namespace unless specified.`,
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if !utils.ValidOutputFormat(outputFormat, "table", "json", "yaml") {
+			return fmt.Errorf("invalid output format %q: must be one of table, json, yaml", outputFormat)
+		}
 		if allNamespaces {
 			namespace = "" // Empty namespace means all namespaces
 		}
 		if cmd.Flags().Changed("namespace") && allNamespaces {
-			pterm.Warning.Println("--namespace is ignored when --all-namespaces is specified")
+			pterm.Warning.WithWriter(os.Stderr).Println("--namespace is ignored when --all-namespaces is specified")
 		}
 
 		_, err := helm.ListReleases(namespace, outputFormat, useAI)

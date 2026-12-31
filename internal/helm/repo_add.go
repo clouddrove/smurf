@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
@@ -19,6 +20,9 @@ func Repo_Add(args []string,
 ) error {
 	repoName := args[0]
 	repoURL := args[1]
+	if strings.Contains(repoName, "/") {
+		return fmt.Errorf("repository name (%s) contains '/', please specify a different name without '/'", repoName)
+	}
 
 	pterm.Info.Printfln("Adding repo %s...", repoName)
 
@@ -49,9 +53,14 @@ func Repo_Add(args []string,
 
 	// Check if repository already exists
 	if existing := repoFile.Get(repoName); existing != nil {
-		if existing.URL == repoURL {
+		login := [5]string{username, password, certFile, keyFile, caFile}
+		stored := [5]string{existing.Username, existing.Password, existing.CertFile, existing.KeyFile, existing.CAFile}
+		if existing.URL == repoURL && (login == stored || login == [5]string{}) {
 			pterm.Info.Printfln("✓ %q already exists with the same configuration", repoName)
 			return nil
+		}
+		if existing.URL == repoURL {
+			return createAndTestRepository(repoFile, repoName, repoURL, username, password, certFile, keyFile, caFile, settings)
 		}
 		pterm.Error.Printfln("✗ Repository %s already exists with different URL", repoName)
 		pterm.Println("  Existing URL:", existing.URL)

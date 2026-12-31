@@ -56,7 +56,10 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 	pull.InsecureSkipTLSVerify = insecure
 	pull.PlainHTTP = plainHttp
 	pull.PassCredentialsAll = passCredentials
-	pull.Devel = devel
+	pull.VerifyLater = prov // fetch the provenance file without checking it
+	if devel && version == "" {
+		pull.Version = ">0.0.0-0"
+	}
 
 	if registry.IsOCI(chartRef) {
 		client, err := pullRegistryClient(settings, chartRef, username, password, certFile, keyFile, caFile, insecure, plainHttp, passCredentials)
@@ -67,12 +70,6 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 		pull.SetRegistryClient(client)
 	}
 
-	// Handle --prov flag (download provenance without verification)
-	if prov && !verify {
-		pull.Verify = false
-		// We'll handle the provenance file check after download
-	}
-
 	// Execute the pull
 	result, err := pull.Run(chartRef)
 	if err != nil {
@@ -81,23 +78,10 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 		return fmt.Errorf("failed to pull chart: %v", err)
 	}
 
-	// Handle success message based on untar option
-	if untar {
-		pterm.Success.Printfln("✓ Successfully pulled and untarred chart: %s", filepath.Base(result))
-	} else {
-		pterm.Success.Printfln("✓ Successfully pulled chart: %s", filepath.Base(result))
-	}
-
-	pterm.Info.Printfln("  Location: %s", result)
-
-	// Handle provenance file if --prov was specified without --verify
-	if prov && !verify {
-		provFile := result + ".prov"
-		if _, err := os.Stat(provFile); err == nil {
-			pterm.Success.Printfln("✓ Provenance file downloaded: %s", filepath.Base(provFile))
-		} else {
-			pterm.Info.Println("No provenance file found for this chart")
-		}
+	pterm.Success.Printfln("✓ Successfully pulled chart: %s", chartRef)
+	pterm.Info.Printfln("  Location: %s", filepath.Join(destination, untarDir))
+	if result = strings.TrimSpace(result); result != "" {
+		pterm.Println(result) // who signed the chart, or that no provenance was found
 	}
 
 	// Show version if specified

@@ -10,8 +10,9 @@ import (
 	"github.com/pterm/pterm"
 )
 
-// HelmPluginInstall installs one or more Helm plugins
-func HelmPluginInstall(plugins string) error {
+// HelmPluginInstall installs one or more Helm plugins. With
+// verify, Helm 4 refuses sources without a signature, such as Git repositories.
+func HelmPluginInstall(plugins string, verify bool) error {
 	var failed []error
 	pluginList := strings.Split(plugins, ",")
 	for _, plugin := range pluginList {
@@ -21,22 +22,17 @@ func HelmPluginInstall(plugins string) error {
 			continue
 		}
 
-		// Check if plugin is already installed
-		checkCmd := utils.Command(context.Background(), "helm", "plugin", "list")
-		output, err := checkCmd.CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("failed to list the installed Helm plugins: %w: %s", err, strings.TrimSpace(string(output)))
+		pterm.Info.Printfln("Installing Helm plugin: %s\n", plugin)
+		args := []string{"plugin", "install", plugin}
+		if !verify { // Helm 3 does not know the flag
+			args = append(args, "--verify=false")
 		}
-
-		if strings.Contains(string(output), plugin) {
+		cmd := utils.Command(context.Background(), "helm", args...)
+		installOutput, err := cmd.CombinedOutput()
+		if err != nil && strings.Contains(string(installOutput), "already exists") {
 			pterm.Warning.Printfln("Helm plugin already installed: %s\n", plugin)
 			continue
 		}
-
-		// Install plugin if not found
-		pterm.Info.Printfln("Installing Helm plugin: %s\n", plugin)
-		cmd := utils.Command(context.Background(), "helm", "plugin", "install", plugin)
-		installOutput, err := cmd.CombinedOutput()
 		if err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w: %s", plugin, err, strings.TrimSpace(string(installOutput))))
 			continue

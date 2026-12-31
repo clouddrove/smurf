@@ -13,7 +13,7 @@ import (
 // already exists in the cluster and chooses either to install or upgrade. In parallel, it also runs
 // linting and template rendering for the chart. If any step fails, a consolidated error is returned.
 // Otherwise, a success message is printed.
-func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
+func HelmProvision(releaseName, chartPath, namespace string, valuesFiles []string, useAI bool) error {
 	actionConfig, err := newActionConfig(settings, namespace, false)
 	if err != nil {
 		pterm.Error.Printfln("Failed to initialize Helm action configuration: %v \n", err)
@@ -33,11 +33,11 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		lintErr = HelmLint(chartPath, nil, useAI)
+		lintErr = HelmLint(chartPath, valuesFiles, useAI)
 	}()
 	go func() {
 		defer wg.Done()
-		templateErr = HelmTemplate(releaseName, chartPath, namespace, "", []string{}, useAI)
+		templateErr = HelmTemplate(releaseName, chartPath, namespace, "", valuesFiles, useAI)
 	}()
 
 	// Perform install/upgrade after lint/template
@@ -49,8 +49,8 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 			releaseName,
 			chartPath,
 			namespace,
-			nil,           // setValues
-			nil,           // valuesFiles
+			nil, // setValues
+			valuesFiles,
 			nil,           // setLiteral
 			false,         // createNamespace
 			true,          // atomic
@@ -70,7 +70,7 @@ func HelmProvision(releaseName, chartPath, namespace string, useAI bool) error {
 			releaseName,
 			chartPath,
 			namespace,
-			[]string{},
+			valuesFiles,
 			5*time.Minute,
 			true,  // atomic
 			false, // debug

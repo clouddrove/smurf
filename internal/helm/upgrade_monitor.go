@@ -320,9 +320,7 @@ func printUpgradeFailureDiagnostics(namespace, releaseName string, monitor *upgr
 	if len(snapshots) == 0 {
 		printDiagnosticsSubSection("Current Pod Status")
 		pterm.Warning.Println("No failed pod snapshots were captured during the upgrade window.")
-		if err := printFinalPodStatus(namespace, releaseName, debug); err != nil {
-			pterm.Warning.Printf("Current pod status: %v\n", err)
-		}
+		printPodStatus(namespace, releaseName)
 
 		livePods, listErr := getPods(namespace, releaseName)
 		if listErr == nil {

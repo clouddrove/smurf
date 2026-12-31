@@ -32,6 +32,12 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 
 	var repos []*repo.ChartRepository
 	updateAll := len(args) == 0
+	for _, name := range args {
+		if !f.Has(name) {
+			return fmt.Errorf("no repository named %q found", name)
+		}
+	}
+	var failedRepos []string
 
 	// Filter repositories
 	for _, cfg := range f.Repositories {
@@ -43,6 +49,7 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 		if err != nil {
 			pterm.Warning.Printfln("⚠ Failed to create chart repository for %s: %v", cfg.Name, err)
 			ai.AIExplainError(useAI, err.Error())
+			failedRepos = append(failedRepos, cfg.Name)
 			continue
 		}
 		r.CachePath = settings.RepositoryCache
@@ -50,7 +57,7 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 	}
 
 	// Validate repositories
-	if len(repos) == 0 {
+	if len(repos) == 0 && len(failedRepos) == 0 {
 		if updateAll {
 			pterm.Error.Println("✗ No repositories found. You must add one first.")
 			return errors.New("no repositories found")
@@ -60,9 +67,8 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 	}
 
 	// Prepare progress tracking
-	totalRepos := len(repos)
+	totalRepos := len(repos) + len(failedRepos)
 	successRepos := make([]string, 0, totalRepos)
-	failedRepos := make([]string, 0, totalRepos)
 
 	pterm.Info.Printfln("Updating %d chart repositor%s...", totalRepos, pluralize(totalRepos, "y", "ies"))
 
