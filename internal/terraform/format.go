@@ -71,24 +71,7 @@ func (cf *CustomFormatter) FormatWithDetails(ctx context.Context, dir string, re
 		return nil
 	}
 
-	formatted := []string{}
-	failed := 0
-	processedCount := 0
-
-	for _, file := range files {
-		changed, err := cf.formatFile(ctx, file)
-		if err != nil && ctx.Err() != nil {
-			break
-		}
-		processedCount++
-		if err != nil {
-			Error("Failed to format %s: %v", cf.relative(file), strings.TrimSpace(err.Error()))
-			failed++
-		} else if changed {
-			formatted = append(formatted, file)
-		}
-	}
-
+	formatted, failed, processedCount := cf.formatFiles(ctx, files)
 	if len(formatted) > 0 {
 		fmt.Println("\nFormatted the following files:")
 		for i, file := range formatted {
@@ -106,6 +89,25 @@ func (cf *CustomFormatter) FormatWithDetails(ctx context.Context, dir string, re
 		return fmt.Errorf("timeout reached after %d of %d files", processedCount, len(files))
 	}
 	return nil
+}
+
+// formatFiles returns the files it changed, how many failed, and how many it got
+// to before the time ran out.
+func (cf *CustomFormatter) formatFiles(ctx context.Context, files []string) (formatted []string, failed, processed int) {
+	for _, file := range files {
+		changed, err := cf.formatFile(ctx, file)
+		if err != nil && ctx.Err() != nil {
+			break
+		}
+		processed++
+		if err != nil {
+			Error("Failed to format %s: %v", cf.relative(file), strings.TrimSpace(err.Error()))
+			failed++
+		} else if changed {
+			formatted = append(formatted, file)
+		}
+	}
+	return formatted, failed, processed
 }
 
 // formatFile rewrites file in canonical format and reports whether it changed.

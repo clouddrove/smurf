@@ -62,41 +62,17 @@ func StatePush(dir string, force, backup, lock bool, lockTimeout string, useAI b
 		Info("Local state - Serial: %s, Resources: %s", localInfo["serial"], localInfo["resources"])
 	}
 
-	// Pull remote state for comparison
-	Info("Checking remote state...")
-	remoteStateData, remoteErr := runTerraformCommand(dir, "state", "pull")
-
-	if remoteErr == nil && len(remoteStateData) > 0 {
-		remoteInfo, err := getBasicStateInfoFromData(remoteStateData)
-		if err == nil {
-			Info("Remote state - Serial: %s, Resources: %s", remoteInfo["serial"], remoteInfo["resources"])
-
-			// Simple comparison
-			if remoteInfo["serial"] != localInfo["serial"] {
-				Warn("Local and remote state serials differ")
-			}
+	remoteState, err := compareWithBackend(dir, localInfo["serial"])
+	if err != nil {
+		Warn("No remote state found or unable to fetch: %v", err)
+		if !force && !confirmAction("No remote state found. Push local state anyway?") {
+			Info("Push cancelled")
+			return ErrOperationCancelled
 		}
-	} else {
-		Warn("No remote state found or unable to fetch")
-		if !force {
-			if !confirmAction("No remote state found. Push local state anyway?") {
-				Info("Push cancelled")
-				return ErrOperationCancelled
-			}
-		}
-	}
-
-	// Create backup if requested
-	if backup && remoteErr == nil && len(remoteStateData) > 0 {
-		backupPath := filepath.Join(dir, fmt.Sprintf("terraform.tfstate.backup.%d", time.Now().Unix()))
-		if err := os.WriteFile(backupPath, remoteStateData, 0600); err != nil {
-			Warn("Failed to create backup: %v", err)
-			if !force {
-				Error("Aborting push due to backup failure (use --force to override)")
-				return fmt.Errorf("backup failed")
-			}
-		} else {
-			Info("Remote state backed up to: %s", filepath.Base(backupPath))
+	} else if backup {
+		if err := backUpState(dir, remoteState); err != nil && !force {
+			Error("Aborting push due to backup failure (use --force to override)")
+			return fmt.Errorf("backup failed: %w", err)
 		}
 	}
 
@@ -112,21 +88,50 @@ func StatePush(dir string, force, backup, lock bool, lockTimeout string, useAI b
 	// Execute state push
 	Info("Pushing local state to remote backend...")
 
-	args := []string{"state", "push"}
-	if !lock {
-		args = append(args, "-lock=false")
-	} else if lockTimeout != "0s" {
-		args = append(args, fmt.Sprintf("-lock-timeout=%s", lockTimeout))
-	}
-	args = append(args, "terraform.tfstate")
-
-	if err := runTerraformCommandWithOutput(dir, args...); err != nil {
+	if err := runTerraformCommandWithOutput(dir, statePushArgs(lock, lockTimeout)...); err != nil {
 		Error("Failed to push state: %v", err)
 		ai.AIExplainError(useAI, formatPushErrorMessage(err))
 		return err
 	}
 
 	Success("Successfully pushed local state to remote backend")
+	return nil
+}
+
+func statePushArgs(lock bool, lockTimeout string) []string {
+	args := []string{"state", "push"}
+	if !lock {
+		args = append(args, "-lock=false")
+	} else if lockTimeout != "0s" {
+		args = append(args, "-lock-timeout="+lockTimeout)
+	}
+	return append(args, "terraform.tfstate")
+}
+
+// compareWithBackend returns the state in the backend, and warns when it is not the
+// one the local state was made from.
+func compareWithBackend(dir, localSerial string) ([]byte, error) {
+	Info("Checking remote state...")
+	data, err := pullRemoteState(dir)
+	if err != nil {
+		return nil, err
+	}
+	if remote, err := getBasicStateInfoFromData(data); err == nil {
+		Info("Remote state - Serial: %s, Resources: %s", remote["serial"], remote["resources"])
+		if remote["serial"] != localSerial {
+			Warn("Local and remote state serials differ")
+		}
+	}
+	return data, nil
+}
+
+func backUpState(dir string, state []byte) error {
+	name := fmt.Sprintf("terraform.tfstate.backup.%d", time.Now().Unix())
+	if err := os.WriteFile(filepath.Join(dir, name), state, 0600); err != nil {
+		Warn("Failed to create backup: %v", err)
+		return err
+	}
+	Info("Remote state backed up to: %s", name)
 	return nil
 }
 

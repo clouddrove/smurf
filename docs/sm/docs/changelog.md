@@ -22,7 +22,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
-- `sdkr build`, `tag` and `remove` and `stf init` say each thing once
+- `sdkr build`, `tag`, `remove` and `push az` and `stf init` say each thing once
 - `selm status` shows one table of resources and one of pods. `selm install` and `selm upgrade` show the same
 - When a Helm release fails, each failing pod is shown once, with the cause, the exit code and the logs. Pods with the same problem are grouped
 - Amazon ECR uses version 2 of the AWS library, because version 1 no longer gets security fixes. Logins from `~/.aws/config`, such as single sign-on, work now

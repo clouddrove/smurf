@@ -3,8 +3,11 @@
 version: "2"
 linters:
   enable:
+    - gocognit
     - gosec
   settings:
+    gocognit:
+      min-complexity: 15 # as in SonarCloud
     gosec:
       excludes:
         - G104 # unhandled errors, which errcheck reports already
@@ -16,5 +19,8 @@ linters:
         - (*github.com/pterm/pterm.SpinnerPrinter).Stop
         - (*github.com/fatih/color.Color).Fprint
   exclusions:
+    rules:
+      - path: _test\.go
+        linters: [gocognit]
     presets:
       - std-error-handling # Close, Flush, Fprint and the like

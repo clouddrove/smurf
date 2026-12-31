@@ -412,22 +412,36 @@ func inUse(ctx context.Context, repo *remote.Repository, named reference.Named, 
 		}
 	}
 	for d := range maps.Clone(digests) {
-		_, body, err := fetchManifest(ctx, repo, d)
-		if errors.Is(err, errdef.ErrNotFound) {
-			continue
-		}
+		platforms, err := platformsOf(ctx, repo, d)
 		if err != nil {
 			return nil, nil, fmt.Errorf("cannot read the running image %s: %w", d, err)
 		}
-		var index ocispec.Index
-		if err := json.Unmarshal(body, &index); err != nil {
-			return nil, nil, fmt.Errorf("invalid manifest of the running image %s: %w", d, err)
-		}
-		for _, m := range index.Manifests {
-			digests[m.Digest.String()] = true
+		for _, platform := range platforms {
+			digests[platform] = true
 		}
 	}
 	return tags, digests, nil
+}
+
+// platformsOf returns the digests of the images that a multi-platform image
+// consists of. One that is not in the registry has none.
+func platformsOf(ctx context.Context, repo *remote.Repository, image string) ([]string, error) {
+	_, body, err := fetchManifest(ctx, repo, image)
+	if errors.Is(err, errdef.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var index ocispec.Index
+	if err := json.Unmarshal(body, &index); err != nil {
+		return nil, fmt.Errorf("invalid manifest: %w", err)
+	}
+	var digests []string
+	for _, m := range index.Manifests {
+		digests = append(digests, m.Digest.String())
+	}
+	return digests, nil
 }
 
 // remover deletes images by digest. One that is already gone is no error.

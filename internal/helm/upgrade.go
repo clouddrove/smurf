@@ -158,7 +158,7 @@ func watchUpgrade(namespace, releaseName string, debug bool) (*upgradePodMonitor
 	monitor, err := newUpgradePodMonitor(namespace, releaseName, debug)
 	if err != nil {
 		debugf(debug, "Could not start upgrade pod monitor: %v\n", err)
-		return nil, func() {}
+		return nil, func() { /* there is nothing to stop */ }
 	}
 	monitor.start()
 	return monitor, monitor.stop
