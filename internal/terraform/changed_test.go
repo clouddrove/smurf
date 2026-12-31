@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/clouddrove/smurf/internal/changes"
 )
 
 func TestChangedDirs(t *testing.T) {
@@ -64,7 +66,11 @@ func TestChangedDirs(t *testing.T) {
 			if err := os.WriteFile(tc.file, []byte("changed"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			changed, unchanged, err := changedDirs(context.Background(), all, []string{"prod.tfvars"}, "HEAD")
+			set, err := changes.Since(context.Background(), ".", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed, unchanged, err := changedDirs(set, all, []string{"prod.tfvars"})
 			if err != nil || !reflect.DeepEqual(changed, tc.want) || len(changed)+len(unchanged) != len(all) {
 				t.Errorf("changed %v, unchanged %v, err %v, want %v", changed, unchanged, err, tc.want)
 			}
@@ -73,7 +79,11 @@ func TestChangedDirs(t *testing.T) {
 		})
 	}
 
-	if _, _, err := changedDirs(context.Background(), []string{"infra/alone", "infra/typo"}, nil, "HEAD"); err == nil {
+	set, err := changes.Since(context.Background(), ".", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := changedDirs(set, []string{"infra/alone", "infra/typo"}, nil); err == nil {
 		t.Error("a missing directory was skipped")
 	}
 	reports, hasChanges, err := PlanDirs(context.Background(), []string{"infra/alone"}, PlanOptions{ChangedSince: "HEAD"}, 1, false, false)
@@ -81,6 +91,26 @@ func TestChangedDirs(t *testing.T) {
 		t.Errorf("got %+v, %v, %v", reports, hasChanges, err)
 	}
 	if s := reports.summary("plan"); !strings.Contains(s, "No directory changed") || !strings.Contains(s, "infra/alone") {
+		t.Error(s)
+	}
+
+	// Deleting a root leaves its resources behind. A module has none itself, and
+	// one with another file left is still a root.
+	git("rm", "-rq", "infra/file", "modules/unused")
+	if err := os.Mkdir("infra/file", 0o700); err != nil { // Git leaves ignored files such as .terraform
+		t.Fatal(err)
+	}
+	set, err = changes.Since(context.Background(), ".", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pattern := range []string{"infra/*", "./infra/*", "infra/file"} {
+		removed, err := removedDirs(set, []string{pattern, "infra/alone"})
+		if err != nil || !reflect.DeepEqual(removed, []string{filepath.Join("infra", "file")}) {
+			t.Errorf("removedDirs(%s) = %q, %v", pattern, removed, err)
+		}
+	}
+	if s := (&DirReports{Removed: []string{"infra/file"}}).summary("plan"); !strings.Contains(s, "may still run: infra/file") {
 		t.Error(s)
 	}
 }

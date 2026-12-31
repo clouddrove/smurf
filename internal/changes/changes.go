@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -86,6 +88,17 @@ func (s *Set) Touches(paths ...string) bool {
 		}
 	}
 	return false
+}
+
+// Deleted returns the files that ref has and the working tree has not.
+func (s *Set) Deleted() []string {
+	var gone []string
+	for _, file := range s.files {
+		if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
+			gone = append(gone, file)
+		}
+	}
+	return gone
 }
 
 // Unchanged reports whether none of paths differs from ref, for commands that

@@ -182,6 +182,8 @@ A directory counts as changed when one of these did:
 
 When both sides moved on, smurf compares with their last common commit, as a pull request does. Skipped directories are listed, with `-o json` under `unchanged`.
 
+A directory that was deleted since then gives a warning, in the log, in the job summary and with `-o json` under `removed`. Deleting the code does not delete what it created: restore the directory, run `smurf stf destroy` in it, and only then delete it.
+
 Two directories that share data through `terraform_remote_state` are not connected here: a change in one does not plan the other. `stf drift` has no such option, because it looks for changes that are not in Git.
 
 ## apply
