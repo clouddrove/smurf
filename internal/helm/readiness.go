@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pterm/pterm"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -139,8 +138,7 @@ func verifyFinalReadiness(rel *release.Release, timeout time.Duration, old []cor
 	}
 
 	deadline := time.Now().Add(timeout)
-	var readySince time.Time
-	var readyPods map[string]int
+	var ready readyPeriod
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		waiting, pods, err := checkRelease(ctx, client, workloads, rel, old)
@@ -148,30 +146,36 @@ func verifyFinalReadiness(rel *release.Release, timeout time.Duration, old []cor
 		if err != nil {
 			return err
 		}
-		if waiting == "" {
-			if now := restartsByPod(pods); readySince.IsZero() || !maps.Equal(now, readyPods) {
-				readySince, readyPods = time.Now(), now
-			}
-			if len(pods) == 0 || time.Since(readySince) >= settleTime {
-				return nil
-			}
-			waiting = "the pods have only just become ready"
-			if time.Now().Before(deadline.Add(settleTime)) {
-				time.Sleep(time.Second)
-				continue
-			}
+		pause, end := readinessPollInterval, deadline
+		if waiting != "" {
+			ready = readyPeriod{}
+		} else if ready.longEnough(pods) {
+			return nil
+		} else {
+			// Pods that became ready in time also get the time to prove it.
+			waiting, pause, end = "the pods have only just become ready", time.Second, deadline.Add(settleTime+2*time.Second)
 		}
-		readySince = time.Time{}
-		if debug {
-			pterm.Printf("Not ready yet: %s\n", waiting)
-		}
-		if time.Now().Add(readinessPollInterval).After(deadline) {
+		debugf(debug, "Not ready yet: %s\n", waiting)
+		if time.Now().Add(pause).After(end) {
 			// Naming each pod and its reason puts the cause in the error, the job
 			// summary and the AI prompt, so nobody has to go and look.
 			return withPodReasons(fmt.Errorf("readiness verification timed out after %s: %s", timeout, waiting), client, pods)
 		}
-		time.Sleep(readinessPollInterval)
+		time.Sleep(pause)
 	}
+}
+
+// readyPeriod is the time in which all pods were ready and none restarted.
+type readyPeriod struct {
+	since    time.Time
+	restarts map[string]int
+}
+
+func (r *readyPeriod) longEnough(pods []corev1.Pod) bool {
+	if now := restartsByPod(pods); r.since.IsZero() || !maps.Equal(now, r.restarts) {
+		r.since, r.restarts = time.Now(), now
+	}
+	return len(pods) == 0 || time.Since(r.since) >= settleTime
 }
 
 func restartsByPod(pods []corev1.Pod) map[string]int {
@@ -289,24 +293,13 @@ func (w workload) waitingFor(ctx context.Context, client kubernetes.Interface) (
 		if err != nil {
 			return err.Error(), nil
 		}
-		want, updated := replicasOf(set.Spec.Replicas), int32(0)
-		if set.Spec.UpdateStrategy.Type != appsv1.OnDeleteStatefulSetStrategyType {
-			updated = want
-			if rolling := set.Spec.UpdateStrategy.RollingUpdate; rolling != nil && rolling.Partition != nil {
-				updated -= *rolling.Partition
-			}
-		}
-		return rolloutWaitingFor(set.Generation, set.Status.ObservedGeneration, set.Status.UpdatedReplicas, updated, set.Status.ReadyReplicas, want), nil
+		return statefulSetWaitingFor(set), nil
 	case "DaemonSet":
 		set, err := client.AppsV1().DaemonSets(w.namespace).Get(ctx, w.name, metav1.GetOptions{})
 		if err != nil {
 			return err.Error(), nil
 		}
-		want, updated := set.Status.DesiredNumberScheduled, int32(0)
-		if set.Spec.UpdateStrategy.Type != appsv1.OnDeleteDaemonSetStrategyType {
-			updated = want
-		}
-		return rolloutWaitingFor(set.Generation, set.Status.ObservedGeneration, set.Status.UpdatedNumberScheduled, updated, set.Status.NumberReady, want), nil
+		return daemonSetWaitingFor(set), nil
 	case "ReplicaSet":
 		set, err := client.AppsV1().ReplicaSets(w.namespace).Get(ctx, w.name, metav1.GetOptions{})
 		if err != nil {
@@ -321,6 +314,25 @@ func (w workload) waitingFor(ctx context.Context, client kubernetes.Interface) (
 		return jobWaitingFor(job)
 	}
 	return "", nil
+}
+
+func statefulSetWaitingFor(set *appsv1.StatefulSet) string {
+	want, updated := replicasOf(set.Spec.Replicas), int32(0)
+	if set.Spec.UpdateStrategy.Type != appsv1.OnDeleteStatefulSetStrategyType {
+		updated = want
+		if rolling := set.Spec.UpdateStrategy.RollingUpdate; rolling != nil && rolling.Partition != nil {
+			updated -= *rolling.Partition
+		}
+	}
+	return rolloutWaitingFor(set.Generation, set.Status.ObservedGeneration, set.Status.UpdatedReplicas, updated, set.Status.ReadyReplicas, want)
+}
+
+func daemonSetWaitingFor(set *appsv1.DaemonSet) string {
+	want, updated := set.Status.DesiredNumberScheduled, int32(0)
+	if set.Spec.UpdateStrategy.Type != appsv1.OnDeleteDaemonSetStrategyType {
+		updated = want
+	}
+	return rolloutWaitingFor(set.Generation, set.Status.ObservedGeneration, set.Status.UpdatedNumberScheduled, updated, set.Status.NumberReady, want)
 }
 
 func jobWaitingFor(job *batchv1.Job) (string, error) {

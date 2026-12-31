@@ -486,7 +486,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 	timeoutDuration := timeout
 	valuesFiles := helmValuesFiles(chartPath, valuesFilePath)
 
-	exists, err := helm.HelmReleaseExists(releaseName, namespace, configs.Debug, deployUseAI)
+	exists, err := helm.HelmReleaseExists(releaseName, namespace, configs.Debug)
 	if err != nil {
 		return err
 	}

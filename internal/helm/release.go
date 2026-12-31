@@ -1,108 +1,61 @@
 package helm
 
 import (
-	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	release "helm.sh/helm/v4/pkg/release/v1"
 )
 
-// HelmReleaseExists checks if a Helm release with the given name exists in the specified namespace.
-// It initializes Helm's action configuration, runs the Helm list command, and returns true if a release
-// with the given name is found in the specified namespace.
-// Helper function to check if release exists
-func HelmReleaseExists(releaseName, namespace string, debug, useAI bool) (bool, error) {
+// debugf prints only with --debug.
+func debugf(debug bool, format string, args ...any) {
 	if debug {
-		pterm.Printf("=== CHECKING RELEASE EXISTENCE ===\n")
-		pterm.Printf("Release: %s, Namespace: %s\n", releaseName, namespace)
+		pterm.Printf(format, args...)
 	}
+}
 
-	settings := newSettings()
-	settings.SetNamespace(namespace)
-
-	actionConfig, err := newActionConfig(settings, namespace, debug)
-	if err != nil {
-		if debug {
-			pterm.Printf("Failed to initialize Helm config: %v\n", err)
+// settingNames leaves the values out of --set arguments, as they are often
+// passwords and logs are read by many. A value with a comma arrives in pieces,
+// so a piece without a name is left out too.
+func settingNames(settings []string) string {
+	var names []string
+	for _, setting := range settings {
+		if name, _, ok := strings.Cut(setting, "="); ok {
+			names = append(names, name)
 		}
-		return false, fmt.Errorf("failed to initialize helm config: %w", err)
 	}
+	return strings.Join(names, ", ")
+}
 
-	listAction := action.NewList(actionConfig)
-	listAction.AllNamespaces = false
-	listAction.All = true // Important: list all statuses
-	listAction.SetStateMask()
-
-	found, err := listAction.Run()
+// HelmReleaseExists says whether the namespace has a release with this name, in
+// any status.
+func HelmReleaseExists(releaseName, namespace string, debug bool) (bool, error) {
+	actionConfig, err := initActionConfig(namespace, debug)
 	if err != nil {
-		if debug {
-			pterm.Printf("Failed to list releases: %v\n", err)
-		}
+		return false, err
+	}
+	return releaseExists(actionConfig, releaseName, namespace, debug)
+}
+
+func releaseExists(actionConfig *action.Configuration, releaseName, namespace string, debug bool) (bool, error) {
+	list := action.NewList(actionConfig)
+	list.All = true
+	list.SetStateMask()
+	found, err := list.Run()
+	if err != nil {
 		return false, fmt.Errorf("failed to list releases: %w", err)
 	}
-
 	releases, err := v1Releases(found)
 	if err != nil {
 		return false, err
 	}
-
-	if debug {
-		pterm.Printf("Found %d total releases in namespace %s\n", len(releases), namespace)
-		for i, r := range releases {
-			pterm.Printf("  %d. %s (Namespace: %s, Status: %s, Version: %d)\n",
-				i+1, r.Name, r.Namespace, r.Info.Status, r.Version)
-		}
-	}
-
 	for _, r := range releases {
-		if r.Name == releaseName && r.Namespace == namespace {
-			if debug {
-				pterm.Printf("✅ Found matching release: %s in namespace %s\n", releaseName, namespace)
-			}
-			return true, nil
-		}
+		debugf(debug, "Found release %s in namespace %s (status: %s, revision: %d)\n", r.Name, r.Namespace, r.Info.Status, r.Version)
 	}
-
-	if debug {
-		pterm.Printf("❌ Release %s not found in namespace %s\n", releaseName, namespace)
-		pterm.Printf("Checking if resources exist without Helm metadata...\n")
-	}
-
-	// Fallback: check if any resources exist with the release name
-	clientset, err := getKubeClient()
-	if err != nil {
-		if debug {
-			pterm.Printf("Failed to get kube client: %v\n", err)
-		}
-		return false, nil
-	}
-
-	// Check multiple label selectors
-	labelSelectors := []string{
-		fmt.Sprintf("app.kubernetes.io/instance=%s", releaseName),
-		fmt.Sprintf("release=%s", releaseName), // Older charts use this
-	}
-
-	for _, selector := range labelSelectors {
-		deployments, err := clientset.AppsV1().Deployments(namespace).List(context.Background(), metav1.ListOptions{
-			LabelSelector: selector,
-		})
-		if err == nil && len(deployments.Items) > 0 {
-			if debug {
-				pterm.Printf("✅ Found %d deployments with selector: %s\n", len(deployments.Items), selector)
-				for _, dep := range deployments.Items {
-					pterm.Printf("  - %s (labels: %v)\n", dep.Name, dep.Labels)
-				}
-			}
-			return true, nil
-		}
-	}
-
-	if debug {
-		pterm.Printf("❌ No resources found for release %s in namespace %s\n", releaseName, namespace)
-	}
-
-	return false, nil
+	return slices.ContainsFunc(releases, func(r *release.Release) bool {
+		return r.Name == releaseName && r.Namespace == namespace
+	}), nil
 }

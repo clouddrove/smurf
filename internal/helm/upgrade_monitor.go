@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pterm/pterm"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -84,9 +83,7 @@ func (m *upgradePodMonitor) stop() {
 func (m *upgradePodMonitor) poll() {
 	pods, err := getPods(m.namespace, m.releaseName)
 	if err != nil {
-		if m.debug {
-			pterm.Debug.Printf("upgrade monitor: failed to list pods: %v\n", err)
-		}
+		debugf(m.debug, "upgrade monitor: failed to list pods: %v\n", err)
 		return
 	}
 
@@ -99,15 +96,13 @@ func (m *upgradePodMonitor) poll() {
 		currentPods[pod.Name] = true
 		m.seenPods[pod.Name] = true
 
-		if isPodUnhealthyForUpgrade(&pod) {
-			m.snapshots[pod.Name] = pod.DeepCopy()
-			fresh := capturePodDiagnostics(m.clientset, m.namespace, &pod)
-			m.diagnostics[pod.Name] = mergePodDiagnostics(m.diagnostics[pod.Name], fresh)
-
-			if m.debug {
-				pterm.Debug.Printf("upgrade monitor: captured diagnostics for unhealthy pod %s\n", pod.Name)
-			}
+		if !isPodUnhealthyForUpgrade(&pod) {
+			continue
 		}
+		m.snapshots[pod.Name] = pod.DeepCopy()
+		fresh := capturePodDiagnostics(m.clientset, m.namespace, &pod)
+		m.diagnostics[pod.Name] = mergePodDiagnostics(m.diagnostics[pod.Name], fresh)
+		debugf(m.debug, "upgrade monitor: captured diagnostics for unhealthy pod %s\n", pod.Name)
 	}
 
 	// Pods that disappeared (scaled down / rollback) — mark cache as pod removed
@@ -118,9 +113,7 @@ func (m *upgradePodMonitor) poll() {
 		if cache, ok := m.diagnostics[name]; ok {
 			cache.podExists = false
 		}
-		if m.debug {
-			pterm.Debug.Printf("upgrade monitor: pod %s removed from cluster\n", name)
-		}
+		debugf(m.debug, "upgrade monitor: pod %s removed from cluster\n", name)
 	}
 }
 

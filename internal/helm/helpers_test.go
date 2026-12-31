@@ -109,19 +109,6 @@ metadata:
 	})
 }
 
-func TestContainsRepo(t *testing.T) {
-	repos := []string{"stable", "bitnami"}
-	if !containsRepo(repos, "bitnami") {
-		t.Error("expected bitnami to be found")
-	}
-	if containsRepo(repos, "missing") {
-		t.Error("did not expect missing to be found")
-	}
-	if containsRepo(nil, "x") {
-		t.Error("empty list should not contain anything")
-	}
-}
-
 func TestPluralize(t *testing.T) {
 	if got := pluralize(1, "y", "ies"); got != "y" {
 		t.Errorf("pluralize(1) = %q, want y", got)
@@ -423,5 +410,11 @@ func TestIsPodUnhealthyForUpgrade(t *testing.T) {
 				t.Errorf("isPodUnhealthyForUpgrade = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestSettingNames(t *testing.T) {
+	if got := settingNames([]string{"image.tag=v1", "password=hunter2", "secret,part"}); got != "image.tag, password" {
+		t.Error(got)
 	}
 }
