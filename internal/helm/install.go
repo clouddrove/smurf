@@ -32,8 +32,7 @@ func HelmInstall(
 	wait bool, useAI bool,
 ) error {
 	fmt.Printf("📦 Ensuring namespace '%s' exists...\n", namespace)
-	if err := ensureNamespace(namespace, true); err != nil {
-		printErrorSummary("Namespace Preparation", releaseName, namespace, chartRef, err)
+	if err := ensureNamespace(namespace); err != nil {
 		return err
 	}
 
@@ -42,7 +41,6 @@ func HelmInstall(
 	settings.SetNamespace(namespace)
 	actionConfig, err := newActionConfig(settings, namespace, debug)
 	if err != nil {
-		printErrorSummary("Helm Configuration", releaseName, namespace, chartRef, err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
@@ -60,7 +58,6 @@ func HelmInstall(
 	fmt.Printf("📊 Loading chart '%s'...\n", chartRef)
 	chartObj, err := LoadChart(chartRef, repoURL, version, settings)
 	if err != nil {
-		printErrorSummary("Chart Loading", releaseName, namespace, chartRef, err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
@@ -69,7 +66,6 @@ func HelmInstall(
 	fmt.Printf("📝 Processing values and configurations...\n")
 	vals, err := loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues, debug)
 	if err != nil {
-		printErrorSummary("Values Processing", releaseName, namespace, chartRef, err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
@@ -83,8 +79,8 @@ func HelmInstall(
 			pods, _ := getPods(namespace, releaseName)
 			err = withPodReasons(err, client, pods)
 		}
-		printReleaseResources(namespace, releaseName)
-		printErrorSummary("Chart Installation", releaseName, namespace, chartRef, err)
+		fmt.Printf("\n%s\n", pterm.Red("The installation of "+releaseName+" failed."))
+		printUnreadyPods(namespace, releaseName, nil)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
@@ -95,12 +91,18 @@ func HelmInstall(
 	}
 	fmt.Printf("🔍 Checking that the release is healthy...\n")
 	if err := verifyFinalReadiness(installed, duration, nil, debug); err != nil {
-		printReleaseResources(namespace, releaseName)
-		printErrorSummary("Chart Installation", releaseName, namespace, chartRef, err)
+		fmt.Printf("\n%s\n", pterm.Red("The installation of "+releaseName+" failed."))
+		printUnreadyPods(namespace, releaseName, nil)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
-	return handleInstallationSuccess(installed, namespace)
+	kube, err := getKubeClient()
+	if err != nil {
+		return err
+	}
+	printRelease(kube, installed)
+	fmt.Printf("\n✅ %s is installed and healthy in namespace %s\n", releaseName, namespace)
+	return nil
 }
 
 // LoadChart determines the chart source and loads it appropriately

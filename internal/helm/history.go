@@ -144,20 +144,6 @@ func printHistoryTable(releases []*release.Release) {
 	}
 }
 
-// Helper functions with pterm styling
-func colorizeStatus(status string) string {
-	switch status {
-	case "deployed":
-		return pterm.LightGreen(status)
-	case "failed":
-		return pterm.LightRed(status)
-	case "pending":
-		return pterm.LightYellow(status)
-	default:
-		return pterm.LightCyan(status)
-	}
-}
-
 func truncateDescription(desc string, maxLen int) string {
 	if len(desc) <= maxLen {
 		return desc

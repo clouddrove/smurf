@@ -1,0 +1,25 @@
+
+web  revision 3, deployed, namespace shop, chart web 1.0.0
+
+KIND           │ NAME         │ READY │ DETAILS                                      
+─────────────────────────────────────────────────────────────────────────────────────
+Deployment     │ web          │ 1/2   │                                              
+ReplicaSet     │ web-1        │ 1/2   │                                              
+StatefulSet    │ db           │ 1/2   │                                              
+DaemonSet      │ agent        │ 3/5   │                                              
+Pod            │ web-1-crash  │       │                                              
+Service        │ web          │       │ LoadBalancer, <pending>, 80:30080/TCP, 81/TCP
+Service        │ web-headless │       │ ClusterIP                                    
+ServiceAccount │ web          │       │                                              
+ConfigMap      │ settings     │       │                                              
+Secret         │ login        │       │                                              
+Namespace      │ shop         │       │                                              
+Ingress        │ web          │       │ a.example.com, b.example.com, lb             
+Deployment     │ gone         │       │ deployments.apps "gone" not found            
+
+POD         │ STATUS                   │ READY │ RESTARTS │ AGE                     
+────────────────────────────────────────────────────────────────────────────────────
+api-1-pull  │ ImagePullBackOff         │ 0/1   │ 0        │ 2562047h47m16.854775807s
+web-1-crash │ Running:CrashLoopBackOff │ 0/2   │ 4        │ 2562047h47m16.854775807s
+web-1-ok    │ Running                  │ 1/1   │ 0        │ 2562047h47m16.854775807s
+

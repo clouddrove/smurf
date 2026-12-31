@@ -1,8 +1,11 @@
 package helm
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
@@ -31,12 +34,6 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 		defer pterm.SetDefaultOutput(os.Stdout)
 	}
 
-	var spinner *pterm.SpinnerPrinter
-	if isTable {
-		spinner, _ = pterm.DefaultSpinner.Start(fmt.Sprintf("Retrieving status for release: %s", releaseName))
-		defer spinner.Stop()
-	}
-
 	actionConfig, err := newActionConfig(settings, namespace, false)
 	if err != nil {
 		if isTable {
@@ -61,66 +58,27 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 		return err
 	}
 
-	if isTable {
-		data := [][]string{
-			{"NAME", rel.Name},
-			{"NAMESPACE", rel.Namespace},
-			{"STATUS", rel.Info.Status.String()},
-			{"REVISION", fmt.Sprintf("%d", rel.Version)},
-			{"TEST SUITE", "None"},
-		}
-
-		pterm.DefaultTable.WithHasHeader(false).WithData(data).Render()
-
-		if rel.Info.Notes != "" {
-			pterm.Info.Printfln("NOTES: %s\n", rel.Info.Notes)
-		} else {
-			pterm.Info.Printfln("No additional notes provided for this release.\n")
-		}
-
-		printResourcesFromRelease(rel)
-	}
-
-	resources, err := parseResourcesFromManifest(rel.Manifest)
+	client, err := getKubeClient()
 	if err != nil {
-		if isTable {
-			pterm.Error.Printfln("Error parsing manifest for readiness check: %v \n", err)
-			ai.AIExplainError(useAI, err.Error())
-			return nil
-		}
-		return fmt.Errorf("error parsing manifest for readiness check: %w", err)
-	}
-
-	clientset, err := getKubeClient()
-	if err != nil {
-		if isTable {
-			pterm.Error.Printfln("Error getting kube client for readiness check: %v \n", err)
-			ai.AIExplainError(useAI, err.Error())
-		}
 		return err
 	}
-
-	allReady, notReadyResources, err := resourcesReady(clientset, rel.Namespace, resources)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	waiting, err := notReady(ctx, client, rel)
 	if err != nil {
-		if isTable {
-			pterm.Error.Printfln("Error checking resource readiness: %v \n", err)
-			ai.AIExplainError(useAI, err.Error())
-		}
+		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
 
 	if !isTable {
-		if notReadyResources == nil {
-			notReadyResources = []string{}
-		}
 		result := map[string]interface{}{
 			"name":                rel.Name,
 			"namespace":           rel.Namespace,
 			"status":              rel.Info.Status.String(),
 			"revision":            rel.Version,
 			"notes":               rel.Info.Notes,
-			"all_resources_ready": allReady,
-			"not_ready_resources": notReadyResources,
+			"all_resources_ready": len(waiting) == 0,
+			"not_ready_resources": waiting,
 		}
 		if format == "yaml" {
 			return printYAML(result)
@@ -128,16 +86,15 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 		return printJSON(result)
 	}
 
-	if !allReady {
-		pterm.Info.Printfln("Some resources are not ready: \n")
-		for _, nr := range notReadyResources {
-			pterm.Info.Printfln("- %s \n", nr)
-		}
-		describeFailedResources(rel.Namespace, rel.Name)
-	} else {
-		pterm.Success.Printfln("All resources for release '%s' are ready.\n", rel.Name)
+	printRelease(client, rel)
+	if rel.Info.Notes != "" {
+		fmt.Printf("\n%s\n%s\n", pterm.Bold.Sprint("NOTES"), strings.TrimSpace(rel.Info.Notes))
 	}
-
-	spinner.Success(fmt.Sprintf("Status retrieved successfully for release: %s \n", releaseName))
+	if len(waiting) == 0 {
+		fmt.Printf("\n✅ %s is ready\n", rel.Name)
+		return nil
+	}
+	printUnreadyPods(rel.Namespace, rel.Name, nil)
+	fmt.Printf("⚠️  %s is not ready: %s\n", rel.Name, strings.Join(waiting, ", "))
 	return nil
 }

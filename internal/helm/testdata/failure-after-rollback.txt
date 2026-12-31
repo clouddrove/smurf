@@ -1,0 +1,21 @@
+
+✗ Pod api-1-pull: ImagePullBackOff
+  image or tag does not exist in the registry
+  More: kubectl describe pod api-1-pull -n shop
+
+✗ Pod web-1-crash: Running:CrashLoopBackOff
+  CrashLoopBackOff: back-off 5m0s restarting failed container app in pod web-1-crash, which is a long message
+  Container app ended with exit code 1, restarts: 4
+  Container proxy ended with exit code 2: no config
+  Logs of app before its last restart:
+    │ fake logs
+  Logs of proxy:
+    │ fake logs
+  More: kubectl describe pod web-1-crash -n shop
+
+✗ Pod web-2-gone: Running:CrashLoopBackOff
+  It has been removed since. This was saved before.
+  CrashLoopBackOff: back-off 5m0s restarting failed container app in pod web-1-crash, which is a long message
+  Container app ended with exit code 1, restarts: 4
+  Container proxy ended with exit code 2: no config
+

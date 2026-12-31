@@ -11,7 +11,7 @@ import (
 // kubeClientOnce (see getKubeClient in common.go).
 var (
 	settings       = newSettings()
-	kubeClientset  *kubernetes.Clientset
+	kubeClientset  kubernetes.Interface
 	kubeClientOnce sync.Once
 	kubeClientErr  error
 )

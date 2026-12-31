@@ -1,8 +1,6 @@
 package helm
 
 import (
-	"errors"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,108 +10,11 @@ import (
 	"helm.sh/helm/v4/pkg/release/common"
 	release "helm.sh/helm/v4/pkg/release/v1"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestStringFormat(t *testing.T) {
 	if got := stringFormat("container", "CrashLoopBackOff"); got != "container: CrashLoopBackOff" {
 		t.Errorf("stringFormat = %q", got)
-	}
-}
-
-func TestMin(t *testing.T) {
-	cases := []struct{ a, b, want int }{
-		{1, 2, 1}, {5, 3, 3}, {4, 4, 4}, {-1, 0, -1},
-	}
-	for _, c := range cases {
-		if got := min(c.a, c.b); got != c.want {
-			t.Errorf("min(%d,%d) = %d, want %d", c.a, c.b, got, c.want)
-		}
-	}
-}
-
-func TestWrapText(t *testing.T) {
-	cases := []struct {
-		name  string
-		msg   string
-		width int
-		want  []string
-	}{
-		{"short fits", "hello", 10, []string{"hello"}},
-		{"empty", "", 5, nil},
-		{"wraps on space", "hello world foo", 8, []string{"hello", "world", "foo"}},
-		{"no space hard cut", "abcdefgh", 3, []string{"abc", "def", "gh"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := wrapText(c.msg, c.width)
-			if !reflect.DeepEqual(got, c.want) {
-				t.Errorf("wrapText(%q,%d) = %v, want %v", c.msg, c.width, got, c.want)
-			}
-		})
-	}
-}
-
-func TestGetPodStatusColor(t *testing.T) {
-	cases := []struct {
-		status string
-		want   string
-	}{
-		{"Running", ColorGreen},
-		{"Succeeded", ColorGreen},
-		{"Pending", ColorYellow},
-		{"CrashLoopBackOff", ColorRed},
-		{"Unknown", ColorGray},
-		{"SomethingElse", ColorWhite},
-	}
-	for _, c := range cases {
-		if got := getPodStatusColor(c.status); got != c.want {
-			t.Errorf("getPodStatusColor(%q) = %q, want %q", c.status, got, c.want)
-		}
-	}
-}
-
-func TestGetResourceColor(t *testing.T) {
-	cases := []struct {
-		resource string
-		want     string
-	}{
-		{"deployment", ColorCyan},
-		{"service", ColorBlue},
-		{"configmap", ColorMagenta},
-		{"ingress", ColorYellow},
-		{"pod", ColorWhite},
-		{"unknown", ColorWhite},
-	}
-	for _, c := range cases {
-		if got := getResourceColor(c.resource); got != c.want {
-			t.Errorf("getResourceColor(%q) = %q, want %q", c.resource, got, c.want)
-		}
-	}
-}
-
-func TestKubectlLogsCommand(t *testing.T) {
-	cases := []struct {
-		name      string
-		namespace string
-		pod       string
-		container string
-		previous  bool
-		tail      int64
-		want      string
-	}{
-		{"basic", "ns", "p", "", false, 0, "kubectl logs p -n ns"},
-		{"with container", "ns", "p", "c", false, 0, "kubectl logs p -n ns -c c"},
-		{"previous", "ns", "p", "", true, 0, "kubectl logs p -n ns --previous"},
-		{"tail", "ns", "p", "", false, 100, "kubectl logs p -n ns --tail=100"},
-		{"all", "ns", "p", "c", true, 50, "kubectl logs p -n ns -c c --previous --tail=50"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := kubectlLogsCommand(c.namespace, c.pod, c.container, c.previous, c.tail); got != c.want {
-				t.Errorf("kubectlLogsCommand = %q, want %q", got, c.want)
-			}
-		})
 	}
 }
 
@@ -233,16 +134,6 @@ func TestPluralize(t *testing.T) {
 	}
 }
 
-func TestColorizeStatus(t *testing.T) {
-	// pterm may disable ANSI when stdout is not a TTY, so assert the status
-	// text survives rather than asserting on specific color codes.
-	for _, s := range []string{"deployed", "failed", "pending", "superseded"} {
-		if got := colorizeStatus(s); !strings.Contains(got, s) {
-			t.Errorf("colorizeStatus(%q) = %q, dropped the status text", s, got)
-		}
-	}
-}
-
 func TestTruncateDescription(t *testing.T) {
 	cases := []struct {
 		desc   string
@@ -327,37 +218,10 @@ func TestSafeDescription(t *testing.T) {
 	}
 }
 
-func TestIsNotFound(t *testing.T) {
-	cases := []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{"nil", nil, false},
-		{"os not exist", os.ErrNotExist, true},
-		{"substring not found", errors.New("release: not found"), true},
-		{"unrelated", errors.New("connection refused"), false},
-	}
-	for _, c := range cases {
-		if got := isNotFound(c.err); got != c.want {
-			t.Errorf("isNotFound(%v) = %v, want %v", c.err, got, c.want)
-		}
-	}
-}
-
 func TestFormatTime(t *testing.T) {
 	fixed := time.Date(2023, 12, 25, 10, 30, 0, 0, time.UTC)
 	if got := formatTime(fixed); got != "2023-12-25 10:30:00" {
 		t.Errorf("formatTime = %q", got)
-	}
-}
-
-func TestPodOrNone(t *testing.T) {
-	if got := podOrNone(""); got != "<none>" {
-		t.Errorf("podOrNone(empty) = %q, want <none>", got)
-	}
-	if got := podOrNone("value"); got != "value" {
-		t.Errorf("podOrNone(value) = %q", got)
 	}
 }
 
@@ -423,47 +287,6 @@ func TestIsPodReady(t *testing.T) {
 			t.Error("pending pod should not be ready")
 		}
 	})
-}
-
-func TestIsPodFromRelease(t *testing.T) {
-	cases := []struct {
-		name    string
-		pod     corev1.Pod
-		release string
-		want    bool
-	}{
-		{
-			name:    "instance label",
-			pod:     corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "x", Labels: map[string]string{"app.kubernetes.io/instance": "MyApp"}}},
-			release: "myapp",
-			want:    true,
-		},
-		{
-			name:    "release label",
-			pod:     corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "x", Labels: map[string]string{"release": "myapp"}}},
-			release: "myapp",
-			want:    true,
-		},
-		{
-			name:    "name contains release",
-			pod:     corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "myapp-abc-123"}},
-			release: "myapp",
-			want:    true,
-		},
-		{
-			name:    "no match",
-			pod:     corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "other-xyz", Labels: map[string]string{"app": "z"}}},
-			release: "myapp",
-			want:    false,
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := isPodFromRelease(c.pod, c.release); got != c.want {
-				t.Errorf("isPodFromRelease = %v, want %v", got, c.want)
-			}
-		})
-	}
 }
 
 func TestGetTotalRestarts(t *testing.T) {
@@ -578,27 +401,6 @@ func TestIsPodInFailureState(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if got := isPodInFailureState(c.pod); got != c.want {
 				t.Errorf("isPodInFailureState = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-func TestContainerStateSummary(t *testing.T) {
-	cases := []struct {
-		name string
-		cs   corev1.ContainerStatus
-		want string
-	}{
-		{"waiting", corev1.ContainerStatus{State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff", Message: "back-off"}}}, "Waiting (CrashLoopBackOff): back-off"},
-		{"terminated", corev1.ContainerStatus{State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: "Error", ExitCode: 1, Message: "boom"}}}, "Terminated (Error, exit 1): boom"},
-		{"running ready", corev1.ContainerStatus{Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}, "Running (ready)"},
-		{"running not ready", corev1.ContainerStatus{Ready: false, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}, "Running (not ready)"},
-		{"empty", corev1.ContainerStatus{}, ""},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := containerStateSummary(c.cs); got != c.want {
-				t.Errorf("containerStateSummary = %q, want %q", got, c.want)
 			}
 		})
 	}
