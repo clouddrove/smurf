@@ -106,6 +106,7 @@ fi
 # the job script in it. Pass that through instead of running "smurf sh".
 case "$1" in
     sh|bash|cat|/*) exec "$@" 1>&3 3>&- ;;
+    *) ;; # arguments of smurf
 esac
 
 # Some callers pass the whole command, or everything after the tool, as one

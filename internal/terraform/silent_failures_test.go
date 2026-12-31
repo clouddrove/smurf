@@ -14,6 +14,7 @@ import (
 
 	"github.com/clouddrove/smurf/configs"
 	tfjson "github.com/hashicorp/terraform-json"
+	"github.com/pterm/pterm"
 )
 
 const oneResourceState = `{"version": 4, "terraform_version": "1.5.0", "serial": 1, "lineage": "test", "outputs": {},
@@ -24,6 +25,9 @@ const oneResourceState = `{"version": 4, "terraform_version": "1.5.0", "serial":
 func needTerraform(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("terraform"); err != nil {
+		if os.Getenv("REQUIRE_TERRAFORM") != "" { // set in CI, where a skipped test goes unnoticed
+			t.Fatal("terraform is not installed")
+		}
 		t.Skip("terraform is not installed")
 	}
 }
@@ -265,7 +269,11 @@ func stdoutOf(t *testing.T, run func() error) (string, error) {
 		t.Fatal(err)
 	}
 	os.Stdout, logOutput = out, out
-	defer func() { os.Stdout, logOutput = stdout, oldLog }()
+	pterm.SetDefaultOutput(out)
+	defer func() {
+		os.Stdout, logOutput = stdout, oldLog
+		pterm.SetDefaultOutput(stdout)
+	}()
 	runErr := run()
 	_ = out.Close()
 	content, err := os.ReadFile(file) // #nosec G304 -- path made above

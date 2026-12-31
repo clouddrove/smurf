@@ -34,6 +34,11 @@ func newSettings() *cli.EnvSettings {
 	return settings
 }
 
+// connect gives Helm its cluster and its release storage. Tests replace it.
+var connect = func(cfg *action.Configuration, settings *cli.EnvSettings, namespace string) error {
+	return cfg.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER"))
+}
+
 // newActionConfig connects Helm to the cluster. Helm's own log is shown only in
 // debug mode: Helm 4 would otherwise write it to stderr on every command.
 func newActionConfig(settings *cli.EnvSettings, namespace string, debug bool) (*action.Configuration, error) {
@@ -46,7 +51,7 @@ func newActionConfig(settings *cli.EnvSettings, namespace string, debug bool) (*
 	// would put them in the default namespace of the kubeconfig.
 	settings.SetNamespace(namespace)
 	cfg.SetLogger(handler) // before Init, which hands it to the Kubernetes client
-	if err := cfg.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER")); err != nil {
+	if err := connect(cfg, settings, namespace); err != nil {
 		return nil, err
 	}
 	return cfg, nil

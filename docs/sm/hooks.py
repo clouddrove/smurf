@@ -25,6 +25,9 @@ FACTS = """\
 pages = {}
 
 
+TYPE = "@type"  # of a schema.org object
+
+
 def markdown_name(page):
     return "index.md" if page.is_homepage else page.url.strip("/") + ".md"
 
@@ -63,24 +66,24 @@ def on_page_context(context, page, config, nav):
     if page.is_homepage:
         data = {
             "@context": "https://schema.org",
-            "@type": "SoftwareApplication",
+            TYPE: "SoftwareApplication",
             "name": "Smurf",
             "description": page.meta["description"],
             "url": config.site_url,
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "macOS, Linux, Windows",
-            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            "offers": {TYPE: "Offer", "price": "0", "priceCurrency": "USD"},
             "sameAs": config.repo_url,
-            "author": {"@type": "Organization", "name": "CloudDrove", "url": "https://clouddrove.com"},
+            "author": {TYPE: "Organization", "name": "CloudDrove", "url": "https://clouddrove.com"},
         }
     else:
         data = {
             "@context": "https://schema.org",
-            "@type": "TechArticle",
+            TYPE: "TechArticle",
             "headline": page.meta.get("title") or page.title,
             "description": page.meta["description"],
             "url": page.canonical_url,
-            "isPartOf": {"@type": "WebSite", "name": "Smurf", "url": config.site_url},
+            "isPartOf": {TYPE: "WebSite", "name": "Smurf", "url": config.site_url},
         }
     # "<" could end the script element early.
     page.meta["json_ld"] = json.dumps(data).replace("<", "\\u003c")

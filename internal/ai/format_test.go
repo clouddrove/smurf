@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -16,21 +17,13 @@ func TestExtractSections(t *testing.T) {
 			"2. Redeploy",
 		}, "\n")
 
-		sections := extractSections(response)
-
-		if got := sections["ERROR ANALYSIS"]; !strings.Contains(got, "something failed") ||
-			!strings.Contains(got, "more detail on the failure") {
-			t.Errorf("ERROR ANALYSIS = %q, want inline + continuation content", got)
+		want := map[string]string{
+			"ERROR ANALYSIS":   "something failed\nmore detail on the failure\n",
+			"ROOT CAUSE":       "the config was wrong\n",
+			"STEPS TO RESOLVE": "1. Fix the config\n2. Redeploy\n",
 		}
-		if got := sections["ROOT CAUSE"]; !strings.Contains(got, "the config was wrong") {
-			t.Errorf("ROOT CAUSE = %q, want %q", got, "the config was wrong")
-		}
-		steps, ok := sections["STEPS TO RESOLVE"]
-		if !ok {
-			t.Fatal("STEPS TO RESOLVE section missing")
-		}
-		if !strings.Contains(steps, "Fix the config") || !strings.Contains(steps, "Redeploy") {
-			t.Errorf("STEPS TO RESOLVE = %q, want the numbered steps", steps)
+		if got := extractSections(response); !maps.Equal(got, want) {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	})
 
