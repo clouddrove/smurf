@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"io"
 	"os"
+	"strings"
 
 	"github.com/fatih/color"
 	"github.com/pterm/pterm"
@@ -37,7 +39,7 @@ func Execute() {
 	// only complete once here.
 	wireAIExplain(RootCmd)
 
-	RootCmd.SetErrPrefix(pterm.Red("Error:"))
+	RootCmd.SetErr(redErrors{os.Stderr})
 	if os.Getenv("CI") != "" && os.Getenv("NO_COLOR") == "" {
 		color.NoColor = false // the log of a CI system is no terminal, but shows colors
 	}
@@ -46,6 +48,17 @@ func Execute() {
 	if err != nil {
 		os.Exit(1)
 	}
+}
+
+// redErrors shows the first line of an error in red. Cobra writes an error at once.
+type redErrors struct{ io.Writer }
+
+func (w redErrors) Write(p []byte) (int, error) {
+	if line, rest, _ := strings.Cut(string(p), "\n"); strings.HasPrefix(line, "Error:") {
+		_, err := io.WriteString(w.Writer, pterm.Red(line)+"\n"+rest)
+		return len(p), err
+	}
+	return w.Writer.Write(p)
 }
 
 func init() {

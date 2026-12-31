@@ -79,8 +79,8 @@ func HelmInstall(
 			pods, _ := getPods(namespace, releaseName)
 			err = withPodReasons(err, client, pods)
 		}
-		fmt.Printf("\n%s\n", pterm.Red("The installation of "+releaseName+" failed."))
-		printUnreadyPods(namespace, releaseName, nil)
+		_, _ = fmt.Fprintf(os.Stderr, "\n%s\n", pterm.Red("The installation of "+releaseName+" failed."))
+		printUnreadyPods(os.Stderr, namespace, releaseName, nil)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
@@ -91,8 +91,8 @@ func HelmInstall(
 	}
 	fmt.Printf("🔍 Checking that the release is healthy...\n")
 	if err := verifyFinalReadiness(installed, duration, nil, debug); err != nil {
-		fmt.Printf("\n%s\n", pterm.Red("The installation of "+releaseName+" failed."))
-		printUnreadyPods(namespace, releaseName, nil)
+		_, _ = fmt.Fprintf(os.Stderr, "\n%s\n", pterm.Red("The installation of "+releaseName+" failed."))
+		printUnreadyPods(os.Stderr, namespace, releaseName, nil)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}

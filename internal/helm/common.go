@@ -3,6 +3,7 @@ package helm
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/pterm/pterm"
@@ -104,7 +105,7 @@ func logDetailedError(operation string, err error, namespace, releaseName string
 		pterm.FgYellow.Printfln("- Validate your values files for incorrect syntax. \n")
 	}
 
-	printUnreadyPods(namespace, releaseName, nil)
+	printUnreadyPods(os.Stderr, namespace, releaseName, nil)
 }
 
 func ensureNamespace(namespace string) error {

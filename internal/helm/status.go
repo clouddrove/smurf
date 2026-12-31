@@ -94,7 +94,7 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 		fmt.Printf("\n✅ %s is ready\n", rel.Name)
 		return nil
 	}
-	printUnreadyPods(rel.Namespace, rel.Name, nil)
+	printUnreadyPods(os.Stdout, rel.Namespace, rel.Name, nil)
 	fmt.Printf("⚠️  %s is not ready: %s\n", rel.Name, strings.Join(waiting, ", "))
 	return nil
 }

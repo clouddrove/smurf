@@ -3,6 +3,7 @@ package helm
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
@@ -25,13 +26,17 @@ func HelmLint(chartPath string, fileValues []string, useAI bool) error {
 	}
 
 	result := client.Run([]string{chartPath}, vals)
+	out := os.Stdout
+	if len(result.Errors) > 0 {
+		out = os.Stderr // where the error goes, so that a CI log keeps the order
+	}
 	for _, msg := range result.Messages {
 		switch msg.Severity {
 		case support.ErrorSev: // part of the returned error
 		case support.WarningSev:
-			pterm.FgYellow.Println(msg)
+			pterm.Fprintln(out, pterm.Yellow(msg))
 		default:
-			pterm.Println(msg)
+			pterm.Fprintln(out, msg)
 		}
 	}
 	// Errors also holds failures that have no message, such as a missing chart.
