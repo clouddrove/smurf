@@ -48,11 +48,11 @@ func TestInOrder(t *testing.T) {
 		"itself":  {"app": {"app"}},
 		"unknown": {"app": {"databse"}},
 	} {
-		if _, _, err := orderDirs([]string{"app", "db"}, bad, false); err == nil {
+		if _, _, err := OrderDirs([]string{"app", "db"}, bad, false); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if got, _, _ := orderDirs([]string{"net", "app"}, nil, false); !slices.Equal(got, []string{"net", "app"}) {
+	if got, _, _ := OrderDirs([]string{"net", "app"}, nil, false); !slices.Equal(got, []string{"net", "app"}) {
 		t.Errorf("without dependsOn the order changes: %v", got)
 	}
 }

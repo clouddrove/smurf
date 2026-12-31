@@ -16,8 +16,10 @@ import (
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/clouddrove/smurf/internal/result"
+	"github.com/clouddrove/smurf/internal/terraform"
 	"github.com/pterm/pterm"
 	"github.com/spf13/pflag"
+	"gopkg.in/yaml.v2"
 )
 
 // serviceReport is the outcome of one service of "deploy --dir".
@@ -27,6 +29,9 @@ type serviceReport struct {
 	Data   json.RawMessage `json:"data,omitempty"`
 	Error  string          `json:"error,omitempty"`
 }
+
+// statusSkipped is the status of a service that needs one that failed.
+const statusSkipped = "skipped"
 
 type servicesReport struct {
 	Services []serviceReport `json:"services"`
@@ -82,10 +87,35 @@ func serviceArgs(flags *pflag.FlagSet) []string {
 	return args
 }
 
-// deployServices runs smurf once per service, at most parallel at a time. Each
+// orderServices sorts the services by dependsOn in their smurf.yaml, and returns
+// which of the others each one needs.
+func orderServices(dirs []string) ([]string, map[string][]string, error) {
+	dependsOn := map[string][]string{}
+	for _, dir := range dirs {
+		file := filepath.Join(dir, configs.FileName)
+		data, err := os.ReadFile(file) // #nosec G304 -- the configuration of a chosen service
+		if err != nil {
+			return nil, nil, err
+		}
+		// Only this field: the rest can need variables that are checked later.
+		var service struct {
+			DependsOn []string `yaml:"dependsOn"`
+		}
+		if err := yaml.Unmarshal(data, &service); err != nil {
+			return nil, nil, fmt.Errorf("cannot read %s: %w", file, err)
+		}
+		for _, need := range service.DependsOn {
+			dependsOn[dir] = append(dependsOn[dir], filepath.Join(dir, need))
+		}
+	}
+	return terraform.OrderDirs(dirs, dependsOn, false)
+}
+
+// deployServices runs smurf once per service, at most parallel at a time, and
+// each after those it needs. If one of these is not done, it is skipped. Each
 // gets its own process, so the credentials and settings that a smurf.yaml sets
 // do not reach the next service. A failure does not stop the others.
-func deployServices(ctx context.Context, smurf string, dirs, args []string, parallel int, asJSON bool) (*servicesReport, error) {
+func deployServices(ctx context.Context, smurf string, dirs []string, needs map[string][]string, args []string, parallel int, asJSON bool) (*servicesReport, error) {
 	if parallel < 1 {
 		return nil, fmt.Errorf("--parallel must be at least 1, got %d", parallel)
 	}
@@ -93,50 +123,86 @@ func deployServices(ctx context.Context, smurf string, dirs, args []string, para
 
 	// Alone, a service prints as it goes: a CI system may stop a job that is
 	// silent for long. Side by side, each is printed as one block.
-	slots := make(chan struct{}, parallel)
-	done := make([]chan serviceReport, len(dirs))
-	logs := make([]bytes.Buffer, len(dirs))
-	for i, dir := range dirs {
-		if parallel == 1 {
-			break
+	r := serviceRunner{needs: needs, slots: make(chan struct{}, parallel), services: map[string]*runningService{}}
+	r.deploy = func(dir string, log io.Writer) serviceReport {
+		return deployService(ctx, smurf, dir, args, asJSON, log)
+	}
+	for _, dir := range dirs {
+		r.services[dir] = &runningService{done: make(chan struct{})}
+	}
+	if parallel > 1 {
+		for _, dir := range dirs {
+			go r.run(dir, &r.services[dir].log)
 		}
-		done[i] = make(chan serviceReport, 1)
-		go func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			done[i] <- deployService(ctx, smurf, dir, args, asJSON, &logs[i])
-		}()
 	}
 
 	report := &servicesReport{}
 	var failed []string
-	for i, dir := range dirs {
-		var service serviceReport
+	for _, dir := range dirs {
+		s := r.services[dir]
 		if parallel == 1 {
 			pterm.Printfln("\n=== %s ===", dir)
-			service = deployService(ctx, smurf, dir, args, asJSON, os.Stdout)
+			r.run(dir, os.Stdout)
 		} else {
-			service = <-done[i]
-			pterm.Printfln("\n=== %s ===\n%s", dir, strings.TrimRight(logs[i].String(), "\n"))
+			<-s.done
+			pterm.Printfln("\n=== %s ===\n%s", dir, strings.TrimRight(s.log.String(), "\n"))
 		}
-		report.Services = append(report.Services, service)
-		if service.Status != result.StatusOK {
+		report.Services = append(report.Services, s.report)
+		if s.report.Status != result.StatusOK {
 			failed = append(failed, dir)
 		}
 	}
 
+	report.print()
+	if len(failed) > 0 {
+		return report, fmt.Errorf("%d of %d services are not deployed: %s", len(failed), len(dirs), strings.Join(failed, ", "))
+	}
+	return report, nil
+}
+
+func (r *servicesReport) print() {
 	pterm.Println()
-	for _, s := range report.Services {
-		if s.Status == result.StatusOK {
+	for _, s := range r.Services {
+		switch s.Status {
+		case result.StatusOK:
 			pterm.Success.Println(s.Dir)
-		} else {
+		case statusSkipped:
+			pterm.Warning.Printfln("%s: %s", s.Dir, s.Error)
+		default:
 			pterm.Error.Println(s.Dir)
 		}
 	}
-	if len(failed) > 0 {
-		return report, fmt.Errorf("%d of %d services failed: %s", len(failed), len(dirs), strings.Join(failed, ", "))
+}
+
+// runningService is a service whose report can be read once done is closed.
+type runningService struct {
+	report serviceReport
+	log    bytes.Buffer
+	done   chan struct{}
+}
+
+// serviceRunner runs each service after those it needs, a few at a time.
+type serviceRunner struct {
+	needs    map[string][]string
+	slots    chan struct{}
+	services map[string]*runningService
+	deploy   func(dir string, log io.Writer) serviceReport
+}
+
+func (r *serviceRunner) run(dir string, log io.Writer) {
+	s := r.services[dir]
+	defer close(s.done)
+	for _, need := range r.needs[dir] {
+		<-r.services[need].done
+		if r.services[need].report.Status != result.StatusOK {
+			s.report = serviceReport{Dir: dir, Status: statusSkipped, Error: "skipped, because " + need + " is not done"}
+			_, _ = fmt.Fprintln(log, s.report.Error)
+			return
+		}
 	}
-	return report, nil
+	r.slots <- struct{}{}
+	defer func() { <-r.slots }()
+	s.report = r.deploy(dir, log)
 }
 
 func deployService(ctx context.Context, smurf, dir string, args []string, asJSON bool, log io.Writer) serviceReport {
@@ -181,11 +247,18 @@ func runDeployServices(ctx context.Context, flags *pflag.FlagSet) (*servicesRepo
 	if err != nil {
 		return nil, err
 	}
+	dirs, needs, err := orderServices(dirs)
+	if err != nil {
+		return nil, err
+	}
+	if deployDryRun {
+		needs = nil // nothing is deployed, so nothing has to wait or be skipped
+	}
 	smurf, err := os.Executable()
 	if err != nil {
 		return nil, fmt.Errorf("failed to find the smurf program: %w", err)
 	}
-	report, err := deployServices(ctx, smurf, dirs, serviceArgs(flags), deployParallel, deployOutputFormat == "json")
+	report, err := deployServices(ctx, smurf, dirs, needs, serviceArgs(flags), deployParallel, deployOutputFormat == "json")
 	if report != nil && ci.SummaryEnabled() {
 		ci.Summary(report.summary())
 	}
@@ -199,6 +272,9 @@ func (r *servicesReport) summary() string {
 		outcome := "done" // deployed, or skipped by --changed-since
 		if s.Status != result.StatusOK {
 			icon, outcome = "❌", "failed"
+		}
+		if s.Status == statusSkipped {
+			outcome = s.Error
 		}
 		rows = append(rows, []string{"`" + s.Dir + "`", outcome})
 	}
