@@ -119,4 +119,7 @@ if [[ $# -le 2 && "$1$2" =~ [[:space:]] ]]; then
     set -- $*
 fi
 
+# An optional input that is not set often ends up as an empty last argument.
+while [[ $# -gt 0 && -z "${!#}" ]]; do set -- "${@:1:$#-1}"; done
+
 exec /usr/local/bin/smurf "$@" 1>&3 3>&-

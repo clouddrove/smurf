@@ -15,7 +15,6 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
-	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/strvals"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -164,6 +163,8 @@ func HelmUpgrade(
 		defer podMonitor.stop()
 	}
 
+	oldPods, _ := getPods(namespace, releaseName) // only used to judge failures less strictly
+
 	// Run the upgrade
 	upgraded, err := client.Run(releaseName, chart, vals)
 	if err != nil {
@@ -191,45 +192,27 @@ func HelmUpgrade(
 	// announced once they have been checked.
 	fmt.Printf("\n📨 Release sent to the cluster (took %s). Checking its pods...\n", upgradeDuration)
 
-	// IMPORTANT: Wait for pods to settle before checking status
-	time.Sleep(5 * time.Second) // Increased wait time
-
-	// Now check the final pod status
-	//fmt.Printf("📋 Checking final pod status...\n")
+	time.Sleep(5 * time.Second) // so that the tables show the new pods
 	handleInstallationSuccess(rel, namespace)
+	printPodStatus(namespace, releaseName)
 
-	if err := printFinalPodStatus(namespace, releaseName, debug); err != nil {
-		if podMonitor != nil {
-			printUpgradeFailureDiagnostics(namespace, releaseName, podMonitor, atomic, err, debug)
-		} else {
-			describeFailedResources(namespace, releaseName)
-			printReleaseResources(namespace, releaseName)
-		}
-		printErrorSummary("Pod not healthy", releaseName, namespace, chartRef, err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("upgrade failed: %w", err)
-	}
-
-	// Verify readiness only if wait is enabled
 	// Readiness is verified on every upgrade, not only when --wait is passed.
-	//
-	// The previous approach sampled a pod status string once, a few seconds
-	// after the upgrade, and matched it against a list of known-bad values.
-	// That failed in two ways. It was open by default, so any state not on the
-	// list counted as success, and it was timing dependent: the same crash
-	// looping release was caught when sampled during backoff and missed when
-	// sampled between restarts. An intermittent false success is worse than a
-	// consistent one, because nobody can reproduce it.
-	//
-	// Requiring success instead of enumerating failure removes both problems.
-	// Kubernetes has hundreds of ways to leave a pod unready and they all land
-	// in the same place here: not ready before the deadline.
+	// It asks for success instead of a list of known failures, because
+	// Kubernetes has hundreds of ways to leave a pod unready.
 	if !skipVerify {
 		if debug {
 			pterm.Printf("Verifying resources are ready (timeout: %v)\n", timeout)
 		}
-		if err := verifyFinalReadiness(rel, timeout, false, debug); err != nil {
-			return fmt.Errorf("readiness verification failed: %w", err)
+		if err := verifyFinalReadiness(rel, timeout, oldPods, debug); err != nil {
+			if podMonitor != nil {
+				printUpgradeFailureDiagnostics(namespace, releaseName, podMonitor, atomic, err, debug)
+			} else {
+				describeFailedResources(namespace, releaseName)
+				printReleaseResources(namespace, releaseName)
+			}
+			printErrorSummary("Pod not healthy", releaseName, namespace, chartRef, err)
+			ai.AIExplainError(useAI, err.Error())
+			return fmt.Errorf("upgrade failed: %w", err)
 		}
 	} else if debug {
 		pterm.Println("Skipping readiness verification (--skip-verify)")
@@ -268,7 +251,7 @@ func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, err
 		if debug {
 			pterm.Printf("Loading local chart from: %s\n", absPath)
 		}
-		return loader.Load(absPath)
+		return loadChartFiles(absPath)
 	}
 
 	// Repo chart (repo/chart)
@@ -290,7 +273,7 @@ func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, err
 		pterm.Printf("Chart resolved to local path: %s\n", cp)
 	}
 
-	return loader.Load(cp)
+	return loadChartFiles(cp)
 }
 
 func initActionConfig(namespace string, debug bool) (*action.Configuration, error) {
@@ -1158,143 +1141,36 @@ func showPodState(title string, pods []corev1.Pod, releaseName string, debug boo
 	}
 }
 
-// printFinalPodStatus checks the actual current pod status after upgrade
-// printFinalPodStatus checks the actual current pod status after upgrade
-func printFinalPodStatus(namespace, releaseName string, debug bool) error {
-	clientset, err := getKubeClient()
-	if err != nil {
-		return fmt.Errorf(kubErrorMgs, err)
-	}
-
+// printPodStatus shows the pods of a release. verifyFinalReadiness judges them.
+func printPodStatus(namespace, releaseName string) {
 	pods, err := getPods(namespace, releaseName)
 	if err != nil {
-		return fmt.Errorf("failed to list pods: %w", err)
+		pterm.Warning.Printfln("Could not list the pods: %v", err)
+		return
 	}
-
 	if len(pods) == 0 {
 		fmt.Println("📭 No pods found for this release")
-		return nil
+		return
 	}
 
 	fmt.Println("\n📊 Pods")
-
-	// Create detailed table
-	tableData := pterm.TableData{
-		{"POD NAME", "STATUS", "READY", "RESTARTS", "AGE"},
-	}
-
-	var failedPods []string
-	var pendingPods []string
-	var successfulPods []string
-	var runningPods []string
-
+	table := pterm.TableData{{"POD NAME", "STATUS", "READY", "RESTARTS", "AGE"}}
 	for _, pod := range pods {
-		age := time.Since(pod.CreationTimestamp.Time).Round(time.Second)
-
-		// Count ready containers
-		readyContainers := 0
-		totalContainers := len(pod.Spec.Containers)
+		ready := 0
 		for _, cs := range pod.Status.ContainerStatuses {
 			if cs.Ready {
-				readyContainers++
+				ready++
 			}
 		}
-
-		// Determine pod status (like kubectl)
-		status := getKubectlLikeStatus(pod)
-
-		tableData = append(tableData, []string{
+		table = append(table, []string{
 			pod.Name,
-			status,
-			fmt.Sprintf("%d/%d", readyContainers, totalContainers),
-			fmt.Sprintf("%d", getTotalRestarts(pod)),
-			age.String(),
+			getKubectlLikeStatus(pod),
+			fmt.Sprintf("%d/%d", ready, len(pod.Spec.Containers)),
+			fmt.Sprint(getTotalRestarts(pod)),
+			time.Since(pod.CreationTimestamp.Time).Round(time.Second).String(),
 		})
-
-		// Categorize pods for summary.
-		//
-		// Unrecoverable states are checked before the pending case. They look
-		// like pending, since the pod sits in Pending phase with a waiting
-		// container, but nothing about them resolves with time: the image does
-		// not exist, or the container cannot be created. Counting them as
-		// pending made the upgrade return nil, so a release whose pods could
-		// never start was reported as a success.
-		switch {
-		case isUnrecoverablePodStatus(status):
-			// The registry message says which of "wrong tag" and "bad
-			// credentials" it was, and those need different fixes. Stating it
-			// here means the CLI, the job summary and the AI prompt all carry
-			// the specific cause rather than the bare status.
-			detail := fmt.Sprintf("%s (%s)", pod.Name, status)
-			if reason := getPodFailureReason(context.Background(), clientset, &pod); reason != "" {
-				if specific := describeImagePullFailure(imageFromPullMessage(reason), reason); specific != "" {
-					detail = fmt.Sprintf("%s (%s: %s)", pod.Name, status, specific)
-				}
-			}
-			failedPods = append(failedPods, detail)
-		case strings.Contains(status, "Failed") || strings.Contains(status, "Error") || strings.Contains(status, "CrashLoopBackOff"):
-			failedPods = append(failedPods, fmt.Sprintf("%s (%s)", pod.Name, status))
-		case strings.Contains(status, "Pending"):
-			// Pending is only tolerable while it is transient. A pod that no
-			// node can schedule, whose volume cannot bind, or that the quota
-			// forbids will stay pending for as long as anyone waits, and
-			// counting it as pending made the upgrade report success.
-			blocked := ""
-			if reason := getPodFailureReason(context.Background(), clientset, &pod); reason != "" {
-				blocked = describePendingBlocker(reason)
-			}
-			if blocked != "" {
-				failedPods = append(failedPods, fmt.Sprintf("%s (%s: %s)", pod.Name, status, blocked))
-			} else {
-				pendingPods = append(pendingPods, fmt.Sprintf("%s (%s)", pod.Name, status))
-			}
-		case strings.Contains(status, "Completed") || strings.Contains(status, "Succeeded"):
-			successfulPods = append(successfulPods, fmt.Sprintf("%s (%s)", pod.Name, status))
-		case strings.Contains(status, "Running"):
-			runningPods = append(runningPods, fmt.Sprintf("%s (%s)", pod.Name, status))
-		}
 	}
-
-	pterm.DefaultTable.WithHasHeader().WithData(tableData).Render()
-
-	// Running and completed pods are in the table already. Only what needs
-	// attention is repeated, with the reason.
-	for _, pod := range pendingPods {
-		fmt.Printf("⏳ %s\n", pod)
-	}
-	for _, pod := range failedPods {
-		fmt.Printf("❌ %s\n", pod)
-	}
-
-	// Only return error if there are failed pods (not just "not running")
-	// For Jobs, Succeeded is a valid final state
-	if len(failedPods) > 0 {
-		// The pod names and their states are already known here. Naming them in
-		// the error means the CLI message says which pod broke, and the AI
-		// explanation is grounded in the real state instead of guessing from
-		// "found 1 failed pods": asked with only the count, it reported
-		// CrashLoopBackOff for a pod that was actually in ImagePullBackOff.
-		return fmt.Errorf("found %d failed pods in release %s: %s",
-			len(failedPods), releaseName, strings.Join(failedPods, ", "))
-	}
-
-	// If there are pending pods, return a warning but don't fail the overall operation
-	if len(pendingPods) > 0 && len(failedPods) == 0 {
-		// Don't return error for pending pods as they might resolve
-		return nil
-	}
-
-	// Success case: all pods are either running, succeeded, or completed
-	if len(runningPods) > 0 || len(successfulPods) > 0 {
-		return nil
-	}
-
-	// If we get here, we have an unexpected state
-	if len(pods) == len(pendingPods) && len(pendingPods) > 0 {
-		return fmt.Errorf("all pods are pending for release %s", releaseName)
-	}
-
-	return nil
+	_ = pterm.DefaultTable.WithHasHeader().WithData(table).Render()
 }
 
 // getKubectlLikeStatus returns status similar to kubectl get pods
@@ -1417,16 +1293,14 @@ func printPodSummary(pods []corev1.Pod) {
 	}
 }
 
-// unrecoverablePodStatuses are container states that never resolve on their
-// own. The same list already drives isPodInFailureState in error.go; the two
-// disagreed, and the disagreement is what let a broken release report success.
+// unrecoverablePodStatuses are pod states that waiting does not fix. A crash
+// loop and a missing Secret are not among them: the database or the operator
+// that writes the Secret may still be starting.
 var unrecoverablePodStatuses = []string{
 	"ImagePullBackOff",
 	"ErrImagePull",
 	"InvalidImageName",
-	"CreateContainerConfigError",
 	"CreateContainerError",
-	"CrashLoopBackOff",
 }
 
 // isUnrecoverablePodStatus reports whether a rendered pod status describes a
@@ -1450,7 +1324,7 @@ func isUnrecoverablePodStatus(status string) bool {
 // by pattern was open by default, so an unrecognised state passed; explaining
 // by pattern is safe, because an unrecognised state simply falls back to
 // whatever Kubernetes said.
-func describeUnreadyPods(clientset *kubernetes.Clientset, pods []corev1.Pod) string {
+func describeUnreadyPods(clientset kubernetes.Interface, pods []corev1.Pod) string {
 	if len(pods) == 0 {
 		return "no pods were found for this release"
 	}

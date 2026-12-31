@@ -65,7 +65,7 @@ var provisionCmd = &cobra.Command{
 			configs.Namespace = "default"
 		}
 
-		err := helm.HelmProvision(releaseName, chartPath, configs.Namespace, useAI)
+		err := helm.HelmProvision(releaseName, chartPath, configs.Namespace, configs.File, useAI)
 		if err != nil {
 			return err
 		}
@@ -75,12 +75,13 @@ var provisionCmd = &cobra.Command{
 smurf selm provision my-release ./mychart
 smurf selm provision
 # In this example, it will read RELEASE and CHART from the config file
-smurf selm provision my-release ./mychart -n custom-namespace
+smurf selm provision my-release ./mychart -n custom-namespace -f values-prod.yaml
 `,
 }
 
 func init() {
 	provisionCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "", "Specify the namespace to provision the Helm chart")
+	provisionCmd.Flags().StringSliceVarP(&configs.File, "values", "f", []string{}, "Specify values in a YAML file (can specify multiple)")
 	provisionCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	_ = provisionCmd.RegisterFlagCompletionFunc("namespace", completeNamespaces)

@@ -10,15 +10,17 @@ smurf selm plugin install [PLUGINS] [flags]
 
 ```
 
-  smurf selm plugin install https://github.com/helm/helm-secrets
-  smurf selm plugin install https://github.com/helm/helm-secrets,https://github.com/helm/helm-diff
+  smurf selm plugin install ./my-plugin
+  # Helm 4 cannot check the signature of a plugin in a Git repository
+  smurf selm plugin install https://github.com/databus23/helm-diff --verify=false
   
 ```
 
 ### Options
 
 ```
-  -h, --help   help for install
+  -h, --help     help for install
+      --verify   Check the signature of the plugin (Helm 4). Needs to be off for plugins in a Git repository (default true)
 ```
 
 ### Options inherited from parent commands

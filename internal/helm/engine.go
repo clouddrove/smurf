@@ -18,6 +18,11 @@ import (
 // The choices in this file keep such releases behaving as they did, and keep
 // releases made by smurf usable by people who still run the Helm 3 command.
 
+// Server-side apply records who set a field, and refuses a change by anyone
+// else. Under the name of its own, smurf could not change a release that the
+// helm command made, nor the other way round.
+func init() { kube.ManagedFieldsManager = "helm" }
+
 // newSettings reads the Helm environment. KUBECONTEXT picks the cluster too, and
 // wins over HELM_KUBECONTEXT. Everything that talks to a cluster starts here, or
 // a command could act on one cluster and check another.

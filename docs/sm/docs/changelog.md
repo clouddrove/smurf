@@ -20,6 +20,9 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- `selm install`, `upgrade` and `template` fail when a dependency from `Chart.yaml` is missing in `charts/`, as Helm does. Run `helm dependency build` first
+- `selm template` prints hooks too, as Helm does
+- `selm repo update` with an unknown name, and `stf state-push` without a confirmation, are errors
 - `selm uninstall` fails when the release does not exist or its objects do not go away. Add `--ignore-not-found` where a missing release is fine
 - Images are built with BuildKit when buildx is installed. Use `--buildkit=false` for the classic builder
 - `stf plan` and `stf drift` reject extra arguments together with `--dir`
@@ -32,6 +35,14 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Fixed
 
+- **Important:** `selm upgrade` could not change a field of a release made with the `helm` 4 command, because of a conflict with its owner
+- **Important:** `selm provision` ignored the values file of the chosen environment. It has a `--values` option now
+- `selm upgrade` waits until a StatefulSet or DaemonSet runs the new version, and no longer fails because of pods from before the upgrade
+- A pod that crashes once or twice while it starts, or waits for a Secret, no longer fails an install at once
+- Passwords in the messages of pods are hidden in JSON output and from AI tools
+- `chartName: charts/app` works on the first deploy, without `./` in front
+- `selm repo add` stores a changed login, `selm pull` honors `--devel` and `--prov`, and `selm create` accepts a path
+- `selm plugin install --verify=false` installs plugins from Git repositories with Helm 4
 - **Important:** with `KUBECONTEXT` or `HELM_KUBECONTEXT` set, some steps of `selm` used the current context of the kubeconfig instead. `selm uninstall` could delete objects in the wrong cluster
 - **Important:** `selm uninstall` deleted every Deployment and Service with the label of the release, also those of other tools and those marked `helm.sh/resource-policy: keep`. Only the objects of the release are removed now
 - **Important:** `selm rollback` and `selm uninstall` looked for objects without a namespace in `default` instead of the namespace of the release

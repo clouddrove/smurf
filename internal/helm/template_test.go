@@ -29,7 +29,7 @@ func TestRenderTemplate_LastValuesFileWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "---\n# Source: c/templates/x.yaml\nenv: prod\nkept: yes-please\n\n"; got != want {
+	if want := "---\n# Source: c/templates/x.yaml\nenv: prod\nkept: yes-please"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

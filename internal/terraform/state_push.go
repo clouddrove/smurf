@@ -81,7 +81,7 @@ func StatePush(dir string, force, backup, lock bool, lockTimeout string, useAI b
 		if !force {
 			if !confirmAction("No remote state found. Push local state anyway?") {
 				Info("Push cancelled")
-				return nil
+				return ErrOperationCancelled
 			}
 		}
 	}
@@ -105,7 +105,7 @@ func StatePush(dir string, force, backup, lock bool, lockTimeout string, useAI b
 		fmt.Println()
 		if !confirmAction("Are you sure you want to push local state to remote backend?") {
 			Info("Push cancelled")
-			return nil
+			return ErrOperationCancelled
 		}
 	}
 
