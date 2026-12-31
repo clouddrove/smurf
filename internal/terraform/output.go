@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/clouddrove/smurf/internal/utils"
@@ -41,14 +43,9 @@ func Output(dir, format string, vars, varFiles []string, useAI bool) error {
 		return err
 	}
 
-	if isTable {
-		tf.SetStdout(os.Stdout)
-	} else {
-		// Keep the underlying `terraform` process' own stdout (e.g. the
-		// refresh progress text) off real stdout so it can't mix with the
-		// JSON document; discard it (outputs are read via tf.Output).
-		tf.SetStdout(io.Discard)
-	}
+	// tf.Output copies what Terraform prints to this writer, and that is JSON with
+	// the sensitive values in it. It must never reach the screen or a CI log.
+	tf.SetStdout(io.Discard)
 
 	if isTable {
 		pterm.Info.Println("Refreshing Infrastructure state...")
@@ -93,7 +90,8 @@ func Output(dir, format string, vars, varFiles []string, useAI bool) error {
 	}
 
 	pterm.Info.Println("Outputs: ")
-	for key, value := range outputs {
+	for _, key := range slices.Sorted(maps.Keys(outputs)) {
+		value := outputs[key]
 		if value.Sensitive {
 			fmt.Println(pterm.Green(key + ": " + sensitiveHidden))
 		} else {

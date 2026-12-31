@@ -313,3 +313,25 @@ func TestValidate_ShowsTheSummary(t *testing.T) {
 		t.Errorf("the AI was not told the cause: %s", prompt)
 	}
 }
+
+// The JSON that Terraform prints for its outputs has the sensitive values in it.
+func TestOutput_HidesSensitiveValues(t *testing.T) {
+	needTerraform(t)
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "main.tf"), "output \"name\" {\n  value = \"web\"\n}\noutput \"password\" {\n  value     = \"hunter2secret\"\n  sensitive = true\n}\n")
+	if err := Init(dir, false, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"table", "json"} {
+		out, err := stdoutOf(t, func() error { return Output(dir, format, nil, nil, false) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out, "hunter2secret") {
+			t.Errorf("%s output shows a sensitive value:\n%s", format, out)
+		}
+		if !strings.Contains(out, "web") || !strings.Contains(out, sensitiveHidden) {
+			t.Errorf("%s output lacks an output:\n%s", format, out)
+		}
+	}
+}
