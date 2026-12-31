@@ -61,6 +61,7 @@ jobs:
             smurf --version
             terraform version
             trivy --version
+            sops --version
             gcloud version
             gcloud components list --only-local-state --format="value(id)" | grep -q gke-gcloud-auth-plugin
             aws --version

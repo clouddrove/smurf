@@ -106,6 +106,28 @@ When `Chart.yaml` names dependencies that are not in the `charts` directory, as 
 - For a private repository, add it with a login first: `smurf selm repo add`.
 - The MCP server only reads, so there a missing dependency is an error.
 
+## Encrypted values
+
+Keep secrets in Git, encrypted with [SOPS](https://getsops.io). Smurf sees that a values file is encrypted and decrypts it in memory, for `install`, `upgrade`, `diff`, `template`, `lint` and `smurf deploy`:
+
+```bash
+sops encrypt --in-place secrets.yaml
+smurf selm upgrade web ./chart -n prod -f values.yaml -f secrets.yaml
+```
+
+For `smurf deploy`, name the file in `smurf.yaml`:
+
+```yaml
+selm:
+  fileName: values.yaml
+  valuesFiles: [secrets.yaml]
+```
+
+- The `sops` program has to be installed. The Docker image of smurf has it.
+- SOPS finds the key as usual: `SOPS_AGE_KEY`, or the credentials for AWS KMS, Azure Key Vault or Google KMS.
+- `diff` masks what a chart puts in a Secret. If your chart puts a secret into something else, such as a variable of a Deployment, it is visible in `diff`, in `template` and in the cluster.
+- The MCP server does not decrypt, so an AI agent cannot read these values.
+
 ## diff
 
 Show what an upgrade would change, without changing it. Pass the same chart and values as for the upgrade.

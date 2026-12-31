@@ -14,7 +14,7 @@ smurf is one binary and one container image, so it runs the same way everywhere.
 | Jenkins | Container image | Log and report file |
 | Anything else | Container image or binary | Log and report file |
 
-The image is `ghcr.io/clouddrove/smurf`, for `linux/amd64`. It includes Terraform, Trivy, the Docker CLI, the AWS CLI, gcloud with the GKE login plugin, Git, curl and jq. On ARM runners, install the binary instead.
+The image is `ghcr.io/clouddrove/smurf`, for `linux/amd64`. It includes Terraform, Trivy, SOPS, the Docker CLI, the AWS CLI, gcloud with the GKE login plugin, Git, curl and jq. On ARM runners, install the binary instead.
 
 Pin a version, such as `ghcr.io/clouddrove/smurf:v1.5.0`, so that a pipeline does not change on its own.
 
