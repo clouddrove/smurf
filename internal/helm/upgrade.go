@@ -16,13 +16,13 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
+	release "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/strvals"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
 
-var timeFormat string = "15:04:05"
 var appKubernets string = "app.kubernetes.io/instance=%s"
 var kubErrorMgs string = "failed to get kube client: %w"
 var none string = "<none>"
@@ -53,24 +53,8 @@ func HelmUpgrade(
 		}
 	}()
 
-	if debug {
-		pterm.Println("=== HELM UPGRADE STARTED ===")
-		pterm.Printf("Start time: %s\n", startTime.Format(timeFormat))
-		pterm.Printf("Release: %s\n", releaseName)
-		pterm.Printf("Chart: %s\n", chartRef)
-		pterm.Printf("Namespace: %s\n", namespace)
-		pterm.Printf("Create Namespace: %t\n", createNamespace)
-		pterm.Printf("Atomic: %t\n", atomic)
-		pterm.Printf("Timeout: %v\n", timeout)
-		pterm.Printf("Wait: %t\n", wait)
-		pterm.Printf("Force: %t (Helm native flag)\n", force)
-		pterm.Printf("Set values: %v\n", setValues)
-		pterm.Printf("Values files: %v\n", valuesFiles)
-		pterm.Printf("Set literal: %v\n", setLiteral)
-		pterm.Printf("Repo URL: %s\n", repoURL)
-		pterm.Printf("Version: %s\n", version)
-		pterm.Printf("History Max: %d\n", historyMax)
-	}
+	debugf(debug, "Upgrading %s in namespace %s with chart %s (repo: %s, version: %s)\n", releaseName, namespace, chartRef, repoURL, version)
+	debugf(debug, "Atomic: %t, wait: %t, force: %t, timeout: %v, history max: %d\n", atomic, wait, force, timeout, historyMax)
 
 	fail := func(what string, err error) error {
 		ai.AIExplainError(useAI, err.Error())
@@ -88,7 +72,7 @@ func HelmUpgrade(
 	if err != nil {
 		return fail("failed to initialize helm", err)
 	}
-	if err := verifyReleaseExists(actionConfig, releaseName, namespace, debug); err != nil {
+	if err := requireRelease(actionConfig, releaseName, namespace, debug); err != nil {
 		return fail("release verification failed", err)
 	}
 
@@ -102,7 +86,6 @@ func HelmUpgrade(
 		return fail("failed to load values", err)
 	}
 
-	// Create upgrade client
 	client := action.NewUpgrade(actionConfig)
 	client.Namespace = namespace
 	client.RollbackOnFailure = atomic
@@ -119,28 +102,12 @@ func HelmUpgrade(
 	client.ResetValues = false
 	client.ReuseValues = false
 
-	if debug {
-		pterm.Printf("Upgrade client configured:\n")
-		pterm.Printf("  - Namespace: %s\n", client.Namespace)
-		pterm.Printf("  - Atomic: %t\n", client.RollbackOnFailure)
-		pterm.Printf("  - Timeout: %v\n", client.Timeout)
-		pterm.Printf("  - History Max: %d\n", client.MaxHistory)
-		pterm.Printf("  - Force: %t\n", client.ForceReplace)
-	}
-
 	// Start upgrade
 	fmt.Printf("🚀 Starting upgrade for release '%s'...\n", releaseName)
 	upgradeStartTime := time.Now()
 
-	podMonitor, monitorErr := newUpgradePodMonitor(namespace, releaseName, debug)
-	if monitorErr != nil {
-		if debug {
-			pterm.Warning.Printf("Could not start upgrade pod monitor: %v\n", monitorErr)
-		}
-	} else {
-		podMonitor.start()
-		defer podMonitor.stop()
-	}
+	podMonitor, stopMonitor := watchUpgrade(namespace, releaseName, debug)
+	defer stopMonitor()
 
 	oldPods, _ := getPods(namespace, releaseName) // only used to judge failures less strictly
 
@@ -158,49 +125,60 @@ func HelmUpgrade(
 		return err
 	}
 
-	upgradeEndTime := time.Now()
-	upgradeDuration := upgradeEndTime.Sub(upgradeStartTime).Round(time.Second)
-
 	// Helm accepting the release says nothing about its pods, so success is only
 	// announced once they have been checked.
-	fmt.Printf("\n📨 Release sent to the cluster (took %s). Checking its pods...\n", upgradeDuration)
+	fmt.Printf("\n📨 Release sent to the cluster (took %s)\n", time.Since(upgradeStartTime).Round(time.Second))
 
 	// Readiness is verified on every upgrade, not only when --wait is passed.
 	// It asks for success instead of a list of known failures, because
 	// Kubernetes has hundreds of ways to leave a pod unready.
 	if !skipVerify {
-		if debug {
-			pterm.Printf("Verifying resources are ready (timeout: %v)\n", timeout)
-		}
+		fmt.Println("🔍 Checking its pods...")
 		if err := verifyFinalReadiness(rel, timeout, oldPods, debug); err != nil {
 			fmt.Printf("\n%s\n", pterm.Red("The new version of "+releaseName+" is not healthy."))
 			printUnreadyPods(namespace, releaseName, podMonitor)
 			return fail("upgrade failed", err)
 		}
-	} else if debug {
-		pterm.Println("Skipping readiness verification (--skip-verify)")
 	}
+	announceUpgrade(rel, time.Since(startTime).Round(time.Second), skipVerify)
+	return nil
+}
 
+func requireRelease(actionConfig *action.Configuration, releaseName, namespace string, debug bool) error {
+	exists, err := releaseExists(actionConfig, releaseName, namespace, debug)
+	if err == nil && !exists {
+		err = fmt.Errorf("release %s not found in namespace %s", releaseName, namespace)
+	}
+	return err
+}
+
+// watchUpgrade records what goes wrong with the pods during an upgrade. Without
+// a cluster to watch the monitor is nil, and the upgrade itself reports that.
+func watchUpgrade(namespace, releaseName string, debug bool) (*upgradePodMonitor, func()) {
+	monitor, err := newUpgradePodMonitor(namespace, releaseName, debug)
+	if err != nil {
+		debugf(debug, "Could not start upgrade pod monitor: %v\n", err)
+		return nil, func() {}
+	}
+	monitor.start()
+	return monitor, monitor.stop
+}
+
+func announceUpgrade(rel *release.Release, took time.Duration, skipVerify bool) {
 	if kube, err := getKubeClient(); err == nil {
 		printRelease(kube, rel)
 	}
-	// Print total time
-	totalDuration := time.Since(startTime).Round(time.Second)
 	if skipVerify {
-		fmt.Printf("\n⚠️  %s revision %d was applied in %s. Readiness was not checked (--skip-verify).\n", releaseName, rel.Version, totalDuration)
+		fmt.Printf("\n⚠️  %s revision %d was applied in %s. Readiness was not checked (--skip-verify).\n", rel.Name, rel.Version, took)
 	} else {
-		fmt.Printf("\n✅ %s revision %d is healthy in namespace %s (took %s)\n", releaseName, rel.Version, namespace, totalDuration)
+		fmt.Printf("\n✅ %s revision %d is healthy in namespace %s (took %s)\n", rel.Name, rel.Version, rel.Namespace, took)
 	}
-
-	return nil
 }
 
 // loadChart resolves both local and repo-based charts
 // loadChart resolves both local, repo-based, and OCI charts
 func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, error) {
-	if debug {
-		pterm.Printf("Resolving chart: %s\n", chartRef)
-	}
+	debugf(debug, "Resolving chart: %s\n", chartRef)
 
 	// Check for OCI registry reference FIRST
 	if strings.HasPrefix(chartRef, "oci://") {
@@ -214,9 +192,7 @@ func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, err
 		if err != nil {
 			return nil, fmt.Errorf("failed to resolve chart path: %w", err)
 		}
-		if debug {
-			pterm.Printf("Loading local chart from: %s\n", absPath)
-		}
+		debugf(debug, "Loading local chart from: %s\n", absPath)
 		return loadChartFiles(absPath)
 	}
 
@@ -227,17 +203,13 @@ func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, err
 		Version: version,
 	}
 
-	if debug {
-		pterm.Printf("Fetching chart %s from repo (version=%s, repo=%s)\n", chartRef, version, repoURL)
-	}
+	debugf(debug, "Fetching chart %s from repo (version=%s, repo=%s)\n", chartRef, version, repoURL)
 	cp, err := chartPathOptions.LocateChart(chartRef, settings)
 	if err != nil {
 		return nil, fmt.Errorf("failed to locate chart %s: %w", chartRef, err)
 	}
 
-	if debug {
-		pterm.Printf("Chart resolved to local path: %s\n", cp)
-	}
+	debugf(debug, "Chart resolved to local path: %s\n", cp)
 
 	return loadChartFiles(cp)
 }
@@ -250,146 +222,35 @@ func initActionConfig(namespace string, debug bool) (*action.Configuration, erro
 	return actionConfig, nil
 }
 
-func verifyReleaseExists(actionConfig *action.Configuration, releaseName, namespace string, debug bool) error {
-	if debug {
-		pterm.Printf("Checking if release %s exists in namespace %s\n", releaseName, namespace)
-	}
-
-	listAction := action.NewList(actionConfig)
-	listAction.AllNamespaces = false
-	listAction.All = true
-	listAction.SetStateMask()
-
-	listed, err := listAction.Run()
-	if err != nil {
-		if debug {
-			pterm.Printf("Failed to list releases: %v\n", err)
-		}
-		return fmt.Errorf("failed to list releases: %w", err)
-	}
-
-	releases, err := v1Releases(listed)
-	if err != nil {
-		return err
-	}
-
-	if debug {
-		pterm.Printf("Found %d releases total\n", len(releases))
-	}
-
-	found := false
-	for _, r := range releases {
-		if r.Name == releaseName && r.Namespace == namespace {
-			found = true
-			if debug {
-				pterm.Printf("Release found: %s (status: %s, version: %d)\n",
-					releaseName, r.Info.Status, r.Version)
-			}
-			break
-		}
-	}
-
-	if !found {
-		if debug {
-			pterm.Printf("Release %s not found in namespace %s\n", releaseName, namespace)
-			pterm.Printf("Available releases in namespace %s:\n", namespace)
-			for _, r := range releases {
-				if r.Namespace == namespace {
-					pterm.Printf("  - %s (status: %s)\n", r.Name, r.Info.Status)
-				}
-			}
-		}
-		return fmt.Errorf("release %s not found in namespace %s", releaseName, namespace)
-	}
-
-	return nil
-}
-
 func loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues []string, debug bool) (map[string]interface{}, error) {
-	if debug {
-		pterm.Printf("Loading values from %d files\n", len(valuesFiles))
-		pterm.Printf("Applying %d set values\n", len(setValues))
-		pterm.Printf("Applying %d literal values\n", len(setLiteralValues))
-	}
-
-	resolvedFiles, err := resolveValuesPaths(valuesFiles, debug)
-	if err != nil {
-		return nil, err
-	}
+	debugf(debug, "Values files: %v, --set: %s, --set-literal: %s\n", valuesFiles, settingNames(setValues), settingNames(setLiteralValues))
 
 	vals := make(map[string]interface{})
-	for i, f := range resolvedFiles {
-		if debug {
-			pterm.Printf("Reading values file %d: %s\n", i+1, f)
-		}
-		currentVals, err := common.ReadValuesFile(f)
+	for _, f := range valuesFiles {
+		path, err := filepath.Abs(f)
 		if err != nil {
-			if debug {
-				pterm.Printf("Error reading values file: %v\n", err)
-			}
-			return nil, fmt.Errorf("failed to read %s: %w", f, err)
-		}
-		vals = mergeMaps(vals, currentVals)
-	}
-
-	for i, set := range setValues {
-		if debug {
-			pterm.Printf("Applying set value %d: %s\n", i+1, set)
-		}
-		if err := strvals.ParseInto(set, vals); err != nil {
-			if debug {
-				pterm.Printf("Error parsing set value: %v\n", err)
-			}
-			return nil, fmt.Errorf("invalid --set value %s: %w", set, err)
-		}
-	}
-
-	for i, setLiteral := range setLiteralValues {
-		if debug {
-			pterm.Printf("Applying literal value %d: %s\n", i+1, setLiteral)
-		}
-		if err := strvals.ParseIntoString(setLiteral, vals); err != nil {
-			if debug {
-				pterm.Printf("Error parsing literal value: %v\n", err)
-			}
-			return nil, fmt.Errorf("invalid --set-literal value %s: %w", setLiteral, err)
-		}
-	}
-
-	if debug {
-		pterm.Println("All values processed successfully")
-	}
-
-	return vals, nil
-}
-
-func resolveValuesPaths(valuesFiles []string, debug bool) ([]string, error) {
-	var resolved []string
-	for i, f := range valuesFiles {
-		if debug {
-			pterm.Printf("Resolving values file %d: %s\n", i+1, f)
-		}
-		absPath, err := filepath.Abs(f)
-		if err != nil {
-			if debug {
-				pterm.Printf("Path resolution failed: %v\n", err)
-			}
 			return nil, fmt.Errorf("failed to resolve path %s: %w", f, err)
 		}
-
-		if _, err := os.Stat(absPath); err != nil {
-			if debug {
-				pterm.Printf("Values file not found: %v\n", err)
-			}
-			return nil, fmt.Errorf("values file not found: %s", absPath)
+		if _, err := os.Stat(path); err != nil {
+			return nil, fmt.Errorf("values file not found: %s", path)
 		}
-
-		resolved = append(resolved, absPath)
-		if debug {
-			pterm.Printf("Resolved to: %s\n", absPath)
+		current, err := common.ReadValuesFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read %s: %w", path, err)
+		}
+		vals = mergeMaps(vals, current)
+	}
+	for _, set := range setValues {
+		if err := strvals.ParseInto(set, vals); err != nil {
+			return nil, fmt.Errorf("invalid --set value for %s: %w", settingNames([]string{set}), err)
 		}
 	}
-	return resolved, nil
+	for _, set := range setLiteralValues {
+		if err := strvals.ParseIntoString(set, vals); err != nil {
+			return nil, fmt.Errorf("invalid --set-literal value for %s: %w", settingNames([]string{set}), err)
+		}
+	}
+	return vals, nil
 }
 
 func isPodReady(pod corev1.Pod) bool {

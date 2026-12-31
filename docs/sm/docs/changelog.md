@@ -47,6 +47,8 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 - `sdkr build --buildkit=false` accepts platforms with a variant, such as `linux/arm/v7`, and packs the build context once instead of twice
 - **Security:** `stf output` and `stf provision` printed the real values of sensitive outputs, also in CI logs. Every earlier release does this. If you ran one of them in CI with sensitive outputs, change those secrets
+- **Security:** `--debug` on `selm install` and `selm upgrade` printed the values of `--set` and `--set-literal`. It prints only their names
+- `selm upgrade --install` installs a release although a Deployment that does not belong to Helm carries its label. It failed with "release not found"
 - **Important:** `selm upgrade` could not change a field of a release made with the `helm` 4 command, because of a conflict with its owner
 - **Important:** `selm provision` ignored the values file of the chosen environment. It has a `--values` option now
 - **Important:** errors in JSON output and MCP results no longer quote lines from your files, which could hold credentials

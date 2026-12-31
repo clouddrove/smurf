@@ -110,57 +110,17 @@ func runUpgrade(args []string) (releaseName string, err error) {
 
 	timeoutDuration := time.Duration(upgradeTimeout) * time.Second
 
-	if configs.Debug {
-		pterm.Printf("Configuration\n")
-		pterm.Printf("  - Release: %s\n", releaseName)
-		pterm.Printf("  - Chart: %s\n", chartPath)
-		pterm.Printf("  - Namespace: %s\n", configs.Namespace)
-		pterm.Printf("  - Timeout: %v\n", timeoutDuration)
-		pterm.Printf("  - Atomic: %t\n", configs.Atomic)
-		pterm.Printf("  - Create Namespace: %t\n", createNamespace)
-		pterm.Printf("  - Install if not present: %t\n", installIfNotPresent)
-		pterm.Printf("  - Wait: %t\n", wait)
-		pterm.Printf("  - Force: %t (Helm native flag)\n", forceUpgrade)
-		pterm.Printf("  - Set values: %v\n", configs.Set)
-		pterm.Printf("  - Values files: %v\n", configs.File)
-		pterm.Printf("  - Set literal: %v\n", configs.SetLiteral)
-		pterm.Printf("  - Repo URL: %s\n", RepoURL)
-		pterm.Printf("  - Version: %s\n", Version)
-		pterm.Printf("  - History Max: %d\n", historyMax)
-	}
-
-	// Check if release exists
-	exists, err := helm.HelmReleaseExists(releaseName, configs.Namespace, configs.Debug, useAI)
+	exists, err := helm.HelmReleaseExists(releaseName, configs.Namespace, configs.Debug)
 	if err != nil {
 		return releaseName, err
 	}
-
 	if !exists {
-		if installIfNotPresent {
-			if configs.Debug {
-				pterm.Println("Release not found, installing...")
-			}
-			if err := helm.HelmInstall(releaseName, chartPath, configs.Namespace, configs.File, timeoutDuration, configs.Atomic, configs.Debug, configs.Set, configs.SetLiteral, RepoURL, Version, wait, useAI); err != nil {
-				return releaseName, err
-			}
-			if configs.Debug {
-				pterm.Println("Installation completed successfully")
-			}
-			return releaseName, nil
-		} else {
+		if !installIfNotPresent {
 			return releaseName, fmt.Errorf("release %s not found in namespace %s. Use --install flag to install it", releaseName, configs.Namespace)
 		}
+		return releaseName, helm.HelmInstall(releaseName, chartPath, configs.Namespace, configs.File, timeoutDuration, configs.Atomic, configs.Debug, configs.Set, configs.SetLiteral, RepoURL, Version, wait, useAI)
 	}
-
-	if configs.Debug {
-		pterm.Println("Release exists, proceeding with upgrade")
-	}
-
-	if configs.Debug {
-		pterm.Println("Starting Helm upgrade...")
-	}
-
-	err = helm.HelmUpgrade(
+	return releaseName, helm.HelmUpgrade(
 		releaseName,
 		chartPath,
 		configs.Namespace,
@@ -179,11 +139,6 @@ func runUpgrade(args []string) (releaseName string, err error) {
 		forceUpgrade,
 		skipVerify,
 	)
-	if err != nil {
-		return releaseName, err
-	}
-
-	return releaseName, nil
 }
 
 // releaseAndChart takes the release and chart from the arguments, and whatever
@@ -192,59 +147,24 @@ func releaseAndChart(args []string) (releaseName, chartPath string, err error) {
 	defer func() { configs.Namespace = cmp.Or(configs.Namespace, "default") }()
 	if len(args) >= 1 {
 		releaseName = args[0]
-		if configs.Debug {
-			pterm.Printf("Release name from argument: %s\n", releaseName)
-		}
 	}
 	if len(args) >= 2 {
 		chartPath = args[1]
-		if configs.Debug {
-			pterm.Printf("Chart path from argument: %s\n", chartPath)
-		}
+	}
+	if releaseName != "" && chartPath != "" {
+		return releaseName, chartPath, nil
 	}
 
-	if releaseName == "" || chartPath == "" {
-		if configs.Debug {
-			pterm.Println("Loading configuration from file...")
-		}
-		data, err := configs.LoadConfig(configs.FileName)
-		if err != nil {
-			return releaseName, chartPath, err
-		}
-
-		if releaseName == "" {
-			releaseName = data.Selm.ReleaseName
-			if releaseName == "" {
-				releaseName = filepath.Base(data.Selm.ChartName)
-			}
-			if configs.Debug {
-				pterm.Printf("Using release name from config: %s\n", releaseName)
-			}
-		}
-		if chartPath == "" {
-			chartPath = data.Selm.ChartName
-			if configs.Debug {
-				pterm.Printf("Using chart path from config: %s\n", chartPath)
-			}
-		}
-
-		if releaseName == "" || chartPath == "" {
-			return releaseName, chartPath, errors.New("RELEASE and CHART must be provided either as arguments or in the config")
-		}
-
-		if configs.Namespace == "" && data.Selm.Namespace != "" {
-			configs.Namespace = data.Selm.Namespace
-			if configs.Debug {
-				pterm.Printf("Using namespace from config: %s\n", configs.Namespace)
-			}
-		}
+	data, err := configs.LoadConfig(configs.FileName)
+	if err != nil {
+		return releaseName, chartPath, err
 	}
-
-	if releaseName == "" || chartPath == "" {
-		pterm.Error.Printfln("RELEASE and CHART must be provided")
-		return releaseName, chartPath, errors.New("RELEASE and CHART must be provided")
+	chartPath = cmp.Or(chartPath, data.Selm.ChartName)
+	if chartPath == "" {
+		return releaseName, chartPath, errors.New("RELEASE and CHART must be provided either as arguments or in the config")
 	}
-
+	releaseName = cmp.Or(releaseName, data.Selm.ReleaseName, filepath.Base(chartPath))
+	configs.Namespace = cmp.Or(configs.Namespace, data.Selm.Namespace)
 	return releaseName, chartPath, nil
 }
 

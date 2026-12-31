@@ -34,8 +34,7 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 		defer pterm.SetDefaultOutput(os.Stdout)
 	}
 
-	actionConfig, err := newActionConfig(settings, namespace, false)
-	if err != nil {
+	fail := func(err error) error {
 		if isTable {
 			logDetailedError("helm status", err, namespace, releaseName)
 			ai.AIExplainError(useAI, err.Error())
@@ -43,14 +42,15 @@ func HelmStatus(releaseName, namespace, format string, useAI bool) error {
 		return err
 	}
 
+	actionConfig, err := newActionConfig(settings, namespace, false)
+	if err != nil {
+		return fail(err)
+	}
+
 	statusAction := action.NewStatus(actionConfig)
 	found, err := statusAction.Run(releaseName)
 	if err != nil {
-		if isTable {
-			logDetailedError("helm status", err, namespace, releaseName)
-			ai.AIExplainError(useAI, err.Error())
-		}
-		return err
+		return fail(err)
 	}
 
 	rel, err := v1Release(found)

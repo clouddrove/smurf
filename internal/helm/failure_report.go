@@ -19,6 +19,36 @@ func printUnreadyPods(namespace, releaseName string, monitor *upgradePodMonitor)
 	if err != nil {
 		return // reported already
 	}
+	failed := failedPods(namespace, releaseName, monitor)
+
+	// Ten replicas with the same problem need one explanation.
+	like := map[string][]string{}
+	var kinds []string
+	for _, name := range slices.Sorted(maps.Keys(failed)) {
+		pod := failed[name].pod
+		kind := name
+		if owner := metav1.GetControllerOf(pod); owner != nil {
+			kind = owner.Name + " " + getKubectlLikeStatus(*pod)
+		}
+		if like[kind] == nil {
+			kinds = append(kinds, kind)
+			printPodFailure(client, namespace, *pod, failed[name].cache)
+		}
+		like[kind] = append(like[kind], name)
+	}
+	for _, kind := range kinds {
+		if names := like[kind]; len(names) > 1 {
+			fmt.Printf("\n%d more pods are in the state of %s: %s\n", len(names)-1, names[0], strings.Join(names[1:], ", "))
+		}
+	}
+	if len(kinds) > 0 {
+		fmt.Println()
+	}
+}
+
+// failedPods returns the pods that are not ready now, and those the monitor saw
+// fail that are gone since.
+func failedPods(namespace, releaseName string, monitor *upgradePodMonitor) map[string]failedPodSnapshot {
 	failed := map[string]failedPodSnapshot{}
 	if monitor != nil {
 		for _, s := range monitor.failedSnapshots() {
@@ -33,32 +63,7 @@ func printUnreadyPods(namespace, releaseName string, monitor *upgradePodMonitor)
 			failed[pod.Name] = failedPodSnapshot{pod: &pod, cache: failed[pod.Name].cache}
 		}
 	}
-
-	// Ten replicas with the same problem need one explanation.
-	like := map[string][]string{}
-	var first []failedPodSnapshot
-	for _, name := range slices.Sorted(maps.Keys(failed)) {
-		pod := failed[name].pod
-		key := name
-		if owner := metav1.GetControllerOf(pod); owner != nil {
-			key = owner.Name + " " + getKubectlLikeStatus(*pod)
-		}
-		if like[key] == nil {
-			first = append(first, failed[name])
-		}
-		like[key] = append(like[key], name)
-	}
-	for _, s := range first {
-		printPodFailure(client, namespace, *s.pod, s.cache)
-	}
-	for _, key := range slices.Sorted(maps.Keys(like)) {
-		if names := like[key]; len(names) > 1 {
-			fmt.Printf("\n%d more pods are in the state of %s: %s\n", len(names)-1, names[0], strings.Join(names[1:], ", "))
-		}
-	}
-	if len(first) > 0 {
-		fmt.Println()
-	}
+	return failed
 }
 
 func printPodFailure(client kubernetes.Interface, namespace string, pod corev1.Pod, cache *cachedPodDiagnostics) {

@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
+	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/getter"
 	repo "helm.sh/helm/v4/pkg/repo/v1"
 )
@@ -30,63 +32,30 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 		return fmt.Errorf("failed to load repository config: %v", err)
 	}
 
-	var repos []*repo.ChartRepository
-	updateAll := len(args) == 0
 	for _, name := range args {
 		if !f.Has(name) {
 			return fmt.Errorf("no repository named %q found", name)
 		}
 	}
+	wanted := slices.DeleteFunc(f.Repositories, func(cfg *repo.Entry) bool {
+		return len(args) > 0 && !slices.Contains(args, cfg.Name)
+	})
+	if len(wanted) == 0 {
+		pterm.Error.Println("✗ No repositories found. You must add one first.")
+		return errors.New("no repositories found")
+	}
+
+	totalRepos := len(wanted)
+	pterm.Info.Printfln("Updating %d chart repositor%s...", totalRepos, pluralize(totalRepos, "y", "ies"))
+	start := time.Now()
 	var failedRepos []string
-
-	// Filter repositories
-	for _, cfg := range f.Repositories {
-		if !updateAll && !containsRepo(args, cfg.Name) {
-			continue
-		}
-
-		r, err := repo.NewChartRepository(cfg, getter.All(settings))
-		if err != nil {
-			pterm.Warning.Printfln("⚠ Failed to create chart repository for %s: %v", cfg.Name, err)
-			ai.AIExplainError(useAI, err.Error())
+	for _, cfg := range wanted {
+		if err := updateRepo(cfg, settings); err != nil {
+			pterm.Warning.Printfln("⚠ Failed to update repository %s: %v", cfg.Name, err)
 			failedRepos = append(failedRepos, cfg.Name)
 			continue
 		}
-		r.CachePath = settings.RepositoryCache
-		repos = append(repos, r)
-	}
-
-	// Validate repositories
-	if len(repos) == 0 && len(failedRepos) == 0 {
-		if updateAll {
-			pterm.Error.Println("✗ No repositories found. You must add one first.")
-			return errors.New("no repositories found")
-		}
-		pterm.Error.Println("✗ No repositories found matching the provided names")
-		return errors.New("no repositories found matching the provided names")
-	}
-
-	// Prepare progress tracking
-	totalRepos := len(repos) + len(failedRepos)
-	successRepos := make([]string, 0, totalRepos)
-
-	pterm.Info.Printfln("Updating %d chart repositor%s...", totalRepos, pluralize(totalRepos, "y", "ies"))
-
-	start := time.Now()
-
-	// Update repositories
-	for _, r := range repos {
-		repoName := r.Config.Name
-		pterm.Info.Printfln("Fetching latest index for %s...", repoName)
-
-		if _, err := r.DownloadIndexFile(); err != nil {
-			failedRepos = append(failedRepos, r.Config.Name)
-			pterm.Warning.Printfln("⚠ Failed to update repository %s: %v", r.Config.Name, err)
-			continue
-		}
-
-		successRepos = append(successRepos, r.Config.Name)
-		pterm.Success.Printfln("✓ Successfully got an update from the %s chart repository", r.Config.Name)
+		pterm.Success.Printfln("✓ Successfully got an update from the %s chart repository", cfg.Name)
 	}
 
 	// Final summary
@@ -96,7 +65,7 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 	pterm.Println()
 	pterm.Info.Println("Update Summary:")
 	pterm.Info.Printf("  Total Repositories: %d\n", totalRepos)
-	pterm.Info.Printf("  Successfully Updated: %d\n", len(successRepos))
+	pterm.Info.Printf("  Successfully Updated: %d\n", totalRepos-len(failedRepos))
 
 	if len(failedRepos) > 0 {
 		pterm.Warning.Printf("  Failed Repositories: %s\n", strings.Join(failedRepos, ", "))
@@ -113,14 +82,15 @@ func Repo_Update(args []string, helmConfigDir string, useAI bool) error {
 	return nil
 }
 
-// Helper function to check if a repository name is in the list
-func containsRepo(repos []string, name string) bool {
-	for _, r := range repos {
-		if r == name {
-			return true
-		}
+func updateRepo(cfg *repo.Entry, settings *cli.EnvSettings) error {
+	r, err := repo.NewChartRepository(cfg, getter.All(settings))
+	if err != nil {
+		return err
 	}
-	return false
+	r.CachePath = settings.RepositoryCache
+	pterm.Info.Printfln("Fetching latest index for %s...", cfg.Name)
+	_, err = r.DownloadIndexFile()
+	return err
 }
 
 // Helper function to handle pluralization

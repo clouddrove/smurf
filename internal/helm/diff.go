@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -174,40 +175,31 @@ func compareManifests(deployed, next, namespace string, clusterScoped func(schem
 	}
 
 	report := &DiffReport{Namespace: namespace, Changes: []ObjectChange{}}
-	record := func(key manifestKey, act string, a, b map[string]any) error {
-		text, err := objectDiff(a, b)
-		if err != nil {
-			return fmt.Errorf("failed to compare %s/%s: %w", key.kind, key.name, err)
-		}
-		c := ObjectChange{Kind: key.kind, Namespace: key.namespace, Name: key.name, Action: act, text: text}
-		if act == diffChange {
-			c.Diff = text
-		}
-		report.Changes = append(report.Changes, c)
-		return nil
-	}
-	for key, a := range before {
-		b, kept := after[key]
+	all := maps.Clone(before)
+	maps.Copy(all, after)
+	for key := range all {
+		a, b := before[key], after[key]
+		change := ObjectChange{Kind: key.kind, Namespace: key.namespace, Name: key.name}
 		switch {
-		case !kept:
+		case b == nil:
+			change.Action = diffRemove
 			report.Summary.Remove++
-			err = record(key, diffRemove, a, nil)
+		case a == nil:
+			change.Action = diffAdd
+			report.Summary.Add++
 		case !reflect.DeepEqual(a, b):
+			change.Action = diffChange
 			report.Summary.Change++
-			err = record(key, diffChange, a, b)
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	for key, b := range after {
-		if _, exists := before[key]; exists {
+		default:
 			continue
 		}
-		report.Summary.Add++
-		if err := record(key, diffAdd, nil, b); err != nil {
-			return nil, err
+		if change.text, err = objectDiff(a, b); err != nil {
+			return nil, fmt.Errorf("failed to compare %s/%s: %w", key.kind, key.name, err)
 		}
+		if change.Action == diffChange {
+			change.Diff = change.text
+		}
+		report.Changes = append(report.Changes, change)
 	}
 
 	// Removals come first, so a long list cannot hide them.
@@ -223,39 +215,50 @@ func compareManifests(deployed, next, namespace string, clusterScoped func(schem
 
 func parseManifest(manifest, namespace string, clusterScoped func(schema.GroupVersionKind) bool) (map[manifestKey]map[string]any, error) {
 	objects := map[manifestKey]map[string]any{}
-	var add func(obj map[string]any)
-	add = func(obj map[string]any) {
-		kind, _ := obj["kind"].(string)
-		// A list is unpacked, or the Secrets inside it would not be masked.
-		if items, ok := obj["items"].([]any); ok && strings.HasSuffix(kind, "List") {
-			for _, item := range items {
-				if o, ok := item.(map[string]any); ok {
-					add(o)
-				}
-			}
-			return
-		}
-		version, _ := obj["apiVersion"].(string)
-		gvk := schema.FromAPIVersionAndKind(version, kind)
-		metadata, _ := obj["metadata"].(map[string]any)
-		key := manifestKey{group: gvk.Group, kind: kind}
-		key.name, _ = metadata["name"].(string)
-		if !clusterScoped(gvk) {
-			key.namespace, _ = metadata["namespace"].(string)
-			key.namespace = cmp.Or(key.namespace, namespace)
-		}
-		objects[key] = obj
-	}
 	for _, doc := range releaseutil.SplitManifests(manifest) {
 		var obj map[string]any
 		if err := yaml.Unmarshal([]byte(doc), &obj); err != nil {
 			return nil, err
 		}
-		if len(obj) > 0 {
-			add(obj)
+		for _, o := range unpackList(obj) {
+			objects[keyOf(o, namespace, clusterScoped)] = o
 		}
 	}
 	return objects, nil
+}
+
+// unpackList returns the objects of a list, or the Secrets inside it would not
+// be masked. Any other object is returned as it is.
+func unpackList(obj map[string]any) []map[string]any {
+	if len(obj) == 0 {
+		return nil
+	}
+	kind, _ := obj["kind"].(string)
+	items, ok := obj["items"].([]any)
+	if !ok || !strings.HasSuffix(kind, "List") {
+		return []map[string]any{obj}
+	}
+	var objects []map[string]any
+	for _, item := range items {
+		if o, ok := item.(map[string]any); ok {
+			objects = append(objects, unpackList(o)...)
+		}
+	}
+	return objects
+}
+
+func keyOf(obj map[string]any, namespace string, clusterScoped func(schema.GroupVersionKind) bool) manifestKey {
+	kind, _ := obj["kind"].(string)
+	version, _ := obj["apiVersion"].(string)
+	metadata, _ := obj["metadata"].(map[string]any)
+	gvk := schema.FromAPIVersionAndKind(version, kind)
+	key := manifestKey{group: gvk.Group, kind: kind}
+	key.name, _ = metadata["name"].(string)
+	if !clusterScoped(gvk) {
+		key.namespace, _ = metadata["namespace"].(string)
+		key.namespace = cmp.Or(key.namespace, namespace)
+	}
+	return key
 }
 
 // objectDiff returns a unified diff of two objects without secret values. A nil
