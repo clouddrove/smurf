@@ -1,6 +1,8 @@
 package selm
 
 import (
+	"strconv"
+
 	"github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/internal/helm"
 	"github.com/pterm/pterm"
@@ -25,9 +27,10 @@ var selmCmd = &cobra.Command{
 		// environment chosen they would act on the namespace "default", without
 		// the values of that environment.
 		for flag, values := range map[string][]string{
-			"namespace": {cfg.Selm.Namespace},
-			"kustomize": {cfg.Selm.Kustomize},
-			"values":    append([]string{cfg.Selm.FileName}, cfg.Selm.ValuesFiles...),
+			"namespace":   {cfg.Selm.Namespace},
+			"kustomize":   {cfg.Selm.Kustomize},
+			"update-crds": {strconv.FormatBool(cfg.Selm.UpdateCRDs)},
+			"values":      append([]string{cfg.Selm.FileName}, cfg.Selm.ValuesFiles...),
 		} {
 			f := c.Flags().Lookup(flag)
 			if f == nil || c == createChartCmd || f.Changed {
@@ -52,6 +55,10 @@ var selmCmd = &cobra.Command{
 
 func addKustomize(c *cobra.Command) {
 	c.Flags().StringVar(&helm.Kustomize, "kustomize", "", "Directory of a Kustomize component that changes what the chart renders")
+}
+
+func addUpdateCRDs(c *cobra.Command) {
+	c.Flags().BoolVar(&helm.UpdateCRDs, "update-crds", false, "Also create and update the CRDs in the crds directory of the chart, which the whole cluster shares")
 }
 
 func init() {

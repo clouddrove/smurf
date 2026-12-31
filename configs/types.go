@@ -109,6 +109,8 @@ type SelmConfig struct {
 	Atomic      bool     `yaml:"atomic"`
 	// Kustomize is the directory of a component that changes the rendered chart.
 	Kustomize string `yaml:"kustomize"`
+	// UpdateCRDs also updates the definitions in the crds directory of the chart.
+	UpdateCRDs bool `yaml:"updateCRDs"`
 }
 
 // types for STF in the config file
