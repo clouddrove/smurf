@@ -139,7 +139,8 @@ runs:
         echo "✅ Checksum verified for $ARCHIVE"
 
         if [ "$OS" = "windows" ]; then
-          unzip -q "$ARCHIVE" smurf.exe
+          # Git Bash has no unzip.
+          powershell -NoProfile -Command "Expand-Archive -Path '$ARCHIVE' -DestinationPath ."
           mkdir -p "$RUNNER_TEMP/smurf-bin"
           mv smurf.exe "$RUNNER_TEMP/smurf-bin/"
           echo "$RUNNER_TEMP/smurf-bin" >> "$GITHUB_PATH"
