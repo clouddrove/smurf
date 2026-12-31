@@ -15,6 +15,7 @@ import (
 	"github.com/pterm/pterm"
 	"golang.org/x/term"
 	"helm.sh/helm/v4/pkg/action"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
 	helmrelease "helm.sh/helm/v4/pkg/release"
 	releaseutil "helm.sh/helm/v4/pkg/release/v1/util"
 	"helm.sh/helm/v4/pkg/storage/driver"
@@ -43,6 +44,7 @@ type DiffOptions struct {
 	Set, SetLiteral           []string
 	RepoURL, Version          string
 	Kustomize                 string // see the variable of this name
+	UpdateCRDs                bool   // see the variable of this name
 }
 
 // DiffReport describes what an upgrade would change. It never holds the value
@@ -53,6 +55,8 @@ type DiffReport struct {
 	HasChanges bool           `json:"has_changes"`
 	Summary    DiffSummary    `json:"summary"`
 	Changes    []ObjectChange `json:"changes"`
+	// OutdatedCRDs differ from the chart, and the upgrade leaves them alone.
+	OutdatedCRDs []string `json:"outdated_crds,omitempty"`
 }
 
 // DiffSummary counts objects by action.
@@ -86,7 +90,7 @@ func DiffRelease(ctx context.Context, opts DiffOptions) (*DiffReport, error) {
 }
 
 func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOptions) (*DiffReport, error) {
-	chart, err := loadChart(opts.Chart, opts.RepoURL, opts.Version, false)
+	ch, err := loadChart(opts.Chart, opts.RepoURL, opts.Version, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load chart: %w", err)
 	}
@@ -95,8 +99,51 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 		return nil, fmt.Errorf("failed to load values: %w", err)
 	}
 
-	var deployed string
-	var next helmrelease.Releaser
+	outdated := outdatedForDiff(ctx, cfg, ch, opts)
+	deployed, next, err := renderBoth(ctx, cfg, opts, ch, vals)
+	if err != nil {
+		if len(outdated) > 0 {
+			err = fmt.Errorf("%w. The cluster does not have these CRDs as the chart needs them: %s", err, strings.Join(crdNames(outdated), ", "))
+		}
+		return nil, err
+	}
+
+	report, err := compareManifests(deployed, next, opts.Namespace, clusterScope(cfg))
+	if err != nil {
+		return nil, err
+	}
+	report.Release = opts.Release
+	if err := report.addCRDs(outdated, opts.UpdateCRDs); err != nil {
+		return nil, err
+	}
+	return report, nil
+}
+
+// outdatedForDiff returns the definitions to report. A comparison that fails is
+// a warning, as an account for CI may not be allowed to read them.
+func outdatedForDiff(ctx context.Context, cfg *action.Configuration, ch *chart.Chart, opts DiffOptions) []outdatedCRD {
+	if len(ch.CRDObjects()) == 0 {
+		return nil
+	}
+	client, err := crdClient(cfg)
+	var outdated []outdatedCRD
+	if err == nil {
+		outdated, err = findOutdatedCRDs(ctx, client, ch)
+	}
+	if err != nil {
+		warnCRDs(fmt.Sprintf("The CRDs of the chart could not be compared with the cluster: %v", err))
+		return nil
+	}
+	if _, err := cfg.Releases.Last(opts.Release); errors.Is(err, driver.ErrReleaseNotFound) && !opts.UpdateCRDs {
+		return existing(outdated) // the first install creates the others
+	}
+	return outdated
+}
+
+// renderBoth returns the manifest of the deployed release, empty without one,
+// and the one that an install or upgrade would send.
+func renderBoth(ctx context.Context, cfg *action.Configuration, opts DiffOptions, ch *chart.Chart, vals map[string]any) (deployed, next string, err error) {
+	var rendered helmrelease.Releaser
 	last, err := cfg.Releases.Last(opts.Release)
 	switch {
 	case errors.Is(err, driver.ErrReleaseNotFound):
@@ -106,9 +153,9 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 		client.PostRenderStrategy = action.PostRenderStrategyNoHooks
 		client.ReleaseName = opts.Release
 		client.Namespace = opts.Namespace
-		next, err = client.RunWithContext(ctx, chart, vals)
+		rendered, err = client.RunWithContext(ctx, ch, vals)
 	case err != nil:
-		return nil, fmt.Errorf("failed to read release %s: %w", opts.Release, err)
+		return "", "", fmt.Errorf("failed to read release %s: %w", opts.Release, err)
 	default:
 		// Helm upgrades from the deployed revision, or from the last one when
 		// none is deployed, as after a first install that failed.
@@ -117,11 +164,11 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 			base, baseErr = last, nil
 		}
 		if baseErr != nil {
-			return nil, fmt.Errorf("failed to read release %s: %w", opts.Release, baseErr)
+			return "", "", fmt.Errorf("failed to read release %s: %w", opts.Release, baseErr)
 		}
 		rel, baseErr := v1Release(base)
 		if baseErr != nil {
-			return nil, baseErr
+			return "", "", baseErr
 		}
 		deployed = rel.Manifest
 
@@ -130,22 +177,16 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 		client.PostRenderer = patchedBy(opts.Kustomize)
 		client.PostRenderStrategy = action.PostRenderStrategyNoHooks
 		client.Namespace = opts.Namespace
-		next, err = client.RunWithContext(ctx, opts.Release, chart, vals)
+		rendered, err = client.RunWithContext(ctx, opts.Release, ch, vals)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to render the chart: %w", err)
+		return "", "", fmt.Errorf("failed to render the chart: %w", err)
 	}
-	rel, err := v1Release(next)
+	rel, err := v1Release(rendered)
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
-
-	report, err := compareManifests(deployed, rel.Manifest, opts.Namespace, clusterScope(cfg))
-	if err != nil {
-		return nil, err
-	}
-	report.Release = opts.Release
-	return report, nil
+	return deployed, rel.Manifest, nil
 }
 
 // clusterScope asks the cluster whether a kind lives outside namespaces. A kind
@@ -372,6 +413,9 @@ func PrintDiff(r *DiffReport) {
 	if !showsColor(os.Stdout) {
 		pterm.DisableStyling() // a saved diff should be plain text
 	}
+	if len(r.OutdatedCRDs) > 0 {
+		defer warnCRDs(crdWarning(r.OutdatedCRDs))
+	}
 	if !r.HasChanges {
 		pterm.Success.Printfln("No changes. Release %s in namespace %s already matches the chart.", r.Release, r.Namespace)
 		return
@@ -414,6 +458,9 @@ func PublishDiffSummary(r *DiffReport) {
 // diffSummary names objects only. Diffs stay in the log.
 func diffSummary(r *DiffReport) string {
 	target := fmt.Sprintf("**Release:** `%s`  **Namespace:** `%s`\n", r.Release, r.Namespace)
+	if len(r.OutdatedCRDs) > 0 {
+		target += "\n⚠️ " + crdWarning(r.OutdatedCRDs) + "\n"
+	}
 	if !r.HasChanges {
 		return "## ✅ Helm diff: no changes\n\n" + target
 	}

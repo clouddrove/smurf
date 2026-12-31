@@ -234,5 +234,6 @@ func init() {
 	_ = upgradeCmd.RegisterFlagCompletionFunc("namespace", completeNamespaces)
 
 	addKustomize(upgradeCmd)
+	addUpdateCRDs(upgradeCmd)
 	selmCmd.AddCommand(upgradeCmd)
 }

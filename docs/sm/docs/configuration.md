@@ -81,6 +81,7 @@ Only one of `awsECR` / `dockerHub` / `registry` / `ghcrRepo` / `gcpRepo` should 
 | `chartName` | string | Path to the Helm chart to install/upgrade. |
 | `valuesFiles` | list | More values files, applied after `fileName` in this order, such as one [encrypted with SOPS](selm.md#encrypted-values). |
 | `kustomize` | string | Directory of a Kustomize component that [changes what the chart renders](selm.md#kustomize-patches) |
+| `updateCRDs` | bool | When `true`, also create and update the [CRDs of the chart](selm.md#custom-resource-definitions). Default `false` |
 | `fileName` | string | Path to a values file to apply; if empty, `smurf deploy` uses the `values.yaml` inside the chart, or else the one next to it. |
 | `atomic` | bool | When `true`, `smurf deploy` rolls back a Helm upgrade that fails, and removes an installation that fails. |
 | `revision` | int | Revision number used as the fallback for `smurf selm rollback` when no `[REVISION]` argument is given. Not string-interpolated (it is an integer field). |

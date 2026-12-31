@@ -39,6 +39,7 @@ smurf selm install [RELEASE] [CHART] [flags]
       --set strings           Set values on the command line
       --set-literal strings   Set literal values on the command line
       --timeout int           Specify the timeout in seconds to wait for any individual Kubernetes operation (default 600)
+      --update-crds           Also create and update the CRDs in the crds directory of the chart, which the whole cluster shares
   -f, --values stringArray    Specify values in a YAML file
       --version string        Specify the chart version to install
       --wait                  Wait for all resources to be ready before marking the release as successful (default true)

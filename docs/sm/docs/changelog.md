@@ -17,6 +17,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
 - `smurf deploy` and the build commands read `context`, `dockerfile`, `target`, `platform` and `buildArgs` from `smurf.yaml`, and deploy also reads `selm.atomic`
+- `selm install`, `upgrade` and `diff` warn when the CRDs of a chart differ from the cluster, which Helm never updates. `--update-crds`, or `updateCRDs: true` in `smurf.yaml`, updates them
 - Push to any registry, such as GitLab or Harbor, with the login that `docker login` saved: `sdkr push registry`, `sdkr provision-registry`, and `registry: true` for `smurf deploy`
 - `selm install`, `upgrade`, `diff` and `template` have `--kustomize`, and `smurf deploy` has `selm.kustomize`, to patch a chart that is not yours
 - Slack alerts for failed changes and for drift: set `SMURF_SLACK_WEBHOOK`

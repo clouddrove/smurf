@@ -113,7 +113,7 @@ func HelmUpgrade(
 	oldPods, _ := getPods(namespace, releaseName) // only used to judge failures less strictly
 
 	// Run the upgrade
-	upgraded, err := upgradeInTurn(actionConfig, client, releaseName, chart, vals)
+	upgraded, err := upgradeWithCRDs(actionConfig, client, releaseName, chart, vals)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "\n%s\n", pterm.Red("The upgrade of "+releaseName+" failed."))
 		printUnreadyPods(os.Stderr, namespace, releaseName, podMonitor)
