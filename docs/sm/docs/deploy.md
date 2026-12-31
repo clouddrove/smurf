@@ -146,6 +146,19 @@ sdkr:
 
 `smurf sdkr build` and the `provision` commands read the same settings.
 
+## Deploy by digest
+
+A tag can be moved to another image, for example when two pipelines push `latest`. A digest cannot. To deploy exactly the image that was just pushed:
+
+```yaml
+selm:
+  imageDigest: true
+```
+
+`image.tag` is then `v1.4.0@sha256:...`. An image that is pushed again under the same tag also starts new pods, which a plain tag does not do.
+
+It is off by default, because some charts copy `image.tag` into a label, and Kubernetes refuses a label with a digest in it. `smurf deploy --dry-run` shows the plain tag, as nothing is pushed yet.
+
 ## Registry behavior
 
 | Flag | Registry | Image format |

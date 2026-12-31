@@ -11,6 +11,13 @@ import (
 // The registry reports the digest once, at the end: "v1: digest: sha256:... size: 528".
 var pushedDigest = regexp.MustCompile(`digest: (sha256:[0-9a-f]{64})`)
 
+// pushed holds the digest of every image that this process pushed.
+var pushed = map[string]string{}
+
+// PushedDigest returns the digest of an image that was just pushed, such as
+// sha256:..., or nothing if the registry did not tell.
+func PushedDigest(imageRef string) string { return pushed[imageRef] }
+
 // publishDigest prints the digest of a pushed image and hands it to later CI
 // steps. Deploying repo@sha256:... runs exactly this image, while a tag can be
 // moved to another one. pushStream is everything the push API answered.
@@ -20,6 +27,7 @@ func publishDigest(imageRef string, pushStream []byte) {
 		return
 	}
 	digest := string(found[len(found)-1][1])
+	pushed[imageRef] = digest
 	pinned := repositoryOf(imageRef) + "@" + digest
 	fmt.Printf("📦 Digest: %s\n", pinned)
 	ci.Output("digest", digest)
