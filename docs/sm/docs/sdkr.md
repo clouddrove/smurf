@@ -25,7 +25,7 @@ smurf sdkr <command> [flags] [args]
 | `push aws` | Push to AWS ECR |
 | `push az` | Push to Azure ACR |
 | `push gcp` | Push to Google Container Registry / Artifact Registry |
-| `push hub` | Push to Docker Hub |
+| `push hub`, `push registry` | Push to Docker Hub or any other registry |
 | `provision-acr` | Build and push to Azure ACR |
 | `provision-ecr` | Build and push to AWS ECR |
 | `provision-gcp` | Build and push to GCP GCR / Artifact Registry |
@@ -167,7 +167,15 @@ smurf sdkr push hub <IMAGE>
 - `push aws` pushes to the registry in the image name. The AWS credentials must belong to that account, otherwise smurf stops before it creates a repository.
 - `push az` pushes the local image with exactly the name you give, so `myregistry.azurecr.io/app:v1` and `app:v1` are two different images.
 - `push gcp` with a short name needs `--project-id`. It tags the image as `us-central1-docker.pkg.dev/PROJECT/NAME`, as `provision-gcp` does. Artifact Registry expects a repository in the name, for example `my-repo/my-app:v1.0.0`.
-- `push hub` also works with a private registry or `localhost`. It refuses images on GHCR, ACR, ECR and Google registries, because they would receive your Docker Hub credentials, and names the command to use instead.
+- `push hub` pushes to Docker Hub, or to any other registry named in the image, such as GitLab, Harbor or `localhost`. `push registry` is the same command under a clearer name:
+
+    ```bash
+    docker login registry.gitlab.com
+    smurf sdkr push registry registry.gitlab.com/acme/app:v1
+    ```
+
+- It uses the login that `docker login` saved for that registry. For Docker Hub, `DOCKER_USERNAME` and `DOCKER_PASSWORD` come first. For another registry they are used only without a saved login.
+- Without a `docker login`, it refuses images on GHCR, ACR, ECR and Google registries, because they would receive your Docker Hub credentials, and names the command to use instead.
 
 ### Deploy exactly the image you pushed
 
@@ -280,7 +288,8 @@ smurf sdkr provision-ghcr ghcr.io/myorg/my-app:v1.0.0
 | Azure ACR | `push az` | `provision-acr` |
 | Google GCR / Artifact Registry | `push gcp` | `provision-gcp` |
 | Docker Hub | `push hub` | `provision-hub` |
-| GitHub Container Registry | — | `provision-ghcr` |
+| GitHub Container Registry | `push registry` after `docker login ghcr.io` | `provision-ghcr` |
+| GitLab, Harbor and any other | `push registry` | `provision-registry` |
 
 ## Using smurf.yaml
 

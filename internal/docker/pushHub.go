@@ -2,14 +2,13 @@ package docker
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/clouddrove/smurf/internal/ai"
 )
 
-// PushImage pushes the specified Docker image to the Docker Hub.
-// It authenticates with Docker Hub, tags the image, and pushes it to the registry.
+// PushImage pushes the specified Docker image to Docker Hub or another registry.
+// It logs in, tags the image, and pushes it to the registry.
 // It displays a spinner with progress updates and prints the push response messages.
 func PushImage(opts PushOptions, useAI bool) error {
 	if err := CheckHubImage(opts.ImageName); err != nil {
@@ -25,7 +24,12 @@ func PushImage(opts PushOptions, useAI bool) error {
 	defer cli.Close()
 
 	fmt.Printf("Preparing authentication...\n")
-	authStr, err := prepareAuth(os.Getenv("DOCKER_USERNAME"), os.Getenv("DOCKER_PASSWORD"), "")
+	login, err := loginFor(ctx, opts.ImageName)
+	if err != nil {
+		ai.AIExplainError(useAI, err.Error())
+		return err
+	}
+	authStr, err := encodeAuthToBase64(login)
 	if err != nil {
 		ai.AIExplainError(useAI, err.Error())
 		return err

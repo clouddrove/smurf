@@ -1,11 +1,11 @@
 ## smurf sdkr provision-hub
 
-Build and push a Docker image.
+Build and push a Docker image to Docker Hub or any other registry.
 
 ### Synopsis
 
-Build and push a Docker image to Docker Hub.
-	Set DOCKER_USERNAME and DOCKER_PASSWORD environment variables for Docker Hub authentication, for example:
+Build and push a Docker image to Docker Hub, or to the registry in the image name, such as GitLab or Harbor.
+	The login is the one that "docker login" saved. For Docker Hub, DOCKER_USERNAME and DOCKER_PASSWORD come first:
   	export DOCKER_USERNAME="your-username"
   	export DOCKER_PASSWORD="your-password"
 

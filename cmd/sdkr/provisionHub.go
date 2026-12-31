@@ -18,10 +18,11 @@ import (
 // variables or config, uses build arguments, and allows automated cleanup of local images
 // after a successful push.
 var provisionHubCmd = &cobra.Command{
-	Use:   "provision-hub [IMAGE_NAME[:TAG]]",
-	Short: "Build and push a Docker image.",
-	Long: `Build and push a Docker image to Docker Hub.
-	Set DOCKER_USERNAME and DOCKER_PASSWORD environment variables for Docker Hub authentication, for example:
+	Use:     "provision-hub [IMAGE_NAME[:TAG]]",
+	Aliases: []string{"provision-registry"},
+	Short:   "Build and push a Docker image to Docker Hub or any other registry.",
+	Long: `Build and push a Docker image to Docker Hub, or to the registry in the image name, such as GitLab or Harbor.
+	The login is the one that "docker login" saved. For Docker Hub, DOCKER_USERNAME and DOCKER_PASSWORD come first:
   	export DOCKER_USERNAME="your-username"
   	export DOCKER_PASSWORD="your-password"`,
 	Args:         cobra.MaximumNArgs(1),
@@ -42,19 +43,14 @@ var provisionHubCmd = &cobra.Command{
 			imageRef = data.Sdkr.ImageName
 		}
 
-		if err := docker.CheckHubImage(imageRef); err != nil {
-			return err
-		}
-
 		if os.Getenv("DOCKER_USERNAME") == "" || os.Getenv("DOCKER_PASSWORD") == "" {
 			if err := hubCredentialsFromConfig(); err != nil {
 				return err
 			}
 		}
 
-		if os.Getenv("DOCKER_USERNAME") == "" || os.Getenv("DOCKER_PASSWORD") == "" {
-			pterm.Error.Println("Docker Hub credentials are required")
-			return errors.New("missing required Docker Hub credentials")
+		if err := docker.CheckLogin(imageRef); err != nil {
+			return err
 		}
 
 		localImageName, localTag, parseErr := configs.ParseImage(imageRef)
