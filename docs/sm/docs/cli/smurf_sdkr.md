@@ -38,7 +38,7 @@ smurf sdkr --help
 * [smurf sdkr provision-ecr](smurf_sdkr_provision-ecr.md)	 - Build and push a Docker image to AWS ECR.
 * [smurf sdkr provision-gcp](smurf_sdkr_provision-gcp.md)	 - Build and push a Docker image to Google Container Registry or Artifact Registry.
 * [smurf sdkr provision-ghcr](smurf_sdkr_provision-ghcr.md)	 - Build and push a Docker image to GitHub Container Registry
-* [smurf sdkr provision-hub](smurf_sdkr_provision-hub.md)	 - Build and push a Docker image.
+* [smurf sdkr provision-hub](smurf_sdkr_provision-hub.md)	 - Build and push a Docker image to Docker Hub or any other registry.
 * [smurf sdkr push](smurf_sdkr_push.md)	 - Push cmd helps to push images to Docker Hub, ACR, GCR, ECR
 * [smurf sdkr remove](smurf_sdkr_remove.md)	 - Remove a Docker image from the local system.
 * [smurf sdkr scan](smurf_sdkr_scan.md)	 - Scan a Docker image for known vulnerabilities.

@@ -30,5 +30,5 @@ smurf sdkr push --help
 * [smurf sdkr push aws](smurf_sdkr_push_aws.md)	 - Push Docker images to ECR
 * [smurf sdkr push az](smurf_sdkr_push_az.md)	 - Push a Docker image to Azure Container Registry.
 * [smurf sdkr push gcp](smurf_sdkr_push_gcp.md)	 - Push Docker images to Google Container Registry or Artifact Registry
-* [smurf sdkr push hub](smurf_sdkr_push_hub.md)	 - Push Docker images to Docker Hub
+* [smurf sdkr push hub](smurf_sdkr_push_hub.md)	 - Push Docker images to Docker Hub or any other registry
 

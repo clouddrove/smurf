@@ -91,6 +91,7 @@ type SdkrConfig struct {
 	BuildArgs                    map[string]string `yaml:"buildArgs"`
 	AwsECR                       bool              `yaml:"awsECR"`
 	DockerHub                    bool              `yaml:"dockerHub"`
+	Registry                     bool              `yaml:"registry"` // the one in ImageName
 	GHCRRepo                     bool              `yaml:"ghcrRepo"`
 	GCPRepo                      bool              `yaml:"gcpRepo"`
 }

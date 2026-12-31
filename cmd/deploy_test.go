@@ -149,6 +149,7 @@ func TestEnabledRegistries(t *testing.T) {
 }
 
 func TestDeployKeepsHubCredentialsFromOtherRegistries(t *testing.T) {
+	t.Setenv("DOCKER_CONFIG", t.TempDir()) // never the logins of this machine
 	cfg := &configs.Config{Sdkr: configs.SdkrConfig{ImageName: "ghcr.io/o/app:v1"}}
 	_, _, err := handleDockerHubPush(cfg, 0)
 	if err == nil || !strings.Contains(err.Error(), "ghcrRepo: true") {

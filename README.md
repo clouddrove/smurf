@@ -142,6 +142,7 @@ Streamline Docker image workflows:
 - `build`, `scan`, `tag`, `push`, `remove`, `cleanup`, `init`
 - `scan --fail-on high` stops a pipeline on vulnerabilities, and on images whose OS is end of life; `-o sarif` feeds GitHub code scanning
 - `cleanup` removes old images from a registry and [keeps those your cluster uses](docs/sm/docs/sdkr.md#cleanup). It lists them first, and deletes only with `--delete`
+- Pushes to ECR, ACR, Google, GHCR, Docker Hub, and with your `docker login` to [any other registry](docs/sm/docs/sdkr.md#push), such as GitLab or Harbor
 - Every push reports the image digest to [later CI steps](docs/sm/docs/ci.md#pass-the-pushed-image-to-later-steps), so you deploy exactly what you built
 - `provision-acr`/`provision-ecr`/`provision-gcp`/`provision-ghcr`/`provision-hub` → each runs (`build` ➝ `push`), prompting `Proceed with push? [y/N]` on a TTY unless `--yes` is passed
 - [Docker with Smurf – Usage Guide](docs/sdkr/README.md)

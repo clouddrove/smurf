@@ -5,7 +5,7 @@ Deploy builds and pushes Docker image as per smurf.yaml, then optionally runs He
 ### Synopsis
 
 Deploy reads smurf.yaml and runs the full pipeline: build the Docker image,
-push it to whichever registry is enabled (awsECR, dockerHub, ghcrRepo, or gcpRepo),
+push it to whichever registry is enabled (awsECR, dockerHub, registry, ghcrRepo, or gcpRepo),
 and then, if selm.deployHelm is true, install or upgrade the Helm release with the
 new image repository and tag.
 

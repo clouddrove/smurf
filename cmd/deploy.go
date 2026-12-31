@@ -28,7 +28,7 @@ var deployCmd = &cobra.Command{
 	Use:   "deploy",
 	Short: "Deploy builds and pushes Docker image as per smurf.yaml, then optionally runs Helm deploy.",
 	Long: `Deploy reads smurf.yaml and runs the full pipeline: build the Docker image,
-push it to whichever registry is enabled (awsECR, dockerHub, ghcrRepo, or gcpRepo),
+push it to whichever registry is enabled (awsECR, dockerHub, registry, ghcrRepo, or gcpRepo),
 and then, if selm.deployHelm is true, install or upgrade the Helm release with the
 new image repository and tag.
 
@@ -220,14 +220,14 @@ func runDeploy() (*deployReport, error) {
 	switch {
 	case cfg.Sdkr.AwsECR:
 		imageRepo, imageTag, err = handleECRPush(cfg, deployTimeoutDuration)
-	case cfg.Sdkr.DockerHub:
+	case cfg.Sdkr.DockerHub, cfg.Sdkr.Registry:
 		imageRepo, imageTag, err = handleDockerHubPush(cfg, deployTimeoutDuration)
 	case cfg.Sdkr.GHCRRepo:
 		imageRepo, imageTag, err = handleGHCRPush(cfg, deployTimeoutDuration)
 	case cfg.Sdkr.GCPRepo:
 		imageRepo, imageTag, err = handleGCPPush(cfg, deployTimeoutDuration)
 	default:
-		pterm.Warning.Println("No registry selected (awsECR/dockerHub/ghcrRepo/gcpRepo). Skipping image push.")
+		pterm.Warning.Println("No registry selected (awsECR/dockerHub/registry/ghcrRepo/gcpRepo). Skipping image push.")
 	}
 
 	if err != nil {
@@ -259,7 +259,7 @@ func enabledRegistries(s configs.SdkrConfig) []string {
 	for _, r := range []struct {
 		name string
 		on   bool
-	}{{"awsECR", s.AwsECR}, {"dockerHub", s.DockerHub}, {"ghcrRepo", s.GHCRRepo}, {"gcpRepo", s.GCPRepo}} {
+	}{{"awsECR", s.AwsECR}, {"dockerHub", s.DockerHub}, {"registry", s.Registry}, {"ghcrRepo", s.GHCRRepo}, {"gcpRepo", s.GCPRepo}} {
 		if r.on {
 			names = append(names, r.name)
 		}
@@ -328,7 +328,7 @@ func handleECRPush(cfg *configs.Config, timeout time.Duration) (string, string, 
 }
 
 func handleDockerHubPush(cfg *configs.Config, timeout time.Duration) (string, string, error) {
-	pterm.Info.Println("📦 Handling DockerHub push...")
+	pterm.Info.Println("📦 Handling registry push...")
 
 	imageName := cfg.Sdkr.ImageName
 	repo, tag, err := configs.ParseImage(imageName)
@@ -353,6 +353,10 @@ func handleDockerHubPush(cfg *configs.Config, timeout time.Duration) (string, st
 		}
 	}
 
+	if err := docker.CheckLogin(imageName); err != nil {
+		return "", "", err
+	}
+
 	pterm.Info.Printf("🔧 Building Docker image %s:%s\n", repo, tag)
 	if err := buildImageWithOpts(repo, tag); err != nil {
 		return "", "", err
@@ -368,7 +372,7 @@ func handleDockerHubPush(cfg *configs.Config, timeout time.Duration) (string, st
 		return "", "", err
 	}
 
-	pterm.Success.Printf("✅ Successfully pushed to DockerHub: %s\n", fullImage)
+	pterm.Success.Printf("✅ Successfully pushed: %s\n", fullImage)
 	maybeCleanup(fullImage)
 
 	return repo, tag, nil

@@ -24,7 +24,13 @@ def subcommands(command):
     _, found, rest = help_text(command).partition("Available Commands:\n")
     if not found:
         return frozenset()
-    return frozenset(line.split()[0] for line in rest.split("\n\n")[0].splitlines() if line.strip())
+    names = {line.split()[0] for line in rest.split("\n\n")[0].splitlines() if line.strip()}
+    return frozenset(names.union(*(aliases((*command, name)) for name in names)))
+
+
+def aliases(command):
+    _, _, rest = help_text(command).partition("Aliases:\n")
+    return rest.split("\n")[0].replace(",", " ").split()
 
 
 @functools.lru_cache(maxsize=None)
