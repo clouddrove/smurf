@@ -1,11 +1,12 @@
 package helm
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,7 +23,6 @@ import (
 )
 
 var timeFormat string = "15:04:05"
-var dateTimeFormat string = "2006-01-02 15:04:05"
 var appKubernets string = "app.kubernetes.io/instance=%s"
 var kubErrorMgs string = "failed to get kube client: %w"
 var none string = "<none>"
@@ -72,58 +72,37 @@ func HelmUpgrade(
 		pterm.Printf("History Max: %d\n", historyMax)
 	}
 
-	// Handle namespace creation
-	fmt.Printf("📦 Ensuring namespace '%s' exists...\n", namespace)
+	fail := func(what string, err error) error {
+		ai.AIExplainError(useAI, err.Error())
+		return fmt.Errorf("%s: %w", what, err)
+	}
+
 	if createNamespace {
-		if debug {
-			pterm.Println("Creating namespace if not exists...")
-		}
-		if err := ensureNamespace(namespace, debug); err != nil {
-			printErrorSummary("namespace creation failed", releaseName, namespace, chartRef, err)
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("namespace creation failed: %w", err)
+		fmt.Printf("📦 Ensuring namespace '%s' exists...\n", namespace)
+		if err := ensureNamespace(namespace); err != nil {
+			return fail("namespace creation failed", err)
 		}
 	}
 
-	// Initialize action config
-	fmt.Printf("⚙️  Initializing Helm configuration...\n")
 	actionConfig, err := initActionConfig(namespace, debug)
 	if err != nil {
-		printErrorSummary("failed to initialize helm", releaseName, namespace, chartRef, err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to initialize helm: %w", err)
+		return fail("failed to initialize helm", err)
 	}
-
-	// Verify release exists or not
 	if err := verifyReleaseExists(actionConfig, releaseName, namespace, debug); err != nil {
-		printErrorSummary("release verification failed", releaseName, namespace, chartRef, err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("release verification failed: %w", err)
+		return fail("release verification failed", err)
 	}
 
-	// Load chart (supports repo + local)
 	fmt.Printf("📊 Loading chart '%s'...\n", chartRef)
 	chart, err := loadChart(chartRef, repoURL, version, debug)
 	if err != nil {
-		printErrorSummary("failed to load chart", releaseName, namespace, chartRef, err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to load chart: %w", err)
+		return fail("failed to load chart", err)
 	}
-	if debug {
-		pterm.Printf("Chart loaded: %s (version %s)\n", chart.Name(), chart.Metadata.Version)
-	}
-
-	// Load and merge values
-	fmt.Printf("📝 Processing values and configurations...\n")
 	vals, err := loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteral, debug)
 	if err != nil {
-		printErrorSummary("failed to load values", releaseName, namespace, chartRef, err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to load values: %w", err)
+		return fail("failed to load values", err)
 	}
 
 	// Create upgrade client
-	fmt.Printf("🛠️  Setting up upgrade action...\n")
 	client := action.NewUpgrade(actionConfig)
 	client.Namespace = namespace
 	client.RollbackOnFailure = atomic
@@ -168,16 +147,10 @@ func HelmUpgrade(
 	// Run the upgrade
 	upgraded, err := client.Run(releaseName, chart, vals)
 	if err != nil {
-		if podMonitor != nil {
-			printUpgradeFailureDiagnostics(namespace, releaseName, podMonitor, atomic, err, debug)
-		} else {
-			describeFailedResources(namespace, releaseName)
-			printReleaseResources(namespace, releaseName)
-		}
-		printErrorSummary("Helm upgradation", releaseName, namespace, chartRef, err)
+		fmt.Printf("\n%s\n", pterm.Red("The upgrade of "+releaseName+" failed."))
+		printUnreadyPods(namespace, releaseName, podMonitor)
 		ReportFailureToCI(namespace, releaseName, "Helm upgrade", err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("upgrade failed: %w", err)
+		return fail("upgrade failed", err)
 	}
 
 	rel, err := v1Release(upgraded)
@@ -192,10 +165,6 @@ func HelmUpgrade(
 	// announced once they have been checked.
 	fmt.Printf("\n📨 Release sent to the cluster (took %s). Checking its pods...\n", upgradeDuration)
 
-	time.Sleep(5 * time.Second) // so that the tables show the new pods
-	_ = handleInstallationSuccess(rel, namespace) // prints its own error, and the pods are checked below
-	printPodStatus(namespace, releaseName)
-
 	// Readiness is verified on every upgrade, not only when --wait is passed.
 	// It asks for success instead of a list of known failures, because
 	// Kubernetes has hundreds of ways to leave a pod unready.
@@ -204,20 +173,17 @@ func HelmUpgrade(
 			pterm.Printf("Verifying resources are ready (timeout: %v)\n", timeout)
 		}
 		if err := verifyFinalReadiness(rel, timeout, oldPods, debug); err != nil {
-			if podMonitor != nil {
-				printUpgradeFailureDiagnostics(namespace, releaseName, podMonitor, atomic, err, debug)
-			} else {
-				describeFailedResources(namespace, releaseName)
-				printReleaseResources(namespace, releaseName)
-			}
-			printErrorSummary("Pod not healthy", releaseName, namespace, chartRef, err)
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("upgrade failed: %w", err)
+			fmt.Printf("\n%s\n", pterm.Red("The new version of "+releaseName+" is not healthy."))
+			printUnreadyPods(namespace, releaseName, podMonitor)
+			return fail("upgrade failed", err)
 		}
 	} else if debug {
 		pterm.Println("Skipping readiness verification (--skip-verify)")
 	}
 
+	if kube, err := getKubeClient(); err == nil {
+		printRelease(kube, rel)
+	}
 	// Print total time
 	totalDuration := time.Since(startTime).Round(time.Second)
 	if skipVerify {
@@ -439,60 +405,17 @@ func isPodReady(pod corev1.Pod) bool {
 		return false
 	}
 
-	for _, cond := range pod.Status.Conditions {
-		if cond.Type == corev1.PodReady && cond.Status == corev1.ConditionTrue {
-			return true
-		}
-	}
-
-	return false
+	return hasReadyCondition(&pod)
 }
 
-// Helper to determine if pod belongs to release - more flexible matching
-func isPodFromRelease(pod corev1.Pod, releaseName string) bool {
-	labels := pod.GetLabels()
-
-	// Convert to lowercase for case-insensitive matching
-	releaseNameLower := strings.ToLower(releaseName)
-	podNameLower := strings.ToLower(pod.Name)
-
-	// Strategy 1: Check app.kubernetes.io/instance label (standard Helm label)
-	if instance, exists := labels["app.kubernetes.io/instance"]; exists {
-		if strings.ToLower(instance) == releaseNameLower {
-			return true
-		}
-	}
-
-	// Strategy 2: Check for "release" label (common in older charts)
-	if instance, exists := labels["release"]; exists {
-		if strings.ToLower(instance) == releaseNameLower {
-			return true
-		}
-	}
-
-	// Strategy 3: Check if pod name contains release name
-	if strings.Contains(podNameLower, releaseNameLower) {
-		return true
-	}
-
-	// Strategy 4: Check for release in pod name pattern (common pattern: releaseName-*)
-	pattern := regexp.MustCompile(fmt.Sprintf("^%s-[a-z0-9]+-[a-z0-9]+$", regexp.QuoteMeta(releaseNameLower)))
-	if pattern.MatchString(podNameLower) {
-		return true
-	}
-
-	// Strategy 5: Check for Helm-specific labels
-	if heritage, exists := labels["heritage"]; exists && heritage == "Helm" {
-		if instance, exists := labels["release"]; exists && strings.ToLower(instance) == releaseNameLower {
-			return true
-		}
-	}
-
-	return false
+func hasReadyCondition(pod *corev1.Pod) bool {
+	return slices.ContainsFunc(pod.Status.Conditions, func(c corev1.PodCondition) bool {
+		return c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue
+	})
 }
 
 // Helper function to get pod events
-func getPodEvents(clientset *kubernetes.Clientset, namespace, podName string) ([]corev1.Event, error) {
+func getPodEvents(clientset kubernetes.Interface, namespace, podName string) ([]corev1.Event, error) {
 	events, err := clientset.CoreV1().Events(namespace).List(context.Background(), metav1.ListOptions{
 		FieldSelector: fmt.Sprintf("involvedObject.name=%s,involvedObject.kind=Pod", podName),
 	})
@@ -533,12 +456,11 @@ func printPodStatus(namespace, releaseName string) {
 		return
 	}
 	if len(pods) == 0 {
-		fmt.Println("📭 No pods found for this release")
+		fmt.Println("This release has no pods.")
 		return
 	}
 
-	fmt.Println("\n📊 Pods")
-	table := pterm.TableData{{"POD NAME", "STATUS", "READY", "RESTARTS", "AGE"}}
+	table := pterm.TableData{{"POD", "STATUS", "READY", "RESTARTS", "AGE"}}
 	for _, pod := range pods {
 		ready := 0
 		for _, cs := range pod.Status.ContainerStatuses {
@@ -557,84 +479,68 @@ func printPodStatus(namespace, releaseName string) {
 	_ = pterm.DefaultTable.WithHasHeader().WithData(table).Render()
 }
 
-// getKubectlLikeStatus returns status similar to kubectl get pods
-// getKubectlLikeStatus returns status similar to kubectl get pods
+// getKubectlLikeStatus says in a word or two what a pod is doing, much like the
+// STATUS column of kubectl get pods.
 func getKubectlLikeStatus(pod corev1.Pod) string {
-	// This mimics kubectl's logic for the STATUS column
-
-	// If pod is terminating
-	if pod.DeletionTimestamp != nil && !pod.DeletionTimestamp.IsZero() {
+	if pod.DeletionTimestamp != nil {
 		return "Terminating"
 	}
-
-	// Check pod phase first
+	containers := pod.Status.ContainerStatuses
 	switch pod.Status.Phase {
 	case corev1.PodPending:
-		// Check for specific reasons in pending
-		for _, cs := range pod.Status.ContainerStatuses {
-			if cs.State.Waiting != nil {
-				// Special cases that indicate failure
-				if cs.State.Waiting.Reason == "ImagePullBackOff" ||
-					cs.State.Waiting.Reason == "ErrImagePull" ||
-					cs.State.Waiting.Reason == "CrashLoopBackOff" {
-					return cs.State.Waiting.Reason
-				}
-				return fmt.Sprintf("Pending:%s", cs.State.Waiting.Reason)
-			}
-		}
-		return "Pending"
-
+		return pendingStatus(containers)
 	case corev1.PodRunning:
-		// Check if all containers are ready
-		allReady := true
-		waitingReason := ""
-		for _, cs := range pod.Status.ContainerStatuses {
-			if !cs.Ready {
-				allReady = false
-				if cs.State.Waiting != nil {
-					waitingReason = cs.State.Waiting.Reason
-				}
-				break
-			}
+		if i := slices.IndexFunc(containers, func(cs corev1.ContainerStatus) bool { return !cs.Ready }); i >= 0 {
+			return runningStatus(containers[i])
 		}
-
-		if allReady {
-			// Check Ready condition
-			for _, cond := range pod.Status.Conditions {
-				if cond.Type == corev1.PodReady && cond.Status == corev1.ConditionTrue {
-					return "Running"
-				}
-			}
+		if !hasReadyCondition(&pod) {
 			return "Running(NotReady)"
-		} else if waitingReason != "" {
-			return fmt.Sprintf("Running:%s", waitingReason)
 		}
-		return "Running"
-
-	case corev1.PodSucceeded:
-		// This is a SUCCESS state for Jobs and similar workloads
-		return "Succeeded"
-
 	case corev1.PodFailed:
-		// Get termination reason
-		for _, cs := range pod.Status.ContainerStatuses {
-			if cs.State.Terminated != nil {
-				if cs.State.Terminated.Reason != "" {
-					return fmt.Sprintf("Failed:%s", cs.State.Terminated.Reason)
-				}
-				if cs.State.Terminated.ExitCode != 0 {
-					return fmt.Sprintf("Failed:ExitCode%d", cs.State.Terminated.ExitCode)
-				}
-			}
-		}
-		return "Failed"
-
-	case corev1.PodUnknown:
-		return "Unknown"
-
-	default:
-		return string(pod.Status.Phase)
+		return failedStatus(containers)
 	}
+	return string(pod.Status.Phase)
+}
+
+func pendingStatus(containers []corev1.ContainerStatus) string {
+	for _, cs := range containers {
+		if cs.State.Waiting == nil {
+			continue
+		}
+		switch reason := cs.State.Waiting.Reason; reason {
+		case "ImagePullBackOff", "ErrImagePull", "CrashLoopBackOff":
+			return reason
+		default:
+			return "Pending:" + reason
+		}
+	}
+	return "Pending"
+}
+
+// runningStatus is about the first container that is not ready.
+func runningStatus(cs corev1.ContainerStatus) string {
+	switch {
+	case cs.State.Waiting != nil && cs.State.Waiting.Reason != "":
+		return "Running:" + cs.State.Waiting.Reason
+	case cs.State.Terminated != nil && cs.State.Terminated.Reason != "":
+		return "Running:" + cs.State.Terminated.Reason
+	}
+	return "Running"
+}
+
+func failedStatus(containers []corev1.ContainerStatus) string {
+	for _, cs := range containers {
+		if cs.State.Terminated == nil {
+			continue
+		}
+		if cs.State.Terminated.Reason != "" {
+			return "Failed:" + cs.State.Terminated.Reason
+		}
+		if cs.State.Terminated.ExitCode != 0 {
+			return fmt.Sprintf("Failed:ExitCode%d", cs.State.Terminated.ExitCode)
+		}
+	}
+	return "Failed"
 }
 
 // unrecoverablePodStatuses are pod states that waiting does not fix. A crash
@@ -673,35 +579,37 @@ func describeUnreadyPods(clientset kubernetes.Interface, pods []corev1.Pod) stri
 		return "no pods were found for this release"
 	}
 
-	var parts []string
-	for i := range pods {
-		pod := pods[i]
-		if isPodReady(pod) || pod.Status.Phase == corev1.PodSucceeded {
+	var causes []string
+	names := map[string][]string{}
+	for _, pod := range pods {
+		if isPodReady(pod) {
 			continue
 		}
-
-		reason := ""
-		if clientset != nil {
-			reason = getPodFailureReason(context.Background(), clientset, &pod)
+		cause := podCause(clientset, &pod)
+		if names[cause] == nil {
+			causes = append(causes, cause)
 		}
-
-		// Prefer a specific cause when the message states one, and fall back to
-		// the raw text otherwise so an unknown failure still reports something.
-		detail := describeImagePullFailure(imageFromPullMessage(reason), reason)
-		if detail == "" {
-			detail = describePendingBlocker(reason)
-		}
-		if detail == "" {
-			detail = reason
-		}
-		if detail == "" {
-			detail = getKubectlLikeStatus(pod)
-		}
-		parts = append(parts, fmt.Sprintf("%s (%s)", pod.Name, detail))
+		names[cause] = append(names[cause], pod.Name)
 	}
-
-	if len(parts) == 0 {
+	if len(causes) == 0 {
 		return "workloads did not report ready in time"
 	}
+	parts := make([]string, len(causes))
+	for i, cause := range causes {
+		parts[i] = fmt.Sprintf("%s (%s)", names[cause][0], cause)
+		if more := len(names[cause]) - 1; more > 0 {
+			parts[i] = fmt.Sprintf("%s and %d more (%s)", names[cause][0], more, cause)
+		}
+	}
 	return strings.Join(parts, "; ")
+}
+
+// podCause prefers what we know about the message, then the message itself, so
+// that an unknown failure still says something.
+func podCause(client kubernetes.Interface, pod *corev1.Pod) string {
+	reason := ""
+	if client != nil {
+		reason = getPodFailureReason(context.Background(), client, pod)
+	}
+	return cmp.Or(describeImagePullFailure(imageFromPullMessage(reason), reason), describePendingBlocker(reason), reason, getKubectlLikeStatus(*pod))
 }

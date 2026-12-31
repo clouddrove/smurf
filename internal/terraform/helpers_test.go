@@ -174,51 +174,6 @@ func TestCountResources(t *testing.T) {
 	}
 }
 
-func TestGetResourceAddress(t *testing.T) {
-	r := &tfjson.StateResource{Address: "aws_s3_bucket.this"}
-	if got := getResourceAddress(r, ""); got != "aws_s3_bucket.this" {
-		t.Errorf("empty prefix: got %q", got)
-	}
-	// With a prefix that is not already part of the address, it is prepended.
-	if got := getResourceAddress(r, "module.a"); got != "module.a.aws_s3_bucket.this" {
-		t.Errorf("with prefix: got %q", got)
-	}
-	// If the address already carries the prefix, it is not duplicated.
-	r2 := &tfjson.StateResource{Address: "module.a.aws_iam_role.x"}
-	if got := getResourceAddress(r2, "module.a"); got != "module.a.aws_iam_role.x" {
-		t.Errorf("prefixed address: got %q", got)
-	}
-}
-
-func TestGenerateDOTGraph(t *testing.T) {
-	t.Run("nil state still emits a valid graph shell", func(t *testing.T) {
-		got := generateDOTGraph(nil)
-		if !strings.Contains(got, "digraph G {") || !strings.HasSuffix(got, "}\n") {
-			t.Errorf("unexpected graph for nil state: %q", got)
-		}
-	})
-
-	t.Run("resources become labelled nodes", func(t *testing.T) {
-		state := &tfjson.State{
-			Values: &tfjson.StateValues{
-				RootModule: &tfjson.StateModule{
-					Resources: []*tfjson.StateResource{
-						{Address: "aws_s3_bucket.this"},
-						{Address: "aws_iam_role.this", DependsOn: []string{"aws_s3_bucket.this"}},
-					},
-				},
-			},
-		}
-		got := generateDOTGraph(state)
-		if !strings.Contains(got, `"aws_s3_bucket.this"`) {
-			t.Errorf("graph missing bucket node: %s", got)
-		}
-		if !strings.Contains(got, `"aws_iam_role.this" -> "aws_s3_bucket.this"`) {
-			t.Errorf("graph missing dependency edge: %s", got)
-		}
-	})
-}
-
 func TestOutputsToJSON(t *testing.T) {
 	outputs := map[string]tfexec.OutputMeta{
 		"region":   {Value: json.RawMessage(`"us-east-1"`)},

@@ -22,6 +22,8 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- `selm status` shows one table of resources and one of pods. `selm install` and `selm upgrade` show the same
+- When a Helm release fails, each failing pod is shown once, with the cause, the exit code and the logs. Pods with the same problem are grouped
 - Amazon ECR uses version 2 of the AWS library, because version 1 no longer gets security fixes. Logins from `~/.aws/config`, such as single sign-on, work now
 - `selm install`, `upgrade` and `template` fail when a dependency from `Chart.yaml` is missing in `charts/`, as Helm does. Run `helm dependency build` first
 - `selm template` prints hooks too, as Helm does
@@ -59,6 +61,9 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `chartName: charts/app` works on the first deploy, without `./` in front
 - `selm repo add` stores a changed login, `selm pull` honors `--devel` and `--prov`, and `selm create` accepts a path
 - `selm plugin install --verify=false` installs plugins from Git repositories with Helm 4
+- `selm status` no longer crashes when a pod of the chart waits for a node
+- `selm install` and `selm upgrade` no longer call a release healthy when its pods crash right after they start. The pods have to stay ready for five seconds
+- `selm status` also checks StatefulSets, DaemonSets, Jobs and every pod of the release. Before, a database that never started counted as ready
 - Pushing to Google registries works with the login of the machine on Google Cloud, such as in Cloud Build or GKE
 - The GitHub Action works on Windows and in containers without sudo, and leaves the files of your checkout alone
 - `sdkr push` and `provision-*` use credentials from `smurf.yaml` when the image is an argument

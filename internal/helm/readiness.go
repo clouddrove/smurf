@@ -3,6 +3,7 @@ package helm
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -120,9 +121,13 @@ func latestWorkloads(namespace, releaseName string) []workload {
 	return workloads
 }
 
+// settleTime is how long a release has to stay ready. A container without a
+// readiness probe counts as ready until it crashes, even if that is at once.
+var settleTime = 5 * time.Second
+
 // verifyFinalReadiness waits until every workload of the release runs its new
-// version and every pod is ready. A pod that cannot start ends the wait at once,
-// unless it is one of the old pods from before an upgrade.
+// version and every pod is ready and stays so. A pod that cannot start ends the
+// wait at once, unless it is one of the old pods from before an upgrade.
 func verifyFinalReadiness(rel *release.Release, timeout time.Duration, old []corev1.Pod, debug bool) error {
 	client, err := getKubeClient()
 	if err != nil {
@@ -134,6 +139,8 @@ func verifyFinalReadiness(rel *release.Release, timeout time.Duration, old []cor
 	}
 
 	deadline := time.Now().Add(timeout)
+	var readySince time.Time
+	var readyPods map[string]int
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		waiting, pods, err := checkRelease(ctx, client, workloads, rel, old)
@@ -142,8 +149,19 @@ func verifyFinalReadiness(rel *release.Release, timeout time.Duration, old []cor
 			return err
 		}
 		if waiting == "" {
-			return nil
+			if now := restartsByPod(pods); readySince.IsZero() || !maps.Equal(now, readyPods) {
+				readySince, readyPods = time.Now(), now
+			}
+			if len(pods) == 0 || time.Since(readySince) >= settleTime {
+				return nil
+			}
+			waiting = "the pods have only just become ready"
+			if time.Now().Before(deadline.Add(settleTime)) {
+				time.Sleep(time.Second)
+				continue
+			}
 		}
+		readySince = time.Time{}
 		if debug {
 			pterm.Printf("Not ready yet: %s\n", waiting)
 		}
@@ -156,6 +174,14 @@ func verifyFinalReadiness(rel *release.Release, timeout time.Duration, old []cor
 	}
 }
 
+func restartsByPod(pods []corev1.Pod) map[string]int {
+	restarts := map[string]int{}
+	for _, pod := range pods {
+		restarts[pod.Name] = getTotalRestarts(pod)
+	}
+	return restarts
+}
+
 // checkRelease says what the release still waits for, or nothing when it is
 // ready. Its error is final: waiting longer cannot help.
 func checkRelease(ctx context.Context, client kubernetes.Interface, workloads []workload, rel *release.Release, old []corev1.Pod) (string, []corev1.Pod, error) {
@@ -163,12 +189,7 @@ func checkRelease(ctx context.Context, client kubernetes.Interface, workloads []
 	if err != nil {
 		return "the pods could not be listed: " + err.Error(), nil, nil
 	}
-	// Pods that are shutting down say nothing about the new version. Neither do
-	// failed ones with an owner: a Deployment replaces an evicted pod and a Job
-	// tries again, and their own status tells whether that worked.
-	pods = slices.DeleteFunc(pods, func(pod corev1.Pod) bool {
-		return pod.DeletionTimestamp != nil || pod.Status.Phase == corev1.PodFailed && metav1.GetControllerOf(&pod) != nil
-	})
+	pods = currentPods(pods)
 	if i := slices.IndexFunc(pods, func(pod corev1.Pod) bool { return cannotStart(pod) && !containsPod(old, pod) }); i >= 0 {
 		return "", pods, fmt.Errorf("a pod cannot start: %s", describeUnreadyPods(client, pods[i:i+1]))
 	}
@@ -190,6 +211,45 @@ func checkRelease(ctx context.Context, client kubernetes.Interface, workloads []
 		return "not every pod is ready", pods, nil
 	}
 	return "", pods, nil
+}
+
+// currentPods leaves out pods that are shutting down, which say nothing about
+// the new version. Neither do failed ones with an owner: a Deployment replaces
+// an evicted pod and a Job tries again, and their own status tells whether that
+// worked.
+func currentPods(pods []corev1.Pod) []corev1.Pod {
+	return slices.DeleteFunc(pods, func(pod corev1.Pod) bool {
+		return pod.DeletionTimestamp != nil || pod.Status.Phase == corev1.PodFailed && metav1.GetControllerOf(&pod) != nil
+	})
+}
+
+// notReady lists the workloads and pods of a release that are not ready.
+func notReady(ctx context.Context, client kubernetes.Interface, rel *release.Release) ([]string, error) {
+	workloads, err := releaseWorkloads(rel.Manifest, rel.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	pods, err := listReleasePods(ctx, client, workloads, rel.Namespace, rel.Name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the pods of the release: %w", err)
+	}
+	found := []string{}
+	for _, w := range workloads {
+		status, err := w.waitingFor(ctx, client)
+		if err != nil {
+			status = err.Error()
+		}
+		if status != "" {
+			found = append(found, fmt.Sprintf("%s/%s (%s)", w.kind, w.name, status))
+		}
+	}
+	for _, pod := range currentPods(pods) {
+		if podNotReady(pod) {
+			found = append(found, fmt.Sprintf("Pod/%s (%s)", pod.Name, getKubectlLikeStatus(pod)))
+		}
+	}
+	slices.Sort(found)
+	return found, nil
 }
 
 // cannotStart reports a state that waiting does not improve. A few crashes do

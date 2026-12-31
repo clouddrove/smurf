@@ -2,12 +2,11 @@ package helm
 
 import (
 	"context"
-	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/pterm/pterm"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes"
 )
@@ -37,7 +36,7 @@ type podLogFetchOpts struct {
 
 // fetchPodContainerLogs retrieves logs for a pod container (kubectl logs equivalent).
 func fetchPodContainerLogs(
-	clientset *kubernetes.Clientset,
+	clientset kubernetes.Interface,
 	namespace, podName string,
 	opts podLogFetchOpts,
 ) (string, error) {
@@ -65,20 +64,6 @@ func fetchPodContainerLogs(
 	}
 
 	return buf.String(), nil
-}
-
-func kubectlLogsCommand(namespace, podName, container string, previous bool, tail int64) string {
-	parts := []string{"kubectl", "logs", podName, "-n", namespace}
-	if container != "" {
-		parts = append(parts, "-c", container)
-	}
-	if previous {
-		parts = append(parts, "--previous")
-	}
-	if tail > 0 {
-		parts = append(parts, fmt.Sprintf("--tail=%d", tail))
-	}
-	return strings.Join(parts, " ")
 }
 
 func isContainerStatusUnhealthy(cs corev1.ContainerStatus) bool {
@@ -144,57 +129,19 @@ func containersForLogFetch(pod *corev1.Pod) []containerLogTarget {
 		}
 	}
 
-	unhealthyFound := false
-	for _, cs := range pod.Status.ContainerStatuses {
-		if isContainerStatusUnhealthy(cs) {
-			unhealthyFound = true
-			add(cs.Name, false, cs)
-		}
-	}
-
-	if !unhealthyFound {
-		if len(pod.Spec.Containers) == 1 {
-			name := pod.Spec.Containers[0].Name
-			var cs corev1.ContainerStatus
-			if len(pod.Status.ContainerStatuses) > 0 {
-				cs = pod.Status.ContainerStatuses[0]
-			}
-			add(name, false, cs)
-		} else {
-			for i, c := range pod.Spec.Containers {
-				var cs corev1.ContainerStatus
-				if i < len(pod.Status.ContainerStatuses) {
-					cs = pod.Status.ContainerStatuses[i]
-				}
-				add(c.Name, false, cs)
+	statuses := pod.Status.ContainerStatuses
+	if slices.ContainsFunc(statuses, isContainerStatusUnhealthy) {
+		for _, cs := range statuses {
+			if isContainerStatusUnhealthy(cs) {
+				add(cs.Name, false, cs)
 			}
 		}
+		return targets
 	}
-
+	for _, c := range pod.Spec.Containers {
+		add(c.Name, false, findContainerStatus(*pod, c.Name))
+	}
 	return targets
-}
-
-func printLogSectionHeader(title, kubectlCmd string) {
-	fmt.Println()
-	pterm.DefaultSection.WithLevel(2).Println(title)
-	fmt.Printf("  %s%s%s\n", pterm.Gray("$ "), pterm.Cyan(kubectlCmd), pterm.Gray(""))
-	fmt.Println(strings.Repeat("-", 80))
-}
-
-func printLogSectionBody(logs string, fetchErr error) {
-	if fetchErr != nil {
-		pterm.Warning.Printf("  (logs unavailable: %v)\n", fetchErr)
-		fmt.Println(strings.Repeat("-", 80))
-		return
-	}
-
-	trimmed := strings.TrimRight(logs, "\n")
-	if trimmed == "" {
-		pterm.Warning.Println("  (no log output)")
-	} else {
-		fmt.Println(trimmed)
-	}
-	fmt.Println(strings.Repeat("-", 80))
 }
 
 func containerNeverStarted(cs corev1.ContainerStatus) bool {
@@ -209,7 +156,7 @@ func containerNeverStarted(cs corev1.ContainerStatus) bool {
 	return false
 }
 
-func capturePodDiagnostics(clientset *kubernetes.Clientset, namespace string, pod *corev1.Pod) *cachedPodDiagnostics {
+func capturePodDiagnostics(clientset kubernetes.Interface, namespace string, pod *corev1.Pod) *cachedPodDiagnostics {
 	cache := newCachedPodDiagnostics()
 	cache.capturedAt = time.Now()
 	cache.podExists = true
@@ -269,134 +216,27 @@ func mergePodDiagnostics(existing, fresh *cachedPodDiagnostics) *cachedPodDiagno
 	return existing
 }
 
-func printPodEventsSection(events []corev1.Event, title string) {
-	if len(events) == 0 {
-		return
-	}
-	fmt.Println()
-	pterm.DefaultSection.WithLevel(2).Println(title)
-	fmt.Println("  Type    Reason              Message")
-	fmt.Println("  ----    ------              -------")
-	for _, evt := range events {
-		icon := "ℹ"
-		if evt.Type == "Warning" {
-			icon = "⚠"
-		}
-		fmt.Printf("  %s %-7s %-19s %s\n", icon, evt.Type, evt.Reason, evt.Message)
-	}
-	fmt.Println(strings.Repeat("-", 80))
-}
+func (c *cachedPodDiagnostics) podRemoved() bool { return c != nil && !c.podExists }
 
-func printContainerNeverStartedReason(pod corev1.Pod, containerName string) {
-	for _, cs := range pod.Status.ContainerStatuses {
-		if cs.Name != containerName {
-			continue
+// cachedOrLiveLogs returns nothing for a pod that is gone and has no saved logs.
+func cachedOrLiveLogs(clientset kubernetes.Interface, namespace, podName, container string, previous bool, cache *cachedPodDiagnostics) (string, error) {
+	if cache != nil {
+		saved := cache.current
+		if previous {
+			saved = cache.previous
 		}
-		if cs.State.Waiting != nil {
-			pterm.Warning.Printf("  Container never started — no runtime logs available.\n")
-			pterm.Error.Printf("  Reason  : %s\n", cs.State.Waiting.Reason)
-			if cs.State.Waiting.Message != "" {
-				pterm.Error.Printf("  Message : %s\n", cs.State.Waiting.Message)
-			}
-			return
+		if logs := saved[container]; strings.TrimSpace(logs) != "" {
+			return logs, nil
 		}
 	}
-}
-
-// printFailedPodLogs prints pod logs fetched live from the cluster.
-func printFailedPodLogs(clientset *kubernetes.Clientset, namespace string, pod corev1.Pod) {
-	printFailedPodLogsWithCache(clientset, namespace, pod, nil)
-}
-
-// printFailedPodLogsWithCache prints logs from cache (captured during upgrade) with live fallback.
-func printFailedPodLogsWithCache(clientset *kubernetes.Clientset, namespace string, pod corev1.Pod, cache *cachedPodDiagnostics) {
-	targets := containersForLogFetch(&pod)
-	if len(targets) == 0 {
-		pterm.Warning.Printf("No containers to fetch logs for pod %s\n", pod.Name)
-		return
+	if cache.podRemoved() {
+		return "", nil
 	}
-
-	multiContainer := len(pod.Spec.Containers) > 1
-	podRemoved := cache != nil && !cache.podExists
-
-	for _, target := range targets {
-		containerLabel := target.name
-		if target.init {
-			containerLabel = target.name + " (init)"
-		}
-
-		containerArg := ""
-		if multiContainer || target.init {
-			containerArg = target.name
-		}
-		currentCmd := kubectlLogsCommand(namespace, pod.Name, containerArg, false, defaultPodLogTailLines)
-
-		title := fmt.Sprintf("Logs — %s", containerLabel)
-		if podRemoved {
-			title += " (captured before pod removal)"
-		}
-		printLogSectionHeader(title, currentCmd)
-
-		var logs string
-		var fetchErr error
-
-		if cache != nil {
-			if cached, ok := cache.current[target.name]; ok && strings.TrimSpace(cached) != "" {
-				logs = cached
-			}
-		}
-		if logs == "" && !podRemoved {
-			logs, fetchErr = fetchPodContainerLogs(clientset, namespace, pod.Name, podLogFetchOpts{
-				container: target.name,
-				previous:  false,
-				tailLines: defaultPodLogTailLines,
-			})
-		} else if logs == "" && podRemoved {
-			fetchErr = fmt.Errorf("pod %q was removed during rollback (no cached logs)", pod.Name)
-		}
-
-		if logs != "" {
-			printLogSectionBody(logs, nil)
-		} else if containerNeverStarted(findContainerStatus(pod, target.name)) {
-			printContainerNeverStartedReason(pod, target.name)
-			if cache != nil && len(cache.events) > 0 {
-				printPodEventsSection(cache.events, "Pod Events (captured during failure)")
-			} else if events, err := getPodEvents(clientset, namespace, pod.Name); err == nil {
-				printPodEventsSection(events, "Pod Events")
-			}
-			fmt.Println(strings.Repeat("-", 80))
-		} else {
-			printLogSectionBody("", fetchErr)
-			if cache != nil && len(cache.events) > 0 {
-				printPodEventsSection(cache.events, "Pod Events (captured during failure)")
-			}
-		}
-
-		if target.previous {
-			prevCmd := kubectlLogsCommand(namespace, pod.Name, target.name, true, defaultPodLogTailLines)
-			prevTitle := fmt.Sprintf("Previous logs — %s", containerLabel)
-			if podRemoved {
-				prevTitle += " (captured before pod removal)"
-			}
-			printLogSectionHeader(prevTitle, prevCmd)
-
-			var prevLogs string
-			var prevErr error
-			if cache != nil {
-				if cached, ok := cache.previous[target.name]; ok && strings.TrimSpace(cached) != "" {
-					prevLogs = cached
-				}
-			}
-			if prevLogs == "" && !podRemoved {
-				prevLogs, prevErr = fetchPodContainerLogs(clientset, namespace, pod.Name, podLogFetchOpts{
-					container: target.name,
-					previous:  true,
-					tailLines: defaultPodLogTailLines,
-				})
-			}
-			printLogSectionBody(prevLogs, prevErr)
-		}
-	}
+	return fetchPodContainerLogs(clientset, namespace, podName, podLogFetchOpts{
+		container: container,
+		previous:  previous,
+		tailLines: defaultPodLogTailLines,
+	})
 }
 
 func findContainerStatus(pod corev1.Pod, name string) corev1.ContainerStatus {
