@@ -95,7 +95,6 @@ func Pull(chartRef, version, destination string, untar bool, untarDir string,
 		provFile := result + ".prov"
 		if _, err := os.Stat(provFile); err == nil {
 			pterm.Success.Printfln("✓ Provenance file downloaded: %s", filepath.Base(provFile))
-			ai.AIExplainError(useAI, err.Error())
 		} else {
 			pterm.Info.Println("No provenance file found for this chart")
 		}
