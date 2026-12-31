@@ -31,6 +31,9 @@ smurf deploy [flags]
   # Several services, each with its own smurf.yaml, two at a time
   smurf deploy --dir='services/*' --parallel 2
 
+  # On a pull request: show what each changed service would change
+  smurf deploy --dir='services/*' --changed-since origin/main --dry-run --comment
+
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
 
@@ -44,7 +47,9 @@ smurf deploy [flags]
 ```
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --changed-since string   Do nothing when the current directory and the chart did not change since this Git branch, tag or commit
+      --comment                With --dry-run, write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)
       --dir stringArray        Deploy the service in this directory, which has its own smurf.yaml (can be repeated, or a quoted glob such as 'services/*')
+      --dry-run                Build and change nothing, and show what the deploy would change in the cluster
   -h, --help                   help for deploy
   -o, --output string          output format (table|json) (default "table")
       --parallel int           How many services to deploy at the same time (default 1)
