@@ -103,8 +103,8 @@ jobs:
           archive=$(ls)
           echo "checking $archive"
           case "$archive" in
-            *.zip) unzip -l "$archive" | grep -q "${BINARY_NAME}.exe" ;;
-            *)     tar -tzf "$archive" | grep -qx "${BINARY_NAME}" ;;
+            *.zip) unzip -l "$archive" | grep "${BINARY_NAME}.exe" ;;
+            *)     tar -tzf "$archive" | grep -x "${BINARY_NAME}" ;;
           esac
           size=$(wc -c < "$archive")
           [ "$size" -gt 1000000 ] || { echo "archive suspiciously small: $size bytes"; exit 1; }
@@ -117,11 +117,13 @@ jobs:
         run: |
           set -euo pipefail
           BIN="bin/linux-amd64/${BINARY_NAME}"
-          "$BIN" version
-          "$BIN" version | grep -Eq "^Version: +${{ steps.buildinfo.outputs.version }}$" || {
-            echo "ldflags version injection did not take effect"; "$BIN" version; exit 1; }
-          "$BIN" version | grep -Eq '^Git commit: +[0-9a-f]{7,}$' || {
-            echo "ldflags commit injection did not take effect"; "$BIN" version; exit 1; }
+          # Kept in a variable: grep -q stops reading at the first match, and pipefail
+          # would then count the closed pipe as a failure.
+          INFO=$("$BIN" version); echo "$INFO"
+          grep -Eq "^Version: +${{ steps.buildinfo.outputs.version }}$" <<<"$INFO" || {
+            echo "ldflags version injection did not take effect"; exit 1; }
+          grep -Eq '^Git commit: +[0-9a-f]{7,}$' <<<"$INFO" || {
+            echo "ldflags commit injection did not take effect"; exit 1; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
