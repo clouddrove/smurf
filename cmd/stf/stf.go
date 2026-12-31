@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/clouddrove/smurf/cmd"
+	"github.com/clouddrove/smurf/internal/terraform"
 	"github.com/spf13/cobra"
 )
 
@@ -24,6 +25,10 @@ var stfCmd = &cobra.Command{
 		fmt.Println("Use 'smurf stf [command]' to run Terraform-related actions")
 	},
 	Example: `smurf stf --help`,
+}
+
+func addLockTimeout(c *cobra.Command) {
+	c.Flags().DurationVar(&terraform.LockTimeout, "lock-timeout", 0, "How long to wait for a state lock that another run holds, such as 5m (default: do not wait)")
 }
 
 func init() {

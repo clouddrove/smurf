@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -71,7 +72,10 @@ output "password" {
 	run("show resource", func() error { return ShowResource("terraform_data.a", nil, nil, dir, false, false) }, "web")
 	run("state-list", func() error { return StateList(dir, "table", false) }, "terraform_data.a")
 	run("refresh", func() error { return Refresh(vars, nil, true, dir, false) })
-	run("drift", func() error { return DetectDrift(PlanOptions{Dir: dir, Vars: vars}, false) }, "No drift")
+	run("drift", func() error {
+		_, err := DetectDrift(context.Background(), PlanOptions{Dir: dir, Vars: vars}, false)
+		return err
+	}, "No drift")
 	for name, fn := range map[string]func() error{
 		"show resource --json": func() error { return ShowResource("terraform_data.a", nil, nil, dir, true, false) },
 		"state-list -o json":   func() error { return StateList(dir, "json", false) },

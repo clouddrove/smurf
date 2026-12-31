@@ -17,6 +17,8 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
 - `smurf deploy` and the build commands read `context`, `dockerfile`, `target`, `platform` and `buildArgs` from `smurf.yaml`, and deploy also reads `selm.atomic`
+- `stf drift --detailed-exitcode` exits with 2 when there is drift, and drift of a single directory is in the job summary too
+- `--lock-timeout` for the `stf` commands waits for a state lock that another pipeline holds
 - `selm install` and `selm upgrade` have `--dry-run`, which shows what would change like `selm diff`
 - `--comment` for `stf plan` and `selm diff` shows the changes in the pull request on GitHub or the merge request on GitLab, and updates that comment on the next run
 - `smurf deploy --dir 'services/*'` deploys several services, each with its own `smurf.yaml`, and `--parallel` runs some at the same time

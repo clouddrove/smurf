@@ -287,6 +287,14 @@ smurf stf drift --dir='infra/*'          # several directories, see plan
 
 ![No drift detected](img/drift.svg){ .term }
 
+A scheduled job turns red when there is drift, and lists it in the job summary:
+
+```bash
+smurf stf drift --dir='infra/*' --detailed-exitcode   # 0 = no drift, 1 = error, 2 = drift
+```
+
+Drift is everything a plan would change. Code that is merged but not applied yet counts too.
+
 ## import
 
 Import existing infrastructure into Terraform state.

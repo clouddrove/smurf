@@ -30,12 +30,13 @@ smurf stf refresh [flags]
 ### Options
 
 ```
-      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --dir string             Specify the Terraform directory (default ".")
-  -h, --help                   help for refresh
-      --lock                   Lock the state file when running operation (defaults to true) (default true)
-      --var stringArray        Set a variable in 'name=value' format
-      --var-file stringArray   Path to a Terraform variable file
+      --ai                      To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --dir string              Specify the Terraform directory (default ".")
+  -h, --help                    help for refresh
+      --lock                    Lock the state file when running operation (defaults to true) (default true)
+      --lock-timeout duration   How long to wait for a state lock that another run holds, such as 5m (default: do not wait)
+      --var stringArray         Set a variable in 'name=value' format
+      --var-file stringArray    Path to a Terraform variable file
 ```
 
 ### Options inherited from parent commands

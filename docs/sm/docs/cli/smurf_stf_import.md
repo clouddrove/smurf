@@ -47,14 +47,15 @@ smurf stf import [flags] ADDRESS ID
 ### Options
 
 ```
-      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --config string          Path to a directory of Terraform configuration files to use for import
-      --dir string             Specify the directory containing Terraform files (default ".")
-  -h, --help                   help for import
-      --refresh                Update state prior to import (handled automatically by Terraform) (default true)
-      --state string           Path to read and save the Terraform state
-      --var stringArray        Specify a variable in 'NAME=VALUE' format
-      --var-file stringArray   Specify a file containing variables
+      --ai                      To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --config string           Path to a directory of Terraform configuration files to use for import
+      --dir string              Specify the directory containing Terraform files (default ".")
+  -h, --help                    help for import
+      --lock-timeout duration   How long to wait for a state lock that another run holds, such as 5m (default: do not wait)
+      --refresh                 Update state prior to import (handled automatically by Terraform) (default true)
+      --state string            Path to read and save the Terraform state
+      --var stringArray         Specify a variable in 'NAME=VALUE' format
+      --var-file stringArray    Specify a file containing variables
 ```
 
 ### Options inherited from parent commands

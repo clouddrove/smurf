@@ -61,21 +61,22 @@ smurf stf plan [flags]
 ### Options
 
 ```
-      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --changed-since string   Skip directories where nothing changed since this Git branch, tag or commit, also not in the local modules and files they use
-      --comment                Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)
-      --destroy                Generate a destroy plan
-      --detailed-exitcode      Return exit code 2 when changes are pending (0 = no changes, 1 = error)
-      --dir stringArray        Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])
-  -h, --help                   help for plan
-      --out string             Path to save the generated execution plan
-  -o, --output string          output format (table|json) (default "table")
-      --parallel int           How many directories to plan at the same time (default 4)
-      --refresh                Update state prior to checking for differences (default true)
-      --state string           Path to read and save the Terraform state
-      --target stringArray     Target specific resources, modules, or resources in modules
-      --var stringArray        Specify a variable in 'NAME=VALUE' format
-      --var-file stringArray   Specify a file containing variables
+      --ai                      To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --changed-since string    Skip directories where nothing changed since this Git branch, tag or commit, also not in the local modules and files they use
+      --comment                 Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)
+      --destroy                 Generate a destroy plan
+      --detailed-exitcode       Return exit code 2 when changes are pending (0 = no changes, 1 = error)
+      --dir stringArray         Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])
+  -h, --help                    help for plan
+      --lock-timeout duration   How long to wait for a state lock that another run holds, such as 5m (default: do not wait)
+      --out string              Path to save the generated execution plan
+  -o, --output string           output format (table|json) (default "table")
+      --parallel int            How many directories to plan at the same time (default 4)
+      --refresh                 Update state prior to checking for differences (default true)
+      --state string            Path to read and save the Terraform state
+      --target stringArray      Target specific resources, modules, or resources in modules
+      --var stringArray         Specify a variable in 'NAME=VALUE' format
+      --var-file stringArray    Specify a file containing variables
 ```
 
 ### Options inherited from parent commands

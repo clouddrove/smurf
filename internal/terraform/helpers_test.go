@@ -234,8 +234,8 @@ func TestBuildPlanOptions(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		// state + 2 vars + 1 var-file + 1 target = 5 options.
-		if len(opts) != 5 {
-			t.Errorf("len(opts) = %d, want 5", len(opts))
+		if len(opts) != 6 {
+			t.Errorf("len(opts) = %d, want 6", len(opts))
 		}
 	})
 }
@@ -243,12 +243,12 @@ func TestBuildPlanOptions(t *testing.T) {
 func TestBuildApplyOptions(t *testing.T) {
 	// lock + dirOrPlan are always present; state and each target add one more.
 	opts := buildApplyOptions(true, "plan.out", "terraform.tfstate", []string{"a", "b"})
-	if len(opts) != 5 {
-		t.Errorf("len(opts) = %d, want 5", len(opts))
+	if len(opts) != 6 {
+		t.Errorf("len(opts) = %d, want 6", len(opts))
 	}
 	optsNoState := buildApplyOptions(false, ".", "", nil)
-	if len(optsNoState) != 2 {
-		t.Errorf("len(optsNoState) = %d, want 2", len(optsNoState))
+	if len(optsNoState) != 3 {
+		t.Errorf("len(optsNoState) = %d, want 3", len(optsNoState))
 	}
 }
 

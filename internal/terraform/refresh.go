@@ -20,7 +20,7 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	}
 
 	Info("Refreshing Terraform state...")
-	applyOptions := []tfexec.RefreshCmdOption{tfexec.Lock(lock)}
+	applyOptions := []tfexec.RefreshCmdOption{tfexec.Lock(lock), lockTimeout()}
 
 	// Handle variables
 	for _, v := range vars {
