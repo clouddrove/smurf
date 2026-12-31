@@ -5,10 +5,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func sdkrBuildArgs() (map[string]string, error) {
-	return configs.ParseCLIBuildArgs(configs.BuildArgs)
-}
-
 // addCacheFlag gives a command that builds an image the shared --cache flag.
 func addCacheFlag(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&configs.BuildCache, "cache", "", "Image reference that keeps the build cache in a registry, so a fresh CI runner reuses layers")

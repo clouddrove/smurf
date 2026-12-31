@@ -143,9 +143,15 @@ func deploy(c *cobra.Command) (*deployReport, error) {
 var chartFileDependency = regexp.MustCompile(`file://([^\s"']+)`)
 
 // deployInputs returns the local paths that decide what gets deployed. The
-// first one is the build context, where smurf.yaml is too.
+// first one is the build context.
 func deployInputs(cfg *configs.Config) []string {
-	paths := []string{"."}
+	paths := []string{"."} // where smurf.yaml is
+	if s := cfg.Sdkr; s.Context != "" {
+		paths = []string{s.Context, "."}
+	}
+	if s := cfg.Sdkr; s.Dockerfile != "" {
+		paths = append(paths, filepath.Join(s.Context, s.Dockerfile))
+	}
 	if !cfg.Selm.HelmDeploy {
 		return paths
 	}
@@ -255,45 +261,11 @@ func init() {
 }
 
 func buildImageWithOpts(imageName, tag string) error {
-	opts, err := prepareDockerBuild()
+	opts, err := BuildOptions()
 	if err != nil {
 		return err
 	}
 	return docker.Build(imageName, tag, opts, deployUseAI)
-}
-
-func prepareDockerBuild() (docker.BuildOptions, error) {
-	contextDir := configs.ContextDir
-	if contextDir == "" {
-		if wd, err := os.Getwd(); err == nil {
-			contextDir = wd
-		}
-	}
-	dockerfilePath := configs.DockerfilePath
-	if dockerfilePath == "" {
-		dockerfilePath = filepath.Join(contextDir, "Dockerfile")
-	}
-
-	buildArgs, err := configs.ParseCLIBuildArgs(configs.BuildArgs)
-	if err != nil {
-		return docker.BuildOptions{}, err
-	}
-
-	cache, err := configs.BuildCacheRef()
-	if err != nil {
-		return docker.BuildOptions{}, err
-	}
-
-	return docker.BuildOptions{
-		Cache:          cache,
-		ContextDir:     contextDir,
-		DockerfilePath: dockerfilePath,
-		NoCache:        configs.NoCache,
-		BuildArgs:      buildArgs,
-		Target:         configs.Target,
-		Platform:       configs.Platform,
-		Timeout:        time.Duration(configs.BuildTimeout) * time.Second,
-	}, nil
 }
 
 func maybeCleanup(image string) {
@@ -526,7 +498,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 			namespace,
 			valuesFiles,
 			timeoutDuration,
-			configs.Atomic,
+			data.Selm.Atomic,
 			configs.Debug,
 			configs.Set,
 			configs.SetLiteral,
@@ -546,7 +518,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		valuesFiles,
 		configs.SetLiteral,
 		true,
-		configs.Atomic,
+		data.Selm.Atomic,
 		timeoutDuration,
 		configs.Debug,
 		"",

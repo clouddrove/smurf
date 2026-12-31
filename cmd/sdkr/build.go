@@ -3,11 +3,9 @@ package sdkr
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
-	"time"
 
+	cli "github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/changes"
 	"github.com/clouddrove/smurf/internal/ci"
@@ -64,57 +62,23 @@ var buildCmd = &cobra.Command{
 			}
 		}
 
-		buildArgsMap, err := sdkrBuildArgs()
+		opts, err := cli.BuildOptions()
 		if err != nil {
 			return err
 		}
-
-		if configs.ContextDir == "" {
-			wd, err := os.Getwd()
-			if err != nil {
-				return fmt.Errorf("failed to get current working directory: %w", err)
-			}
-			configs.ContextDir = wd
-		}
-
-		if configs.DockerfilePath == "" {
-			configs.DockerfilePath = filepath.Join(configs.ContextDir, "Dockerfile")
-		} else {
-			configs.DockerfilePath = filepath.Join(configs.ContextDir, configs.DockerfilePath)
-		}
-
-		if _, err := os.Stat(configs.DockerfilePath); os.IsNotExist(err) {
-			return fmt.Errorf("dockerfile not found at %v", configs.DockerfilePath)
-		}
+		opts.BuildKit = cmd.Flags().Changed("buildkit") && configs.BuildKit
+		opts.Classic = !configs.BuildKit
 
 		if cmd.Flags().Changed("changed-since") {
-			unchanged, err := changes.Unchanged(cmd.Context(), buildChangedSince, configs.ContextDir, configs.DockerfilePath)
+			unchanged, err := changes.Unchanged(cmd.Context(), buildChangedSince, opts.ContextDir, opts.DockerfilePath)
 			if err != nil {
 				return err
 			}
 			ci.Output("skipped", strconv.FormatBool(unchanged))
 			if unchanged {
-				pterm.Info.Printfln("Nothing changed in %s since %s, so the image was not built.", configs.ContextDir, buildChangedSince)
+				pterm.Info.Printfln("Nothing changed in %s since %s, so the image was not built.", opts.ContextDir, buildChangedSince)
 				return nil
 			}
-		}
-
-		cache, err := configs.BuildCacheRef()
-		if err != nil {
-			return err
-		}
-
-		opts := docker.BuildOptions{
-			ContextDir:     configs.ContextDir,
-			DockerfilePath: configs.DockerfilePath,
-			NoCache:        configs.NoCache,
-			BuildArgs:      buildArgsMap,
-			Target:         configs.Target,
-			Platform:       configs.Platform,
-			Timeout:        time.Duration(configs.BuildTimeout) * time.Second,
-			BuildKit:       cmd.Flags().Changed("buildkit") && configs.BuildKit,
-			Classic:        !configs.BuildKit,
-			Cache:          cache,
 		}
 
 		err = docker.Build(imageName, tag, opts, useAI)

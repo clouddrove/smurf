@@ -16,6 +16,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `--cache`, or `sdkr.cache` in `smurf.yaml`, keeps the build cache in a registry, so a fresh CI runner reuses layers
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
+- `smurf deploy` and the build commands read `context`, `dockerfile`, `target`, `platform` and `buildArgs` from `smurf.yaml`, and deploy also reads `selm.atomic`
 - `selm install` and `selm upgrade` have `--dry-run`, which shows what would change like `selm diff`
 - `--comment` for `stf plan` and `selm diff` shows the changes in the pull request on GitHub or the merge request on GitLab, and updates that comment on the next run
 - `smurf deploy --dir 'services/*'` deploys several services, each with its own `smurf.yaml`, and `--parallel` runs some at the same time
@@ -26,6 +27,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- `sdkr.dockerfile` in `smurf.yaml` is used now. It was ignored before, so check that the path is right: it is relative to the build context
 - Logs no longer hold the leftovers of a spinner, and `selm lint` prints an error once
 - The first line of an error is red, and `selm diff` shows colors in the log of a CI system
 - `selm provision` lints the chart first and stops on an error. It used to lint while it was deploying, and ignored the result. It no longer prints the rendered chart, which can hold secrets

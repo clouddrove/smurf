@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	cli "github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
 	"github.com/pterm/pterm"
@@ -71,7 +72,7 @@ var provisionHubCmd = &cobra.Command{
 
 		fullImageName := fmt.Sprintf("%s:%s", localImageName, localTag)
 
-		buildOpts, err := prepareBuildOptions()
+		buildOpts, err := cli.BuildOptions()
 		if err != nil {
 			return err
 		}
