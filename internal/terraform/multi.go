@@ -3,7 +3,6 @@ package terraform
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -105,8 +104,8 @@ func hasTerraformFiles(dir string) bool {
 // whether any has changes. opts.Dir is ignored. With asText it prints each
 // directory as one block, in order.
 func PlanDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel int, asText, useAI bool) (*DirReports, bool, error) {
-	if opts.Out != "" {
-		return nil, false, errors.New("--out saves the plan of one directory, and cannot be used with several or with --changed-since")
+	if err := clearSavedPlans(patterns, opts.Out); err != nil {
+		return nil, false, err
 	}
 	reports, err := runDirs(ctx, patterns, opts, parallel, asText, useAI, func(r DirReport) {
 		out := &CustomColorWriter{Buffer: &bytes.Buffer{}, Writer: os.Stdout}

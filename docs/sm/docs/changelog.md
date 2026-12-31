@@ -28,6 +28,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `smurf deploy --dir 'services/*'` deploys several services, each with its own `smurf.yaml`, and `--parallel` runs some at the same time
 - `dependsOn` in the `smurf.yaml` of a service sets the order of `smurf deploy --dir`, with `--parallel` too. When a service fails, those that need it are skipped
 - `stf init`, `stf apply` and `stf destroy` accept several directories. `stf.dependsOn` in `smurf.yaml` sets the order, and `destroy` reverses it. When one fails, those that depend on it are skipped
+- `stf plan --dir 'infra/*' --out tfplan` saves one plan in each directory, and `stf apply --dir 'infra/*' --plan tfplan` applies exactly those
 - `stf plan` and `stf drift` run several directories at once, for example `--dir 'infra/*'`
 - `stf plan` sets the step outputs `has_changes` and `has_destructions`
 - For AI tools, every documentation page is also published as Markdown, and `llms-full.txt` holds all guides in one file
