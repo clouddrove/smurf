@@ -143,7 +143,7 @@ func init() {
 	planCmd.Flags().StringArrayVar(&planTarget, "target", []string{}, "Target specific resources, modules, or resources in modules")
 	planCmd.Flags().BoolVar(&planRefresh, "refresh", true, "Update state prior to checking for differences")
 	planCmd.Flags().StringVar(&planState, "state", "", "Path to read and save the Terraform state")
-	planCmd.Flags().StringVar(&planOut, "out", "", "Path to save the generated execution plan")
+	planCmd.Flags().StringVar(&planOut, "out", "", "File to save the plan in. With several directories, its name inside each of them")
 	planCmd.Flags().BoolVar(&planDetailedExitCode, "detailed-exitcode", false, "Return exit code 2 when changes are pending (0 = no changes, 1 = error)")
 	planCmd.Flags().BoolVar(&planComment, "comment", false, "Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)")
 	addLockTimeout(planCmd)

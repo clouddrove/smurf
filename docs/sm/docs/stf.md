@@ -145,7 +145,7 @@ smurf stf drift --dir 'infra/*' -o json
 - Each directory is printed as one block, in order, followed by one line per directory.
 - One failure does not stop the others. The exit code is `1` if any directory failed. With `--detailed-exitcode`, `stf plan` exits `2` if any has changes and none failed.
 - `--var`, `--var-file` and `--target` apply to every directory. A variable file is looked up in each directory first.
-- `--out` is an error, because a plan file belongs to one directory.
+- `--out tfplan` saves the plan of each directory inside it. See [apply](#apply) for how to use them.
 - `stf.dir` in `smurf.yaml` can be a glob too. Commands other than `init`, `plan`, `drift`, `apply` and `destroy` then need `--dir`.
 
 With `-o json`, `data` holds a `directories` list. This also applies when a glob matches a single directory:
@@ -214,6 +214,18 @@ smurf stf apply reviewed.tfplan --dir=./infra
 ![The two resources are created](img/apply.svg){ .term }
 
 A plan file holds secrets in clear text. Delete it after the apply.
+
+### Apply reviewed plans of several directories
+
+```bash
+smurf stf plan --dir 'infra/*' --out tfplan       # one plan in each directory
+smurf stf apply --dir 'infra/*' --plan tfplan     # exactly those, in the order of stf.dependsOn
+```
+
+- `apply` does not ask, because the plans were already reviewed. Keep them as an artifact between the two jobs, with the path `infra/*/tfplan`.
+- `plan` first removes the plans of an earlier run, so an old one is never applied. A directory without a plan, such as one that `--changed-since` skipped, is passed over.
+- Terraform refuses a plan when the state has changed since.
+- All plans are made before anything is applied. If one directory reads outputs of another, its plan holds the old values. Plan it again after the first apply.
 
 ### Apply several directories in order
 

@@ -42,8 +42,20 @@ var applyCmd = &cobra.Command{
 
 		// If we have a plan file (either from flag or positional arg), use ApplyWithPlan
 
-		if terraform.SeveralDirs(applyDirs) && (planFile != "" || applyState != "") {
-			return errors.New("a plan file and --state belong to one directory, and cannot be used with several")
+		if terraform.SeveralDirs(applyDirs) && applyState != "" {
+			return errors.New("--state belongs to one directory, and cannot be used with several")
+		}
+		if terraform.SeveralDirs(applyDirs) && planFile != "" {
+			if err := terraform.CheckSavedPlans(applyDirs, planFile); err != nil {
+				return err
+			}
+			return eachDir(applyDirs, false, func(dir string) error {
+				saved, err := terraform.SavedPlan(dir, planFile)
+				if err != nil || saved == "" {
+					return err
+				}
+				return terraform.ApplyWithPlan(saved, applyVarNameValue, applyVarFile, applyLock, dir, applyTarget, "", useAI)
+			})
 		}
 		if planFile != "" {
 			return terraform.ApplyWithPlan(planFile, applyVarNameValue, applyVarFile, applyLock, applyDirs[0], applyTarget, applyState, useAI)
@@ -79,6 +91,10 @@ var applyCmd = &cobra.Command{
 	# Several directories, in the order of stf.dependsOn in smurf.yaml
 	smurf stf apply --dir='infra/*'
 
+	# Exactly the plans that were reviewed: each directory holds its own
+	smurf stf plan --dir='infra/*' --out=tfplan
+	smurf stf apply --dir='infra/*' --plan=tfplan
+
 	# Target specific resources
 	smurf stf apply --target=aws_instance.web
 	smurf stf apply --target=module.vpc
@@ -98,7 +114,7 @@ func init() {
 	applyCmd.Flags().StringArrayVar(&applyDirs, "dir", []string{"."}, "Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*')")
 	applyCmd.Flags().StringArrayVar(&applyTarget, "target", []string{}, "Target specific resources, modules, or resources in modules")
 	applyCmd.Flags().StringVar(&applyState, "state", "", "Path to read and save the Terraform state")
-	applyCmd.Flags().StringVar(&applyPlanFile, "plan", "", "Path to a plan file to apply (skips approval prompt)")
+	applyCmd.Flags().StringVar(&applyPlanFile, "plan", "", "Plan file to apply, without asking. With several directories, its name inside each of them")
 	addLockTimeout(applyCmd)
 	applyCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	stfCmd.AddCommand(applyCmd)

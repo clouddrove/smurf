@@ -111,7 +111,7 @@ func TestWithoutValues_DropsSourceLines(t *testing.T) {
 
 func TestPlanDirs_RejectsBadOptions(t *testing.T) {
 	ctx := context.Background()
-	if _, _, err := PlanDirs(ctx, []string{"a", "b"}, PlanOptions{Out: "p"}, 4, false, false); err == nil || !strings.Contains(err.Error(), "--out") {
+	if _, _, err := PlanDirs(ctx, []string{"a", "b"}, PlanOptions{Out: "x/p"}, 4, false, false); err == nil || !strings.Contains(err.Error(), "plain name") {
 		t.Errorf("--out with several directories: %v", err)
 	}
 	if _, _, err := PlanDirs(ctx, []string{"a", "b"}, PlanOptions{}, 0, false, false); err == nil {
