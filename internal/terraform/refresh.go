@@ -23,23 +23,19 @@ func Refresh(vars []string, varFiles []string, lock bool, dir string, useAI bool
 	applyOptions := []tfexec.RefreshCmdOption{tfexec.Lock(lock)}
 
 	// Handle variables
-	if vars != nil {
-		for _, v := range vars {
-			Info("Using variable: %s", variableName(v))
-			applyOptions = append(applyOptions, tfexec.Var(v))
-		}
+	for _, v := range vars {
+		Info("Using variable: %s", variableName(v))
+		applyOptions = append(applyOptions, tfexec.Var(v))
 	}
 
 	// Handle variable files
-	if varFiles != nil {
-		files, err := resolveVarFiles(dir, varFiles)
-		if err != nil {
-			return err
-		}
-		for _, vf := range files {
-			Info("Using variable file: %s", vf)
-			applyOptions = append(applyOptions, tfexec.VarFile(vf))
-		}
+	files, err := resolveVarFiles(dir, varFiles)
+	if err != nil {
+		return err
+	}
+	for _, vf := range files {
+		Info("Using variable file: %s", vf)
+		applyOptions = append(applyOptions, tfexec.VarFile(vf))
 	}
 
 	// Warn if locking is disabled

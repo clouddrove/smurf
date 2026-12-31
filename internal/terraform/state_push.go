@@ -15,7 +15,11 @@ import (
 // terraformCmd runs the terraform found in PATH with the caller's environment,
 // as tfexec does, so every command uses the same version, workspace and credentials.
 func terraformCmd(dir string, args ...string) *exec.Cmd {
-	cmd := exec.Command("terraform", args...) // #nosec G204 -- no shell, and the program is fixed
+	path, err := exec.LookPath("terraform")
+	cmd := exec.Command(path, args...) // #nosec G204 -- no shell, and the program is fixed
+	if err != nil {
+		cmd.Err = err // returned by Run and Output
+	}
 	cmd.Dir = dir
 	return cmd
 }
