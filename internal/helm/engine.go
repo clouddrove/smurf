@@ -18,6 +18,17 @@ import (
 // The choices in this file keep such releases behaving as they did, and keep
 // releases made by smurf usable by people who still run the Helm 3 command.
 
+// newSettings reads the Helm environment. KUBECONTEXT picks the cluster too, and
+// wins over HELM_KUBECONTEXT. Everything that talks to a cluster starts here, or
+// a command could act on one cluster and check another.
+func newSettings() *cli.EnvSettings {
+	settings := cli.New()
+	if kubeContext := os.Getenv("KUBECONTEXT"); kubeContext != "" {
+		settings.KubeContext = kubeContext
+	}
+	return settings
+}
+
 // newActionConfig connects Helm to the cluster. Helm's own log is shown only in
 // debug mode: Helm 4 would otherwise write it to stderr on every command.
 func newActionConfig(settings *cli.EnvSettings, namespace string, debug bool) (*action.Configuration, error) {
@@ -26,6 +37,9 @@ func newActionConfig(settings *cli.EnvSettings, namespace string, debug bool) (*
 	if debug {
 		handler = slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})
 	}
+	// Objects without a namespace of their own go to this one. Otherwise Helm
+	// would put them in the default namespace of the kubeconfig.
+	settings.SetNamespace(namespace)
 	cfg.SetLogger(handler) // before Init, which hands it to the Kubernetes client
 	if err := cfg.Init(settings.RESTClientGetter(), namespace, os.Getenv("HELM_DRIVER")); err != nil {
 		return nil, err
@@ -36,7 +50,7 @@ func newActionConfig(settings *cli.EnvSettings, namespace string, debug bool) (*
 // helmSettings reads the Helm environment (HELM_REPOSITORY_CONFIG and friends),
 // or keeps everything under configDir when one is given.
 func helmSettings(configDir string) *cli.EnvSettings {
-	settings := cli.New()
+	settings := newSettings()
 	if configDir != "" {
 		settings.RepositoryConfig = filepath.Join(configDir, "repositories.yaml")
 		settings.RepositoryCache = filepath.Join(configDir, "cache")

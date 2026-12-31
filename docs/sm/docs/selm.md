@@ -208,6 +208,16 @@ smurf selm rollback my-app 3 -n production
 
 ![Rollback output with the new revision number](img/rollback.svg){ .term }
 
+## uninstall
+
+Remove a release and the objects it installed.
+
+```bash
+smurf selm uninstall my-app -n production
+```
+
+Objects with the annotation `helm.sh/resource-policy: keep` stay in the cluster. A release that does not exist is an error. In a cleanup job, add `--ignore-not-found`.
+
 ## history
 
 Show revision history for a release.
@@ -265,6 +275,14 @@ Three choices keep existing pipelines behaving as they did:
 | Applying changes | New releases use client-side apply, as Helm 3 does. An upgrade keeps the method the release already uses. |
 | Waiting | Smurf polls for readiness, so a CI account needs no extra `watch` permission. |
 | `--force` | Replaces the resources, using client-side apply, because Helm does not allow force with server-side apply. |
+
+## Choosing the cluster
+
+Smurf uses the current context of your kubeconfig. To pick another one, set `KUBECONTEXT` or `HELM_KUBECONTEXT`:
+
+```bash
+KUBECONTEXT=staging smurf selm status my-app -n production
+```
 
 ## Using smurf.yaml
 

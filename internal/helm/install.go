@@ -37,7 +37,7 @@ func HelmInstall(
 	}
 
 	fmt.Printf("⚙️  Initializing Helm configuration...\n")
-	settings := cli.New()
+	settings := newSettings()
 	settings.SetNamespace(namespace)
 	actionConfig, err := newActionConfig(settings, namespace, debug)
 	if err != nil {
@@ -78,24 +78,25 @@ func HelmInstall(
 	// Run Helm install
 	rel, err := client.Run(chartObj, vals)
 	if err != nil {
+		if client, clientErr := getKubeClient(); clientErr == nil {
+			pods, _ := getPods(namespace, releaseName)
+			err = withPodReasons(err, client, pods)
+		}
 		printReleaseResources(namespace, releaseName)
 		printErrorSummary("Chart Installation", releaseName, namespace, chartRef, err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
 
-	// After Helm reports success, verify everything is actually healthy
-	fmt.Printf("🔍 Verifying installation health...\n")
-	if err := verifyInstallationHealth(namespace, releaseName, duration, debug); err != nil {
-		printReleaseResources(namespace, releaseName)
-		printErrorSummary("Chart Installation", releaseName, namespace, chartRef, err)
-		ai.AIExplainError(useAI, err.Error())
-		return err
-	}
-
-	// Only if everything is healthy, print success
 	installed, err := v1Release(rel)
 	if err != nil {
+		return err
+	}
+	fmt.Printf("🔍 Checking that the release is healthy...\n")
+	if err := verifyFinalReadiness(installed, duration, true, debug); err != nil {
+		printReleaseResources(namespace, releaseName)
+		printErrorSummary("Chart Installation", releaseName, namespace, chartRef, err)
+		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
 	return handleInstallationSuccess(installed, namespace)

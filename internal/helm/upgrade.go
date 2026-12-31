@@ -16,7 +16,6 @@ import (
 	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
-	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/strvals"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -229,7 +228,7 @@ func HelmUpgrade(
 		if debug {
 			pterm.Printf("Verifying resources are ready (timeout: %v)\n", timeout)
 		}
-		if err := verifyFinalReadiness(namespace, releaseName, timeout, debug); err != nil {
+		if err := verifyFinalReadiness(rel, timeout, false, debug); err != nil {
 			return fmt.Errorf("readiness verification failed: %w", err)
 		}
 	} else if debug {
@@ -257,7 +256,7 @@ func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, err
 	// Check for OCI registry reference FIRST
 	if strings.HasPrefix(chartRef, "oci://") {
 		fmt.Printf("🐳 Loading OCI chart from registry...\n")
-		return LoadOCIChart(chartRef, version, cli.New(), debug)
+		return LoadOCIChart(chartRef, version, newSettings(), debug)
 	}
 
 	// Local path (./chart or /path/to/chart)
@@ -273,7 +272,7 @@ func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, err
 	}
 
 	// Repo chart (repo/chart)
-	settings := cli.New()
+	settings := newSettings()
 	chartPathOptions := action.ChartPathOptions{
 		RepoURL: repoURL,
 		Version: version,
@@ -295,20 +294,7 @@ func loadChart(chartRef, repoURL, version string, debug bool) (*chart.Chart, err
 }
 
 func initActionConfig(namespace string, debug bool) (*action.Configuration, error) {
-	settings := cli.New()
-	settings.SetNamespace(namespace)
-
-	// IMPORTANT: Set KubeContext if provided
-	if kubeContext := os.Getenv("KUBECONTEXT"); kubeContext != "" {
-		settings.KubeContext = kubeContext
-	}
-
-	// Set kubeconfig explicitly
-	if kubeconfig := os.Getenv("KUBECONFIG"); kubeconfig != "" {
-		settings.KubeConfig = kubeconfig
-	}
-
-	actionConfig, err := newActionConfig(settings, namespace, debug)
+	actionConfig, err := newActionConfig(newSettings(), namespace, debug)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize helm config: %w", err)
 	}
@@ -455,171 +441,6 @@ func resolveValuesPaths(valuesFiles []string, debug bool) ([]string, error) {
 		}
 	}
 	return resolved, nil
-}
-
-func getPods(namespace, releaseName string) ([]corev1.Pod, error) {
-	clientset, err := getKubeClient()
-	if err != nil {
-		return nil, err
-	}
-
-	podList, err := clientset.CoreV1().Pods(namespace).List(context.Background(), metav1.ListOptions{
-		LabelSelector: fmt.Sprintf(appKubernets, releaseName),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return podList.Items, nil
-}
-
-func verifyFinalReadiness(namespace, releaseName string, timeout time.Duration, debug bool) error {
-	if debug {
-		pterm.Printf("Verifying readiness with timeout: %v\n", timeout)
-	}
-
-	deadline := time.Now().Add(timeout)
-	pollInterval := 5 * time.Second
-
-	clientset, err := getKubeClient()
-	if err != nil {
-		return fmt.Errorf(kubErrorMgs, err)
-	}
-
-	for attempt := 1; ; attempt++ {
-		if time.Now().After(deadline) {
-			// "Check pod logs for details" is the least useful thing to say
-			// here, because the details are already available. Naming each
-			// unready pod and why puts the cause in the CLI error, the job
-			// summary and the AI prompt without anyone going to look.
-			pods, _ := getPods(namespace, releaseName)
-			return fmt.Errorf("readiness verification timed out after %s: %s",
-				timeout, describeUnreadyPods(clientset, pods))
-		}
-
-		if debug {
-			pterm.Printf("Readiness check attempt %d\n", attempt)
-		}
-
-		// Check deployments, statefulsets, daemonsets first
-		allWorkloadsReady, workloadStatus, err := checkWorkloadReadiness(clientset, namespace, releaseName, debug)
-		if err != nil {
-			if debug {
-				pterm.Printf("Error checking workloads: %v\n", err)
-			}
-			time.Sleep(pollInterval)
-			continue // Retry on API errors
-		}
-
-		if !allWorkloadsReady {
-			if debug {
-				pterm.Printf("Workloads not ready: %s\n", workloadStatus)
-			}
-			time.Sleep(pollInterval)
-			continue
-		}
-
-		// Then check pods
-		pods, err := getPods(namespace, releaseName)
-		if err != nil {
-			if debug {
-				pterm.Printf("Failed to get pods: %v\n", err)
-			}
-			time.Sleep(pollInterval)
-			continue
-		}
-
-		if len(pods) == 0 {
-			if debug {
-				pterm.Printf("No pods found for release %s\n", releaseName)
-			}
-			time.Sleep(pollInterval)
-			continue
-		}
-
-		_, notReadyPods := checkPodReadiness(pods, debug)
-
-		// Check if all pods are either ready OR succeeded
-		allGood := true
-		for _, pod := range pods {
-			if pod.Status.Phase != corev1.PodSucceeded && !isPodReady(pod) {
-				allGood = false
-				break
-			}
-		}
-
-		if allGood {
-			if debug {
-				pterm.Println("All pods are either ready or successfully completed")
-			}
-			return nil
-		}
-
-		if debug {
-			pterm.Printf("Pods not ready: %v\n", notReadyPods)
-			// Print pod details for debugging
-			for _, pod := range pods {
-				if pod.Status.Phase != corev1.PodSucceeded && !isPodReady(pod) {
-					printPodDetails(pod)
-				}
-			}
-		}
-
-		time.Sleep(pollInterval)
-	}
-}
-func checkWorkloadReadiness(clientset *kubernetes.Clientset, namespace, releaseName string, debug bool) (bool, string, error) {
-	labelSelector := fmt.Sprintf(appKubernets, releaseName)
-
-	// Check Deployments
-	deployments, err := clientset.AppsV1().Deployments(namespace).List(context.Background(), metav1.ListOptions{
-		LabelSelector: labelSelector,
-	})
-	if err != nil {
-		return false, "", err
-	}
-
-	for _, dep := range deployments.Items {
-		if dep.Status.ReadyReplicas != *dep.Spec.Replicas {
-			status := fmt.Sprintf("Deployment/%s: %d/%d ready",
-				dep.Name, dep.Status.ReadyReplicas, *dep.Spec.Replicas)
-			return false, status, nil
-		}
-	}
-
-	// Check StatefulSets
-	statefulsets, err := clientset.AppsV1().StatefulSets(namespace).List(context.Background(), metav1.ListOptions{
-		LabelSelector: labelSelector,
-	})
-	if err != nil {
-		return false, "", err
-	}
-
-	for _, ss := range statefulsets.Items {
-		if ss.Status.ReadyReplicas != *ss.Spec.Replicas {
-			status := fmt.Sprintf("StatefulSet/%s: %d/%d ready",
-				ss.Name, ss.Status.ReadyReplicas, *ss.Spec.Replicas)
-			return false, status, nil
-		}
-	}
-
-	// Check DaemonSets
-	daemonsets, err := clientset.AppsV1().DaemonSets(namespace).List(context.Background(), metav1.ListOptions{
-		LabelSelector: labelSelector,
-	})
-	if err != nil {
-		return false, "", err
-	}
-
-	for _, ds := range daemonsets.Items {
-		if ds.Status.NumberReady != ds.Status.DesiredNumberScheduled {
-			status := fmt.Sprintf("DaemonSet/%s: %d/%d ready",
-				ds.Name, ds.Status.NumberReady, ds.Status.DesiredNumberScheduled)
-			return false, status, nil
-		}
-	}
-
-	return true, "all workloads ready", nil
 }
 
 func checkPodReadiness(pods []corev1.Pod, debug bool) (bool, []string) {
@@ -1345,15 +1166,12 @@ func printFinalPodStatus(namespace, releaseName string, debug bool) error {
 		return fmt.Errorf(kubErrorMgs, err)
 	}
 
-	// Get pods with the release label
-	podList, err := clientset.CoreV1().Pods(namespace).List(context.Background(), metav1.ListOptions{
-		LabelSelector: fmt.Sprintf(appKubernets, releaseName),
-	})
+	pods, err := getPods(namespace, releaseName)
 	if err != nil {
 		return fmt.Errorf("failed to list pods: %w", err)
 	}
 
-	if len(podList.Items) == 0 {
+	if len(pods) == 0 {
 		fmt.Println("📭 No pods found for this release")
 		return nil
 	}
@@ -1370,7 +1188,7 @@ func printFinalPodStatus(namespace, releaseName string, debug bool) error {
 	var successfulPods []string
 	var runningPods []string
 
-	for _, pod := range podList.Items {
+	for _, pod := range pods {
 		age := time.Since(pod.CreationTimestamp.Time).Round(time.Second)
 
 		// Count ready containers
@@ -1472,7 +1290,7 @@ func printFinalPodStatus(namespace, releaseName string, debug bool) error {
 	}
 
 	// If we get here, we have an unexpected state
-	if len(podList.Items) == len(pendingPods) && len(pendingPods) > 0 {
+	if len(pods) == len(pendingPods) && len(pendingPods) > 0 {
 		return fmt.Errorf("all pods are pending for release %s", releaseName)
 	}
 

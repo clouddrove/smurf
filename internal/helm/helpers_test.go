@@ -425,21 +425,6 @@ func TestIsPodReady(t *testing.T) {
 	})
 }
 
-func TestIsPodReadyInstall(t *testing.T) {
-	ready := &corev1.Pod{Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
-	notReady := &corev1.Pod{Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionFalse}}}}
-	none := &corev1.Pod{}
-	if !isPodReadyInstall(ready) {
-		t.Error("expected ready")
-	}
-	if isPodReadyInstall(notReady) {
-		t.Error("expected not ready")
-	}
-	if isPodReadyInstall(none) {
-		t.Error("expected not ready when no condition present")
-	}
-}
-
 func TestIsPodFromRelease(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -596,31 +581,6 @@ func TestIsPodInFailureState(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestGetPodReadyStatus(t *testing.T) {
-	t.Run("all ready", func(t *testing.T) {
-		pod := &corev1.Pod{
-			Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: "a"}}},
-			Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: "a", Ready: true}}},
-		}
-		if got := getPodReadyStatus(pod); got != "1/1 containers ready" {
-			t.Errorf("got %q, want 1/1 containers ready", got)
-		}
-	})
-	t.Run("partial with waiting reason", func(t *testing.T) {
-		pod := &corev1.Pod{
-			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "a"}, {Name: "b"}}},
-			Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{
-				{Name: "a", Ready: true},
-				{Name: "b", Ready: false, State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}},
-			}},
-		}
-		got := getPodReadyStatus(pod)
-		if !strings.Contains(got, "1/2 containers ready") || !strings.Contains(got, "b: CrashLoopBackOff") {
-			t.Errorf("got %q, want it to mention 1/2 and b: CrashLoopBackOff", got)
-		}
-	})
 }
 
 func TestContainerStateSummary(t *testing.T) {

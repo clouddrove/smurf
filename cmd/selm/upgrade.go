@@ -1,6 +1,7 @@
 package selm
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -155,13 +156,6 @@ func runUpgrade(args []string) (releaseName string, err error) {
 		pterm.Println("Release exists, proceeding with upgrade")
 	}
 
-	if configs.Namespace == "" {
-		configs.Namespace = "default"
-		if configs.Debug {
-			pterm.Printf("Using default namespace: %s\n", configs.Namespace)
-		}
-	}
-
 	if configs.Debug {
 		pterm.Println("Starting Helm upgrade...")
 	}
@@ -195,6 +189,7 @@ func runUpgrade(args []string) (releaseName string, err error) {
 // releaseAndChart takes the release and chart from the arguments, and whatever
 // is missing from smurf.yaml. It then also fills in the namespace.
 func releaseAndChart(args []string) (releaseName, chartPath string, err error) {
+	defer func() { configs.Namespace = cmp.Or(configs.Namespace, "default") }()
 	if len(args) >= 1 {
 		releaseName = args[0]
 		if configs.Debug {
@@ -237,7 +232,7 @@ func releaseAndChart(args []string) (releaseName, chartPath string, err error) {
 			return releaseName, chartPath, errors.New("RELEASE and CHART must be provided either as arguments or in the config")
 		}
 
-		if configs.Namespace == "default" && data.Selm.Namespace != "" {
+		if configs.Namespace == "" && data.Selm.Namespace != "" {
 			configs.Namespace = data.Selm.Namespace
 			if configs.Debug {
 				pterm.Printf("Using namespace from config: %s\n", configs.Namespace)
@@ -257,7 +252,7 @@ func init() {
 	upgradeCmd.Flags().StringSliceVar(&configs.Set, "set", []string{}, "Set values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)")
 	upgradeCmd.Flags().StringSliceVar(&configs.SetLiteral, "set-literal", []string{}, "Set literal values on the command line (values are always treated as strings)")
 	upgradeCmd.Flags().StringSliceVarP(&configs.File, "values", "f", []string{}, "Specify values in a YAML file (can specify multiple)")
-	upgradeCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "default", "Specify the namespace to install the release into")
+	upgradeCmd.Flags().StringVarP(&configs.Namespace, "namespace", "n", "", "Namespace of the release (default: the one in smurf.yaml, or \"default\")")
 	upgradeCmd.Flags().BoolVar(&createNamespace, "create-namespace", false, "Create the namespace if it does not exist")
 	upgradeCmd.Flags().BoolVar(&configs.Atomic, "atomic", false, "If set, the installation process purges the chart on fail, the upgrade process rolls back changes, and the upgrade process waits for the resources to be ready")
 	upgradeCmd.Flags().IntVar(&upgradeTimeout, "timeout", 120, "Time to wait for any individual Kubernetes operation (like Jobs for hooks)")

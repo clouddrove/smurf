@@ -20,12 +20,19 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- `selm uninstall` fails when the release does not exist or its objects do not go away. Add `--ignore-not-found` where a missing release is fine
 - Images are built with BuildKit when buildx is installed. Use `--buildkit=false` for the classic builder
 - `stf plan` and `stf drift` reject extra arguments together with `--dir`
 - Terraform logs show the names of variables, not their values
 
 ### Fixed
 
+- **Important:** with `KUBECONTEXT` or `HELM_KUBECONTEXT` set, some steps of `selm` used the current context of the kubeconfig instead. `selm uninstall` could delete objects in the wrong cluster
+- **Important:** `selm uninstall` deleted every Deployment and Service with the label of the release, also those of other tools and those marked `helm.sh/resource-policy: keep`. Only the objects of the release are removed now
+- **Important:** `selm rollback` and `selm uninstall` looked for objects without a namespace in `default` instead of the namespace of the release
+- `selm` commands read the namespace from `smurf.yaml` when you leave out the release and chart, and an explicit `-n default` is respected
+- `selm install` and `selm upgrade` find the pods of charts without the label `app.kubernetes.io/instance`, wait for finished Jobs correctly, and fail when a quota blocks the new pods
+- `selm plugin install` fails when a plugin could not be installed, and `selm list -o json` prints `[]` when there are no releases
 - **Important:** `selm install`, `selm upgrade` and `selm diff` with an `oci://` chart could load a different chart from Helm's cache. Only the requested chart is loaded now, and a failed pull is an error
 - `oci://` charts no longer need the `helm` program
 - A failed image build reports the reason instead of the exit status

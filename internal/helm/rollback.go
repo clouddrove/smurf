@@ -8,7 +8,6 @@ import (
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/pterm/pterm"
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/cli"
 )
 
 // HelmRollback performs a rollback of a specified Helm release to a given revision.
@@ -27,7 +26,7 @@ func HelmRollback(releaseName string, revision int, opts RollbackOptions, histor
 
 	pterm.Success.Printfln("Starting Helm Rollback for release: %s to revision %d \n", releaseName, revision)
 
-	settings := cli.New()
+	settings := newSettings()
 	settings.Debug = opts.Debug
 
 	actionConfig, err := newActionConfig(settings, opts.Namespace, opts.Debug)

@@ -3,7 +3,6 @@ package helm
 import (
 	"sync"
 
-	"helm.sh/helm/v4/pkg/cli"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -11,7 +10,7 @@ import (
 // kubeClientset is the lazily initialized Kubernetes clientset, guarded by
 // kubeClientOnce (see getKubeClient in common.go).
 var (
-	settings       = cli.New()
+	settings       = newSettings()
 	kubeClientset  *kubernetes.Clientset
 	kubeClientOnce sync.Once
 	kubeClientErr  error

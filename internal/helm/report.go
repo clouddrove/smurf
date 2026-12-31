@@ -7,7 +7,6 @@ import (
 
 	"helm.sh/helm/v4/pkg/action"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // ReleaseReport describes a release after an install or upgrade.
@@ -73,13 +72,11 @@ func releasePodFailures(namespace, releaseName string) ([]PodFailure, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	podList, err := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
-		LabelSelector: fmt.Sprintf(appKubernets, releaseName),
-	})
+	pods, err := getPods(namespace, releaseName)
 	if err != nil {
 		return nil, err
 	}
-	failures := collectPodFailures(ctx, podList.Items, func(c context.Context, p *corev1.Pod) string {
+	failures := collectPodFailures(ctx, pods, func(c context.Context, p *corev1.Pod) string {
 		return getPodFailureReason(c, clientset, p)
 	})
 	if failures == nil {

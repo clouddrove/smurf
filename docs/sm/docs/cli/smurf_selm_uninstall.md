@@ -4,8 +4,9 @@ Uninstall a Helm release and all its resources
 
 ### Synopsis
 
-This command uninstalls a Helm release and ensures all associated Kubernetes resources
-are properly deleted. It automatically handles cleanup of remaining resources.
+Uninstall a Helm release with the Kubernetes objects it installed. Objects with the
+annotation "helm.sh/resource-policy: keep" stay in the cluster. A release that does
+not exist is an error, unless you pass --ignore-not-found.
 
 ```
 smurf selm uninstall [NAME] [flags]
@@ -32,6 +33,7 @@ smurf selm uninstall
       --ai                 To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --cascade string     Delete cascading policy (background, foreground, orphan) (default "background")
   -h, --help               help for uninstall
+      --ignore-not-found   Succeed when the release does not exist
   -n, --namespace string   Namespace of the release
       --no-hooks           Prevent hooks from running during uninstall
       --timeout duration   Time to wait for deletion (default 10m0s)
