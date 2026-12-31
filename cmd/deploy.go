@@ -1,11 +1,13 @@
 package cmd
 
 import (
-	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/clouddrove/smurf/internal/result"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 var deployCmd = &cobra.Command{
@@ -94,17 +97,22 @@ func runDeploy() (*deployReport, error) {
 		return report, fmt.Errorf("no image name provided in smurf.yaml or CLI argument")
 	}
 
+	if enabled := enabledRegistries(cfg.Sdkr); len(enabled) > 1 {
+		pterm.Warning.Printfln("%s enables more than one registry (%s). Deploy pushes to the first one only. An environment also gets the ones enabled in the base section, so set those to false in it",
+			configs.FileName, strings.Join(enabled, ", "))
+	}
+
 	var imageRepo, imageTag string
 
 	switch {
 	case cfg.Sdkr.AwsECR:
-		imageRepo, imageTag, err = handleECRPush(cfg)
+		imageRepo, imageTag, err = handleECRPush(cfg, deployTimeoutDuration)
 	case cfg.Sdkr.DockerHub:
 		imageRepo, imageTag, err = handleDockerHubPush(cfg, deployTimeoutDuration)
 	case cfg.Sdkr.GHCRRepo:
 		imageRepo, imageTag, err = handleGHCRPush(cfg, deployTimeoutDuration)
 	case cfg.Sdkr.GCPRepo:
-		imageRepo, imageTag, err = handleGCPPush(cfg)
+		imageRepo, imageTag, err = handleGCPPush(cfg, deployTimeoutDuration)
 	default:
 		pterm.Warning.Println("No registry selected (awsECR/dockerHub/ghcrRepo/gcpRepo). Skipping image push.")
 	}
@@ -130,6 +138,20 @@ func runDeploy() (*deployReport, error) {
 	}
 
 	return report, nil
+}
+
+// enabledRegistries names the registry fields that are true.
+func enabledRegistries(s configs.SdkrConfig) []string {
+	var names []string
+	for _, r := range []struct {
+		name string
+		on   bool
+	}{{"awsECR", s.AwsECR}, {"dockerHub", s.DockerHub}, {"ghcrRepo", s.GHCRRepo}, {"gcpRepo", s.GCPRepo}} {
+		if r.on {
+			names = append(names, r.name)
+		}
+	}
+	return names
 }
 
 func init() {
@@ -191,34 +213,34 @@ func maybeCleanup(image string) {
 	}
 }
 
-func handleECRPush(cfg *configs.Config) (string, string, error) {
+func handleECRPush(cfg *configs.Config, timeout time.Duration) (string, string, error) {
 	pterm.Info.Println("📦 Handling AWS ECR push...")
 
-	accountID, region, repo, tag, err := configs.ParseEcrImageRef(cfg.Sdkr.ImageName)
+	image := cfg.Sdkr.ImageName
+	_, region, ecrRepo, _, err := configs.ParseEcrImageRef(image)
 	if err != nil {
 		return "", "", err
 	}
-	if tag == "" {
-		tag = "latest"
+	repo, tag, err := configs.ParseImage(image)
+	if err != nil {
+		return "", "", err
 	}
 
-	localImage := fmt.Sprintf("%s:%s", repo, tag)
-	pterm.Info.Printf("🔧 Building local image %s\n", localImage)
+	// Built under its full name, because that is the image the push reads.
+	pterm.Info.Printf("🔧 Building image %s\n", image)
 	if err := buildImageWithOpts(repo, tag); err != nil {
 		return "", "", err
 	}
 
-	fullRemote := fmt.Sprintf("%s.dkr.ecr.%s.amazonaws.com/%s:%s", accountID, region, repo, tag)
-	pterm.Info.Printf("🚀 Pushing to ECR: %s\n", fullRemote)
-
-	if err := docker.PushImageToECR(fullRemote, region, repo, deployUseAI); err != nil {
+	pterm.Info.Printf("🚀 Pushing to ECR: %s\n", image)
+	if err := docker.PushImageToECR(docker.PushOptions{ImageName: image, Timeout: timeout}, region, ecrRepo, deployUseAI); err != nil {
 		return "", "", err
 	}
 
-	pterm.Success.Printf("✅ Successfully pushed to ECR: %s\n", fullRemote)
-	maybeCleanup(localImage)
+	pterm.Success.Printf("✅ Successfully pushed to ECR: %s\n", image)
+	maybeCleanup(image)
 
-	return fmt.Sprintf("%s.dkr.ecr.%s.amazonaws.com/%s", accountID, region, repo), tag, nil
+	return repo, tag, nil
 }
 
 func handleDockerHubPush(cfg *configs.Config, timeout time.Duration) (string, string, error) {
@@ -227,6 +249,10 @@ func handleDockerHubPush(cfg *configs.Config, timeout time.Duration) (string, st
 	imageName := cfg.Sdkr.ImageName
 	repo, tag, err := configs.ParseImage(imageName)
 	if err != nil {
+		return "", "", err
+	}
+
+	if err := docker.CheckHubImage(imageName); err != nil {
 		return "", "", err
 	}
 
@@ -311,7 +337,7 @@ func handleGHCRPush(cfg *configs.Config, timeout time.Duration) (string, string,
 	return repo, tag, nil
 }
 
-func handleGCPPush(cfg *configs.Config) (string, string, error) {
+func handleGCPPush(cfg *configs.Config, timeout time.Duration) (string, string, error) {
 	pterm.Info.Println("📦 Handling GCP push...")
 
 	imageName := cfg.Sdkr.ImageName
@@ -350,7 +376,7 @@ func handleGCPPush(cfg *configs.Config) (string, string, error) {
 	}
 
 	// PUSH using GCP-specific function (like ECR does 🎯)
-	if err := docker.PushImageToGCR(configs.ProjectID, fullRemote, deployUseAI); err != nil {
+	if err := docker.PushImageToGCR(docker.PushOptions{ImageName: fullRemote, Timeout: timeout}, deployUseAI); err != nil {
 		return "", "", err
 	}
 
@@ -453,131 +479,151 @@ func helmValuesFiles(chartPath, valuesFilePath string) []string {
 	return append([]string{valuesFilePath}, configs.File...)
 }
 
-// updateValuesYamlFile updates image.repository and image.tag fields in values.yaml safely.
+// updateValuesYamlFile sets image.repository and image.tag in a values file.
 func updateValuesYamlFile(valuesFilePath, imageRepo, imageTag string) error {
-	if imageRepo == "" && imageTag == "" {
-		pterm.Warning.Println("⚠️ No imageRepo or imageTag provided, skipping values.yaml update.")
-		return nil
-	}
-
 	pterm.Info.Printf("🔧 Updating values.yaml: %s\n", valuesFilePath)
 
-	file, err := os.Open(valuesFilePath)
+	data, err := os.ReadFile(valuesFilePath) // #nosec G304 -- the values file named in the user's own smurf.yaml
 	if err != nil {
-		return fmt.Errorf("failed to open values.yaml: %v", err)
+		return fmt.Errorf("failed to open values.yaml: %w", err)
 	}
-	defer file.Close()
-
-	var updatedLines []string
-	inImageSection := false
-	repoUpdated, tagUpdated := false, false
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := scanner.Text()
-		trimmed := strings.TrimSpace(line)
-
-		// detect "image:" section
-		if strings.HasPrefix(trimmed, "image:") {
-			inImageSection = true
-			updatedLines = append(updatedLines, line)
-			continue
-		}
-
-		if inImageSection {
-			// repository line
-			if strings.HasPrefix(trimmed, "repository:") && imageRepo != "" {
-				indent := strings.Repeat(" ", len(line)-len(strings.TrimLeft(line, " ")))
-				line = fmt.Sprintf("%srepository: %s", indent, imageRepo)
-				repoUpdated = true
-			}
-
-			// tag line
-			if strings.HasPrefix(trimmed, "tag:") && imageTag != "" {
-				indent := strings.Repeat(" ", len(line)-len(strings.TrimLeft(line, " ")))
-				line = fmt.Sprintf("%stag: \"%s\"", indent, imageTag)
-				tagUpdated = true
-			}
-
-			// exit image section if next top-level key found
-			if trimmed != "" && !strings.HasPrefix(trimmed, "#") &&
-				!strings.HasPrefix(trimmed, "repository:") &&
-				!strings.HasPrefix(trimmed, "tag:") &&
-				!strings.HasPrefix(line, " ") {
-				inImageSection = false
-			}
-		}
-
-		updatedLines = append(updatedLines, line)
+	updated, err := setValuesImage(data, imageRepo, imageTag)
+	if err != nil {
+		return fmt.Errorf("%s: %w", valuesFilePath, err)
 	}
-
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("error reading values.yaml: %v", err)
-	}
-
-	// if repository/tag not found, append new image section
-	if !repoUpdated || !tagUpdated {
-		updatedLines = append(updatedLines, "")
-		updatedLines = append(updatedLines, "image:")
-		if !repoUpdated && imageRepo != "" {
-			updatedLines = append(updatedLines, fmt.Sprintf("  repository: %s", imageRepo))
-		}
-		if !tagUpdated && imageTag != "" {
-			updatedLines = append(updatedLines, fmt.Sprintf("  tag: \"%s\"", imageTag))
-		}
-	}
-
-	// write back
-	output := strings.Join(updatedLines, "\n")
-	if err := os.WriteFile(valuesFilePath, []byte(output), 0644); err != nil {
-		return fmt.Errorf("failed to write updated values.yaml: %v", err)
+	if err := os.WriteFile(valuesFilePath, updated, 0644); err != nil { // #nosec G306 G703 -- the values file of the user's own smurf.yaml; it is not secret and an existing file keeps its mode
+		return fmt.Errorf("failed to write updated values.yaml: %w", err)
 	}
 
 	pterm.Success.Printf("✅ Updated values.yaml successfully:\n  repository: %s\n  tag: %s\n", imageRepo, imageTag)
 	return nil
 }
 
-// Helper function to get values file path
+// setValuesImage sets repository and tag of the top-level image and leaves the
+// rest alone. Encoding the parsed document again would drop blank lines and
+// change the indentation, so only the lines concerned are edited. If the result
+// does not mean the same, as with "image: {tag: v1}", the encoded one is used.
+func setValuesImage(data []byte, repo, tag string) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	if doc.Kind == 0 || doc.Content[0].Tag == "!!null" {
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil, errors.New("the values file has no keys at the top level")
+	}
+
+	fields := []valuesField{{"repository", repo, repo, 0}, {"tag", tag, `"` + tag + `"`, yaml.DoubleQuotedStyle}}
+	key, image := mapEntry(root, "image")
+	if key == nil {
+		key, image = &yaml.Node{Kind: yaml.ScalarNode, Value: "image"}, &yaml.Node{Kind: yaml.MappingNode}
+		root.Content = append(root.Content, key, image)
+	}
+	if image.Tag == "!!null" {
+		*image = yaml.Node{Kind: yaml.MappingNode}
+	}
+	if image.Kind != yaml.MappingNode {
+		return nil, errors.New("image must be a mapping with repository and tag")
+	}
+	edited := editImageLines(string(data), key, image, fields)
+
+	for _, f := range fields {
+		k, v := mapEntry(image, f.name)
+		if k == nil {
+			v = &yaml.Node{}
+			image.Content = append(image.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: f.name}, v)
+		}
+		*v = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: f.value, Style: f.style, Anchor: v.Anchor, LineComment: v.LineComment}
+	}
+	var encoded bytes.Buffer
+	enc := yaml.NewEncoder(&encoded)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, err
+	}
+
+	var want, got any
+	if err := yaml.Unmarshal(encoded.Bytes(), &want); err != nil {
+		return nil, err
+	}
+	if yaml.Unmarshal(edited, &got) == nil && reflect.DeepEqual(got, want) {
+		return edited, nil
+	}
+	return encoded.Bytes(), nil
+}
+
+// valuesField is a field of image, with its value as plain text and as YAML.
+type valuesField struct {
+	name, value, yaml string
+	style             yaml.Style
+}
+
+// editImageLines writes the fields into the text of a values file. Key and
+// image are the nodes of the top-level image; a key without a line is new.
+func editImageLines(text string, key, image *yaml.Node, fields []valuesField) []byte {
+	if key.Line == 0 {
+		if text != "" {
+			text = strings.TrimSuffix(text, "\n") + "\n\n"
+		}
+		text += "image:\n"
+		for _, f := range fields {
+			text += "  " + f.name + ": " + f.yaml + "\n"
+		}
+		return []byte(text)
+	}
+
+	column := key.Column + 2
+	if len(image.Content) > 0 {
+		column = image.Content[0].Column
+	}
+	indent := strings.Repeat(" ", column-1)
+
+	lines := strings.Split(text, "\n")
+	var missing []string
+	for _, f := range fields {
+		line := indent + f.name + ": " + f.yaml
+		k, v := mapEntry(image, f.name)
+		if k == nil {
+			missing = append(missing, line)
+			continue
+		}
+		if comment := v.LineComment + k.LineComment; comment != "" {
+			line += " " + comment
+		}
+		lines[k.Line-1] = line
+	}
+	return []byte(strings.Join(slices.Insert(lines, key.Line, missing...), "\n"))
+}
+
+// mapEntry returns the key and value nodes of name, or nil when there is none.
+func mapEntry(mapping *yaml.Node, name string) (key, value *yaml.Node) {
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].Value == name {
+			return mapping.Content[i], mapping.Content[i+1]
+		}
+	}
+	return nil, nil
+}
+
+// getValuesFilePath finds selm.fileName, or the values.yaml of the chart.
 func getValuesFilePath(selmConfig configs.SelmConfig, chartPath string) (string, error) {
-	// If fileName is provided in config, use it
-	if selmConfig.FileName != "" {
-		// Check if it's an absolute path
-		if filepath.IsAbs(selmConfig.FileName) {
-			if _, err := os.Stat(selmConfig.FileName); err == nil {
-				return selmConfig.FileName, nil
-			}
-		}
-
-		// If it's relative, check if it exists relative to current directory
-		if _, err := os.Stat(selmConfig.FileName); err == nil {
-			return selmConfig.FileName, nil
-		}
-
-		// If not found, try relative to chart path
-		chartDir := filepath.Dir(chartPath)
-		potentialPath := filepath.Join(chartDir, selmConfig.FileName)
-		if _, err := os.Stat(potentialPath); err == nil {
-			return potentialPath, nil
-		}
-
-		// Try the path as is (might be relative to current working directory)
-		return selmConfig.FileName, nil
+	name := selmConfig.FileName
+	var candidates []string
+	if name == "" {
+		name = "values.yaml"
+	} else {
+		candidates = append(candidates, name)
 	}
-
-	// Default values.yaml in chart directory
-	chartDir := filepath.Dir(chartPath)
-	defaultValuesPath := filepath.Join(chartDir, "values.yaml")
-	if _, err := os.Stat(defaultValuesPath); err == nil {
-		return defaultValuesPath, nil
+	if !filepath.IsAbs(name) {
+		candidates = append(candidates, filepath.Join(chartPath, name), filepath.Join(filepath.Dir(chartPath), name))
 	}
-
-	// If chart is a directory, look for values.yaml inside it
-	if info, err := os.Stat(chartPath); err == nil && info.IsDir() {
-		defaultValuesPath := filepath.Join(chartPath, "values.yaml")
-		if _, err := os.Stat(defaultValuesPath); err == nil {
-			return defaultValuesPath, nil
+	for _, path := range candidates {
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
 		}
 	}
-
-	return "", fmt.Errorf("could not find values.yaml file. Please specify fileName in config")
+	return "", fmt.Errorf("could not find the values file, looked for %s: set selm.fileName in %s", strings.Join(candidates, ", "), configs.FileName)
 }

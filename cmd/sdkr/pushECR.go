@@ -2,7 +2,6 @@ package sdkr
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
@@ -45,17 +44,13 @@ var pushEcrCmd = &cobra.Command{
 			return errors.New("invalid image reference: missing account ID, region, or repository name")
 		}
 
-		ecrImage := fmt.Sprintf("%s.dkr.ecr.%s.amazonaws.com/%s:%s",
-			accountID, ecrRegionName, ecrRepositoryName, ecrImageTag,
-		)
-
 		pterm.Info.Println("Pushing image to AWS ECR...")
 
-		if err := docker.PushImageToECR(ecrImage, ecrRegionName, ecrRepositoryName, useAI); err != nil {
+		if err := docker.PushImageToECR(docker.PushOptions{ImageName: imageRef}, ecrRegionName, ecrRepositoryName, useAI); err != nil {
 			pterm.Error.Println("Failed to push image to ECR:", err)
 			return err
 		}
-		pterm.Success.Println("Successfully pushed image to ECR:", ecrImage)
+		pterm.Success.Println("Successfully pushed image to ECR:", imageRef)
 
 		if configs.DeleteAfterPush {
 			pterm.Info.Printf("Deleting local image %s...\n", imageRef)

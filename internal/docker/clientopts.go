@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -116,8 +117,17 @@ func clientOpts() []client.Opt {
 		client.FromEnv,
 		client.WithAPIVersionNegotiation(),
 	}
-	if host := resolveDockerHost(); host != "" {
+	host := resolveDockerHost()
+	if host != "" {
 		opts = append(opts, client.WithHost(host))
+	}
+	// Only the variable is strict. A currentContext in config.json without its
+	// metadata is normal in a container that mounts just that file.
+	name := os.Getenv("DOCKER_CONTEXT")
+	if host == "" && name != "" && name != "default" && os.Getenv("DOCKER_HOST") == "" {
+		opts = append(opts, func(*client.Client) error {
+			return fmt.Errorf("DOCKER_CONTEXT is %q, but there is no such Docker context: run \"docker context ls\" to see the names", name)
+		})
 	}
 	return opts
 }

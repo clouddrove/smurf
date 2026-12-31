@@ -48,13 +48,15 @@ func NormalizeAcrLocalImage(imageRef string) (localImage, repository, tag string
 }
 
 // AcrImageReferences returns the local Docker source and remote ACR target for tagging.
+// The source is the image as named by the caller: "registry.azurecr.io/my-app:v1" and
+// "my-app:v1" can be two different local images.
 func AcrImageReferences(imageName, loginServer string) (localSource, remoteImage string, err error) {
-	localSource, repository, tag, err := NormalizeAcrLocalImage(imageName)
+	repository, tag, err := ParseImage(imageName)
 	if err != nil {
 		return "", "", err
 	}
-	remoteImage = fmt.Sprintf("%s/%s:%s", loginServer, repository, tag)
-	return localSource, remoteImage, nil
+	remoteImage = fmt.Sprintf("%s/%s:%s", loginServer, StripAcrRegistryHost(repository), tag)
+	return fmt.Sprintf("%s:%s", repository, tag), remoteImage, nil
 }
 
 // ParseCLIBuildArgs parses SDKR --build-arg flags and returns a user-facing error on failure.

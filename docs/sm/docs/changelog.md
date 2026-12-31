@@ -24,6 +24,11 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - Images are built with BuildKit when buildx is installed. Use `--buildkit=false` for the classic builder
 - `stf plan` and `stf drift` reject extra arguments together with `--dir`
 - Terraform logs show the names of variables, not their values
+- `sdkr push hub` and `deploy` with `dockerHub: true` refuse images on GHCR, ACR, ECR and Google registries, because those would receive your Docker Hub credentials
+- `sdkr push az` pushes the local image with exactly the name you give
+- The Docker image passes three or more arguments on unchanged, so options packed into one of them, such as `sdkr build "app:v1 --no-cache"`, must be separate arguments
+- `stf init --migrate-state` needs `--force-copy` when there is no terminal, and cannot be combined with `--reconfigure`
+- `stf state-rm` stops when it cannot save a backup. Use `--backup=false` to go on without one
 
 ### Fixed
 
@@ -39,6 +44,20 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - With BuildKit, the build timeout, labels and a Dockerfile inside `--context` work
 - A failed plan no longer repeats variable values in its JSON error
 - `stf output` prints lists and maps correctly
+- **Important:** `deploy` with ECR could push an older local image instead of the one it had just built
+- **Important:** ECR pushes went to the account of the AWS credentials, even when the image name had another one. They stop now
+- **Important:** `stf init --migrate-state` and `--force-copy` did not migrate the state
+- **Important:** `stf show` printed sensitive values. They are hidden now, except with `--json`
+- The Docker image printed all arguments, including secrets, and split values that contain spaces
+- `deploy` changes only the top-level `image` in the values file, and prefers the `values.yaml` inside the chart
+- `deploy --timeout` covers ECR and Google registries, and `deploy` warns when several registries are enabled
+- `sdkr push` with an unknown target, `sdkr scan` with an empty `--fail-on` and an unknown `DOCKER_CONTEXT` are errors
+- `sdkr push gcp` expands short names, and `--delete` removes the image that was pushed
+- `sdkr provision-gcp` works without an image argument or `--context`
+- `stf state-rm` and `stf fmt` exit 1 when something failed, and `stf fmt` skips hidden directories such as `.terraform`
+- `stf state-pull`, `state-push` and `state-rm` use the `terraform` in your `PATH` and your environment, and `state-pull > file` holds only the state
+- `--lock=false` works for `stf refresh`, `apply` and `destroy`, and `stf refresh` works with an empty state
+- `stf init --from-module` keeps the backend options
 
 ## v1.4.0 (2026-12-30)
 

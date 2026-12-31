@@ -538,10 +538,21 @@ func extractServerAddress(imageName string) string {
 }
 
 // PushImageToGCR pushes image to Google Container Registry/Artifact Registry
-func PushImageToGCR(projectID, imageNameWithTag string, useAI bool) error {
+func PushImageToGCR(opts PushOptions, useAI bool) error {
 	logger := NewColorfulLogger()
 	authProvider := NewAuthProvider()
-	ctx := context.Background()
+	targetImage := opts.ImageName
+
+	host, err := RegistryHost(targetImage)
+	if err != nil {
+		return err
+	}
+	if !isGoogleRegistry(host) {
+		return fmt.Errorf("%s would go to %s, which is not a Google registry, so the Google credentials were not sent there", targetImage, host)
+	}
+
+	ctx, cancel := timeoutContext(opts.Timeout)
+	defer cancel()
 
 	logger.logStep("Starting image push to Google Container Registry/Artifact Registry")
 
@@ -552,8 +563,6 @@ func PushImageToGCR(projectID, imageNameWithTag string, useAI bool) error {
 		return fmt.Errorf("%sdocker client creation failed%s: %w", colorRed, colorReset, err)
 	}
 
-	// Use the image reference exactly as provided - DO NOT MODIFY IT
-	targetImage := imageNameWithTag
 	logger.logStep(fmt.Sprintf("Pushing image: %s", targetImage))
 
 	// Determine server address for authentication

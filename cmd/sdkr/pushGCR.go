@@ -3,7 +3,7 @@ package sdkr
 import (
 	"errors"
 	"os"
-	"strings"
+	"slices"
 
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
@@ -60,6 +60,11 @@ Supports:
 			}
 		}
 
+		image, err := NewImageRegistry(configs.ProjectID, false, false).ParseImageReference(imageRef)
+		if err != nil {
+			return err
+		}
+
 		// Verify authentication before proceeding
 		pterm.Info.Println("Verifying Google Cloud authentication...")
 		if err := docker.VerifyGCloudAuth(); err != nil {
@@ -67,43 +72,7 @@ Supports:
 			return err
 		}
 
-		// Determine registry type for better messaging
-		registryType := "Google Container Registry"
-		if strings.Contains(imageRef, ".pkg.dev") {
-			registryType = "Artifact Registry"
-		} else if !strings.Contains(imageRef, "gcr.io") && configs.ProjectID != "" {
-			// If it's a short name and we have project ID, we'll use Artifact Registry
-			registryType = "Artifact Registry"
-		}
-
-		pterm.Info.Printf("Pushing image to %s...\n", registryType)
-
-		// Pass the full image reference to PushImageToGCR
-		if err := docker.PushImageToGCR(configs.ProjectID, imageRef, useAI); err != nil {
-			pterm.Error.Printf("Failed to push image to %s: %v\n", registryType, err)
-			return err
-		}
-
-		// Construct a success message after the push is successful
-		pterm.Success.Printf("Successfully pushed image to %s: %s\n", registryType, imageRef)
-
-		if configs.DeleteAfterPush {
-			// Extract base image name for deletion
-			baseName := imageRef
-			if parts := strings.Split(imageRef, ":"); len(parts) > 0 {
-				baseName = parts[0]
-			}
-
-			pterm.Info.Printf("Deleting local image %s...\n", baseName)
-			if err := docker.RemoveImage(baseName, useAI); err != nil {
-				pterm.Warning.Printf("Failed to delete local image %s: %v\n", baseName, err)
-				// Don't return error here, as the push was successful
-			} else {
-				pterm.Success.Println("Successfully deleted local image:", baseName)
-			}
-		}
-
-		return nil
+		return pushToGoogle(image)
 	},
 	Example: `  # Push to Artifact Registry with full image name
   smurf sdkr push gcp us-central1-docker.pkg.dev/my-project/my-repo/myapp:v1
@@ -116,6 +85,35 @@ Supports:
 
   # Push and delete local image
   smurf sdkr push gcp myapp:v1 --project-id my-project --delete`,
+}
+
+// pushToGoogle pushes a local image, giving it its full name first when it was
+// named without a registry.
+func pushToGoogle(image *ImageReference) error {
+	local := image.LocalName + ":" + image.LocalTag
+	if local != image.FullPath {
+		if err := docker.TagImage(docker.TagOptions{Source: local, Target: image.FullPath}, useAI); err != nil {
+			return err
+		}
+	}
+
+	pterm.Info.Printf("Pushing image to %s...\n", image.RegistryType)
+	if err := docker.PushImageToGCR(docker.PushOptions{ImageName: image.FullPath}, useAI); err != nil {
+		pterm.Error.Printf("Failed to push image to %s: %v\n", image.RegistryType, err)
+		return err
+	}
+	pterm.Success.Printf("Successfully pushed image to %s: %s\n", image.RegistryType, image.FullPath)
+
+	if !configs.DeleteAfterPush {
+		return nil
+	}
+	for _, ref := range slices.Compact([]string{local, image.FullPath}) {
+		// The push was successful, so this is not an error.
+		if err := docker.RemoveImage(ref, useAI); err != nil {
+			pterm.Warning.Printf("Failed to delete local image %s: %v\n", ref, err)
+		}
+	}
+	return nil
 }
 
 func init() {

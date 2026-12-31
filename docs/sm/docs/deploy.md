@@ -16,13 +16,13 @@ smurf deploy [flags]
 
 | Flag | Description |
 |------|-------------|
-| `--timeout` | Timeout in seconds for the push and Helm operations (default `600`) |
+| `--timeout` | Timeout in seconds for the push, to any registry, and for the Helm operations (default `600`) |
 
 ## Prerequisites
 
 - A valid `smurf.yaml` in the current directory (create one with `smurf init`)
 - `imageName` set under `sdkr`
-- At least one registry flag enabled (`awsECR`, `dockerHub`, `ghcrRepo`, or `gcpRepo`)
+- One registry flag enabled (`awsECR`, `dockerHub`, `ghcrRepo`, or `gcpRepo`)
 - For Helm deployment: `deployHelm: true` with `releaseName` and `chartName` set
 
 ## Workflow
@@ -85,12 +85,26 @@ smurf deploy
 
 If no registry flag is set, Smurf skips the push step and logs a warning.
 
+If more than one is `true`, `smurf deploy` prints a warning and uses the first one in the order above. An environment keeps the flags of the base section, so turn the base one off when it uses another registry:
+
+```yaml
+sdkr:
+  dockerHub: true
+  imageName: "myorg/my-app:dev"
+environments:
+  prod:
+    sdkr:
+      dockerHub: false
+      awsECR: true
+      imageName: "123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+```
+
 ## Helm integration
 
 When `deployHelm: true`:
 
-1. Smurf locates the values file (`fileName` or `values.yaml` in the chart directory)
-2. Updates `image.repository` and `image.tag` with the pushed image details
+1. Smurf locates the values file. `fileName` is looked up in the current directory, then inside the chart directory, then beside it. Without `fileName`, it uses the `values.yaml` inside the chart, or else the one beside it
+2. Updates `repository` and `tag` of the top-level `image` with the pushed image details. Other `image` blocks, such as those of sidecars, and comments stay as they are
 3. Runs `helm install` if the release does not exist, otherwise `helm upgrade`
 
 ## GitHub Actions example

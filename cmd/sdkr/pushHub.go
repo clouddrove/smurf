@@ -44,6 +44,10 @@ Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker H
 			imageRef = data.Sdkr.ImageName
 		}
 
+		if err := docker.CheckHubImage(imageRef); err != nil {
+			return err
+		}
+
 		if os.Getenv("DOCKER_USERNAME") == "" && os.Getenv("DOCKER_PASSWORD") == "" {
 			data, err := configs.LoadConfig(configs.FileName)
 			if err != nil {

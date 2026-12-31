@@ -12,6 +12,10 @@ import (
 // It authenticates with Docker Hub, tags the image, and pushes it to the registry.
 // It displays a spinner with progress updates and prints the push response messages.
 func PushImage(opts PushOptions, useAI bool) error {
+	if err := CheckHubImage(opts.ImageName); err != nil {
+		return err
+	}
+
 	cli, ctx, cancel, err := initDockerClient(opts.Timeout)
 	if err != nil {
 		ai.AIExplainError(useAI, err.Error())

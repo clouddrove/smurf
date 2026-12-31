@@ -1,12 +1,9 @@
 package docker
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -14,9 +11,8 @@ import (
 	"github.com/aws/aws-sdk-go/aws/awserr"
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/ecr"
-	"github.com/clouddrove/smurf/configs"
+	"github.com/aws/aws-sdk-go/service/ecr/ecriface"
 	"github.com/clouddrove/smurf/internal/ai"
-	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/registry"
 	"github.com/docker/docker/client"
 )
@@ -49,20 +45,6 @@ func (l *ECRLogger) logSuccess(message string) {
 		colorReset)
 }
 
-func (l *ECRLogger) logLayerPushed(layerID string) {
-	shortID := layerID
-	if len(shortID) > 12 {
-		shortID = shortID[:12]
-	}
-	fmt.Printf("%s[%s] %s %s%s pushed%s\n",
-		colorYellow,
-		time.Since(l.startTime).Round(time.Millisecond),
-		"⬆",
-		colorCyan,
-		shortID+"...",
-		colorReset)
-}
-
 func (l *ECRLogger) logError(message string, err error) {
 	fmt.Printf("%s[%s] %s %s%s: %v%s\n",
 		colorRed,
@@ -74,166 +56,103 @@ func (l *ECRLogger) logError(message string, err error) {
 		colorReset)
 }
 
-func PushImageToECR(imageName, region, repositoryName string, useAI bool) error {
+// PushImageToECR pushes an image to the ECR registry in its name, and creates
+// the repository if it does not exist yet.
+func PushImageToECR(opts PushOptions, region, repositoryName string, useAI bool) error {
 	logger := NewECRLogger()
-	ctx := context.Background()
-
 	logger.logStep("Starting image push to ECR")
 
-	// AWS Session
-	sess, err := session.NewSession(&aws.Config{
-		Region: aws.String(region),
-	})
+	ctx, cancel := timeoutContext(opts.Timeout)
+	defer cancel()
+
+	sess, err := session.NewSession(&aws.Config{Region: aws.String(region)})
 	if err != nil {
-		logger.logError("Failed to create AWS session", err)
+		err = fmt.Errorf("failed to create AWS session: %w", err)
+	} else {
+		err = pushToECR(ctx, logger, ecr.New(sess), opts.ImageName, repositoryName)
+	}
+	if err != nil {
+		logger.logError("Push to ECR failed", err)
 		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to create AWS session: %w", err)
-	}
-
-	ecrClient := ecr.New(sess)
-
-	// Check if repository exists
-	describeRepositoriesInput := &ecr.DescribeRepositoriesInput{
-		RepositoryNames: []*string{aws.String(repositoryName)},
-	}
-	_, err = ecrClient.DescribeRepositories(describeRepositoriesInput)
-	if err != nil {
-		if aerr, ok := err.(awserr.Error); ok && aerr.Code() == ecr.ErrCodeRepositoryNotFoundException {
-			// Create repository if it doesn't exist
-			createRepositoryInput := &ecr.CreateRepositoryInput{
-				RepositoryName: aws.String(repositoryName),
-			}
-			_, err = ecrClient.CreateRepository(createRepositoryInput)
-			if err != nil {
-				logger.logError("Failed to create ECR repository", err)
-				ai.AIExplainError(useAI, err.Error())
-				return fmt.Errorf("failed to create ECR repository: %w", err)
-			}
-			logger.logSuccess(fmt.Sprintf("Created ECR repository: %s%s%s", colorCyan, repositoryName, colorReset))
-		} else {
-			logger.logError("Failed to describe ECR repositories", err)
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("failed to describe ECR repositories: %w", err)
-		}
-	}
-
-	// Get ECR auth token
-	authTokenOutput, err := ecrClient.GetAuthorizationToken(&ecr.GetAuthorizationTokenInput{})
-	if err != nil {
-		logger.logError("Failed to get ECR authorization token", err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to get ECR authorization token: %w", err)
-	}
-	if len(authTokenOutput.AuthorizationData) == 0 {
-		logger.logError("No authorization data received from ECR", nil)
-		return fmt.Errorf("no authorization data received from ECR")
-	}
-
-	authData := authTokenOutput.AuthorizationData[0]
-	authToken, err := base64.StdEncoding.DecodeString(*authData.AuthorizationToken)
-	if err != nil {
-		logger.logError("Failed to decode authorization token", err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to decode authorization token: %w", err)
-	}
-
-	username, password, err := splitECRCredentials(string(authToken))
-	if err != nil {
-		logger.logError("Invalid authorization token format", nil)
 		return err
 	}
 
-	ecrURL := ecrRegistryHost(*authData.ProxyEndpoint)
-
-	// Docker client
-	cli, err := client.NewClientWithOpts(clientOpts()...)
-	if err != nil {
-		logger.logError("Failed to create Docker client", err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to create Docker client: %w", err)
-	}
-
-	// Docker auth
-	authConfig := registry.AuthConfig{
-		Username:      username,
-		Password:      password,
-		ServerAddress: *authData.ProxyEndpoint,
-	}
-	encodedJSON, err := json.Marshal(authConfig)
-	if err != nil {
-		logger.logError("Failed to encode auth config", err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to encode auth config: %w", err)
-	}
-	authStr := base64.URLEncoding.EncodeToString(encodedJSON)
-
-	// Tag image
-	_, tag, _ := configs.ParseImage(imageName)
-	ecrImage := ecrImageRef(ecrURL, repositoryName, tag)
-	if err := cli.ImageTag(ctx, imageName, ecrImage); err != nil {
-		logger.logError("Failed to tag image", err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to tag image: %w", err)
-	}
-	logger.logSuccess(fmt.Sprintf("Tagged image: %s%s%s", colorCyan, ecrImage, colorReset))
-
-	// Push image
-	pushResponse, err := cli.ImagePush(ctx, ecrImage, image.PushOptions{
-		RegistryAuth: authStr,
-	})
-	if err != nil {
-		logger.logError("Failed to push image to ECR", err)
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to push image to ECR: %w", err)
-	}
-	defer pushResponse.Close()
-
-	logger.logStep("Starting image push")
-	var stream bytes.Buffer
-	decoder := json.NewDecoder(io.TeeReader(pushResponse, &stream))
-	var lastError error
-
-	for {
-		var message map[string]interface{}
-		if err := decoder.Decode(&message); err != nil {
-			if err == io.EOF {
-				break
-			}
-			logger.logError("Error decoding JSON message from push", err)
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("error decoding JSON message from push: %w", err)
-		}
-
-		if errorDetail, ok := message["errorDetail"].(map[string]interface{}); ok {
-			lastError = fmt.Errorf("error pushing image: %v", errorDetail["message"])
-			logger.logError("Push failed", lastError)
-			return lastError
-		}
-
-		// Only log when a layer is fully pushed
-		if status, ok := message["status"].(string); ok && status == "Pushed" {
-			if id, ok := message["id"].(string); ok {
-				logger.logLayerPushed(id)
-			}
-		}
-	}
-
-	if lastError == nil {
-		logger.logSuccess("Image successfully pushed to ECR")
-		link := fmt.Sprintf("https://%s.console.aws.amazon.com/ecr/repositories/%s", region, repositoryName)
-		logger.logSuccess(fmt.Sprintf("View in console: %s%s%s", colorCyan, link, colorReset))
-		logger.logSuccess(fmt.Sprintf("Image reference: %s%s%s", colorCyan, ecrImage, colorReset))
-		publishDigest(ecrImage, stream.Bytes())
-	}
-
+	link := fmt.Sprintf("https://%s.console.aws.amazon.com/ecr/repositories/%s", region, repositoryName)
+	logger.logSuccess(fmt.Sprintf("View in console: %s%s%s", colorCyan, link, colorReset))
 	return nil
 }
 
-// The three steps below decide which registry the image is pushed to and under
-// what credentials. They were inlined in PushImageToECR, which cannot run
-// without AWS, so the parts of this file that decide where an image ends up
-// were the only ones with no test at all. Getting any of them wrong pushes to
-// the wrong place or fails to authenticate, and both are quiet failures.
+func pushToECR(ctx context.Context, logger *ECRLogger, ecrClient ecriface.ECRAPI, imageName, repositoryName string) error {
+	auth, err := ecrAuth(ctx, ecrClient)
+	if err != nil {
+		return err
+	}
+	// The credentials decide which account AWS answers for. Compare before
+	// anything is created there.
+	if host, own := extractServerAddress(imageName), ecrRegistryHost(auth.ServerAddress); host != own {
+		return fmt.Errorf("the image is for registry %s, but the AWS credentials are for %s: use credentials for the account in the image name, or change the image name", host, own)
+	}
+	if err := ensureECRRepository(ctx, logger, ecrClient, repositoryName); err != nil {
+		return err
+	}
+
+	cli, err := client.NewClientWithOpts(clientOpts()...)
+	if err != nil {
+		return fmt.Errorf("failed to create Docker client: %w", err)
+	}
+	defer func() { _ = cli.Close() }()
+
+	authStr, err := encodeAuthToBase64(auth)
+	if err != nil {
+		return fmt.Errorf("failed to encode auth config: %w", err)
+	}
+	return pushImage(cli, ctx, imageName, authStr)
+}
+
+// ensureECRRepository creates the repository if it does not exist.
+func ensureECRRepository(ctx context.Context, logger *ECRLogger, ecrClient ecriface.ECRAPI, name string) error {
+	_, err := ecrClient.DescribeRepositoriesWithContext(ctx, &ecr.DescribeRepositoriesInput{
+		RepositoryNames: []*string{aws.String(name)},
+	})
+	if err == nil {
+		return nil
+	}
+	if aerr, ok := err.(awserr.Error); !ok || aerr.Code() != ecr.ErrCodeRepositoryNotFoundException {
+		return fmt.Errorf("failed to describe ECR repositories: %w", err)
+	}
+	if _, err := ecrClient.CreateRepositoryWithContext(ctx, &ecr.CreateRepositoryInput{
+		RepositoryName: aws.String(name),
+	}); err != nil {
+		return fmt.Errorf("failed to create ECR repository: %w", err)
+	}
+	logger.logSuccess(fmt.Sprintf("Created ECR repository: %s%s%s", colorCyan, name, colorReset))
+	return nil
+}
+
+// ecrAuth returns the login for the registry of the AWS credentials in use.
+func ecrAuth(ctx context.Context, ecrClient ecriface.ECRAPI) (registry.AuthConfig, error) {
+	out, err := ecrClient.GetAuthorizationTokenWithContext(ctx, &ecr.GetAuthorizationTokenInput{})
+	if err != nil {
+		return registry.AuthConfig{}, fmt.Errorf("failed to get ECR authorization token: %w", err)
+	}
+	if len(out.AuthorizationData) == 0 {
+		return registry.AuthConfig{}, fmt.Errorf("no authorization data received from ECR")
+	}
+	data := out.AuthorizationData[0]
+	token, err := base64.StdEncoding.DecodeString(aws.StringValue(data.AuthorizationToken))
+	if err != nil {
+		return registry.AuthConfig{}, fmt.Errorf("failed to decode authorization token: %w", err)
+	}
+	username, password, err := splitECRCredentials(string(token))
+	if err != nil {
+		return registry.AuthConfig{}, err
+	}
+	return registry.AuthConfig{
+		Username:      username,
+		Password:      password,
+		ServerAddress: aws.StringValue(data.ProxyEndpoint),
+	}, nil
+}
 
 // splitECRCredentials splits the decoded ECR authorization token, which AWS
 // returns as "user:password".
@@ -256,13 +175,4 @@ func ecrRegistryHost(proxyEndpoint string) string {
 	host := strings.TrimPrefix(proxyEndpoint, "https://")
 	host = strings.TrimPrefix(host, "http://")
 	return strings.TrimSuffix(host, "/")
-}
-
-// ecrImageRef builds the fully qualified reference an image is tagged with
-// before being pushed.
-func ecrImageRef(registryHost, repositoryName, tag string) string {
-	if tag == "" {
-		tag = "latest"
-	}
-	return fmt.Sprintf("%s/%s:%s", registryHost, repositoryName, tag)
 }

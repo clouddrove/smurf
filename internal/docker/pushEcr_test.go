@@ -2,7 +2,7 @@ package docker
 
 import "testing"
 
-// These three functions decide which registry an image is pushed to and under
+// These two functions decide which registry an image is pushed to and under
 // what credentials. They were inlined in PushImageToECR, which cannot run
 // without AWS, so nothing exercised them. Both failure modes are quiet: the
 // wrong host pushes to the wrong registry, and a truncated password reads as a
@@ -72,52 +72,5 @@ func TestECRRegistryHost(t *testing.T) {
 		if got := ecrRegistryHost(in); got != want {
 			t.Errorf("ecrRegistryHost(%q) = %q, want %q", in, got, want)
 		}
-	}
-}
-
-func TestECRImageRef(t *testing.T) {
-	got := ecrImageRef("123456789012.dkr.ecr.us-east-1.amazonaws.com", "my-app", "v1.2.3")
-	want := "123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.2.3"
-	if got != want {
-		t.Errorf("ecrImageRef() = %q, want %q", got, want)
-	}
-}
-
-// configs.ParseImage returns an empty tag for an untagged image. Without a
-// default the reference would end in a bare colon, which the daemon rejects
-// with a message that says nothing about the missing tag.
-func TestECRImageRef_EmptyTagBecomesLatest(t *testing.T) {
-	got := ecrImageRef("registry.example.com", "my-app", "")
-	want := "registry.example.com/my-app:latest"
-	if got != want {
-		t.Errorf("ecrImageRef() with no tag = %q, want %q", got, want)
-	}
-}
-
-// The whole point is the round trip: what AWS hands back must produce the
-// reference the image is actually pushed to.
-func TestECRPushTarget_EndToEnd(t *testing.T) {
-	const (
-		proxyEndpoint = "https://123456789012.dkr.ecr.ap-south-1.amazonaws.com"
-		// Not a credential: a fabricated token shaped like what ECR returns,
-		// chosen so its password half contains a colon.
-		decodedToken = "AWS:eyJwYXlsb2FkIjoiYWJj:ZGVm" // #nosec G101
-	)
-
-	user, pass, err := splitECRCredentials(decodedToken)
-	if err != nil {
-		t.Fatalf("credential split failed: %v", err)
-	}
-	ref := ecrImageRef(ecrRegistryHost(proxyEndpoint), "team/api", "2026.09.1")
-
-	if user != "AWS" {
-		t.Errorf("username = %q", user)
-	}
-	if pass != "eyJwYXlsb2FkIjoiYWJj:ZGVm" { // #nosec G101 -- fabricated fixture, not a credential
-		t.Errorf("password = %q, want the colon preserved", pass)
-	}
-	want := "123456789012.dkr.ecr.ap-south-1.amazonaws.com/team/api:2026.09.1"
-	if ref != want {
-		t.Errorf("push target = %q, want %q", ref, want)
 	}
 }
