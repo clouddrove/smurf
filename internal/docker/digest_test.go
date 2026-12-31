@@ -26,6 +26,9 @@ func TestPublishDigest(t *testing.T) {
 		if want := "digest=" + digest + "\nimage=" + repo + "@" + digest + "\n"; string(got) != want {
 			t.Errorf("%s: got %q, want %q", ref, got, want)
 		}
+		if got := PushedDigest(ref); got != digest {
+			t.Errorf("PushedDigest(%s) = %q", ref, got)
+		}
 	}
 }
 
