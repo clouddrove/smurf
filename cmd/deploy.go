@@ -234,6 +234,13 @@ func runDeploy() (*deployReport, error) {
 		return report, err
 	}
 
+	if imageRepo != "" && cfg.Selm.ImageDigest {
+		digest := docker.PushedDigest(imageRepo + ":" + imageTag)
+		if digest == "" {
+			return report, fmt.Errorf("selm.imageDigest is set, but the registry did not return the digest of %s:%s", imageRepo, imageTag)
+		}
+		imageTag += "@" + digest
+	}
 	if imageRepo != "" {
 		report.Image = imageRepo + ":" + imageTag
 	}
@@ -309,6 +316,8 @@ func handleECRPush(cfg *configs.Config, timeout time.Duration) (string, string, 
 	if err != nil {
 		return "", "", err
 	}
+
+	image = repo + ":" + tag // the tag may have been left out
 
 	// Built under its full name, because that is the image the push reads.
 	pterm.Info.Printf("🔧 Building image %s\n", image)
