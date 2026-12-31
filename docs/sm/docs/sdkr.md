@@ -216,6 +216,8 @@ Smurf compares the names of images. If your cluster pulls through a mirror with 
 | Azure ACR, Harbor, GitLab and others | a `docker login` that may delete. A self-hosted registry must have deletion enabled |
 | Docker Hub, Google | not supported. Docker Hub has no way to do it, and Artifact Registry has cleanup policies |
 
+GitHub does not delete a public image with more than 5000 downloads. Such an image is listed as kept, with the reason, and the others are still removed.
+
 With `-o json`, `data` holds the lists `remove` and `keep`, and `deleted` says whether it was done. The credentials need read access to pods, Deployments, ReplicaSets, StatefulSets, DaemonSets, Jobs and CronJobs in all namespaces.
 
 ## Provision commands

@@ -24,22 +24,28 @@ type githubPackages struct {
 func ghcrRemover(api, token, repository string) remover {
 	g := githubPackages{api: api, token: token, client: &http.Client{Timeout: 30 * time.Second}}
 	owner, name, _ := strings.Cut(repository, "/")
-	return func(ctx context.Context, digests []string) error {
+	return func(ctx context.Context, digests []string) (map[string]string, error) {
 		base, ids, err := g.versions(ctx, url.PathEscape(owner), url.PathEscape(name))
 		if err != nil {
-			return fmt.Errorf("cannot list the package versions, the token needs read:packages and delete:packages: %w", err)
+			return nil, fmt.Errorf("cannot list the package versions, the token needs read:packages and delete:packages: %w", err)
 		}
 		var errs []error
+		refused := map[string]string{}
 		for _, d := range digests {
 			id, ok := ids[d]
 			if !ok {
 				continue
 			}
-			if status, err := g.call(ctx, http.MethodDelete, base+"/"+strconv.FormatInt(id, 10), nil); err != nil && status != http.StatusNotFound {
+			status, err := g.call(ctx, http.MethodDelete, base+"/"+strconv.FormatInt(id, 10), nil)
+			switch {
+			case err == nil || status == http.StatusNotFound:
+			case status == http.StatusBadRequest && strings.Contains(err.Error(), "downloads cannot be deleted"):
+				refused[d] = "too many downloads, GitHub does not delete it"
+			default:
 				errs = append(errs, fmt.Errorf("%s: %w", d, err))
 			}
 		}
-		return errors.Join(errs...)
+		return refused, errors.Join(errs...)
 	}
 }
 
