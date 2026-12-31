@@ -17,6 +17,9 @@ type PlanOptions struct {
 	Vars, VarFiles, Targets []string
 	Dir, State, Out         string
 	Destroy, NoRefresh      bool
+	// ChangedSince skips the directories that do not differ from this Git
+	// commit. Only PlanDirs reads it.
+	ChangedSince string
 }
 
 // PlanReport describes a plan without any attribute values. Values can hold

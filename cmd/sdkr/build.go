@@ -5,15 +5,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/clouddrove/smurf/configs"
+	"github.com/clouddrove/smurf/internal/changes"
+	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/clouddrove/smurf/internal/docker"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
 
 var useAI bool
+
+// buildChangedSince backs the --changed-since flag.
+var buildChangedSince string
 
 // buildCmd defines the "build" subcommand for creating Docker images.
 // It reads image details from either command-line arguments or a config file,
@@ -81,6 +87,18 @@ var buildCmd = &cobra.Command{
 			return fmt.Errorf("dockerfile not found at %v", configs.DockerfilePath)
 		}
 
+		if cmd.Flags().Changed("changed-since") {
+			unchanged, err := changes.Unchanged(cmd.Context(), buildChangedSince, configs.ContextDir, configs.DockerfilePath)
+			if err != nil {
+				return err
+			}
+			ci.Output("skipped", strconv.FormatBool(unchanged))
+			if unchanged {
+				pterm.Info.Printfln("Nothing changed in %s since %s, so the image was not built.", configs.ContextDir, buildChangedSince)
+				return nil
+			}
+		}
+
 		cache, err := configs.BuildCacheRef()
 		if err != nil {
 			return err
@@ -109,6 +127,7 @@ var buildCmd = &cobra.Command{
 smurf sdkr build my-image:v1
 smurf sdkr build my-image:v1 --file Dockerfile --context ./build-context --no-cache --build-arg key1=value1,key2=value2 --target my-target --platform linux/amd64 --timeout 400
 smurf sdkr build my-image:v1 --cache ghcr.io/my-org/my-image:buildcache
+smurf sdkr build my-image:v1 --context services/api --changed-since origin/main
 smurf sdkr build
 # In the last example, it will read "image:v1" from config and use the parsed image name and tag
 `,
@@ -123,6 +142,7 @@ func init() {
 	buildCmd.Flags().StringVar(&configs.Platform, "platform", "", "Set the platform for the build (e.g., linux/amd64, linux/arm64)")
 	buildCmd.Flags().IntVar(&configs.BuildTimeout, "timeout", 0, "Set the build timeout in seconds (0 means no timeout)")
 	buildCmd.Flags().BoolVar(&configs.BuildKit, "buildkit", true, "Build with BuildKit. Without this flag it is used when buildx is installed; pass --buildkit=false for the classic builder")
+	buildCmd.Flags().StringVar(&buildChangedSince, "changed-since", "", "Do not build when nothing in the context changed since this Git branch, tag or commit. The step output \"skipped\" says which it was")
 	addCacheFlag(buildCmd)
 	buildCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 

@@ -167,6 +167,7 @@ Easily manage Terraform workflows:
 ### 🚀 `smurf deploy` command
 Reads `smurf.yaml`, builds the Docker image, pushes it to whichever registry is enabled, and (if `selm.deployHelm` is true) installs or upgrades the Helm release.
 - `deploy` → runs (`build` ➝ `push` ➝ Helm install/upgrade), controlled by `--timeout` (seconds, default `600`)
+- `--changed-since origin/main` skips services that did not change. `sdkr build` and `stf plan` have it too: see [Run only what changed](docs/sm/docs/ci.md#run-only-what-changed)
 
 ---
 

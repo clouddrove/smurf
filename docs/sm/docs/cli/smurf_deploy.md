@@ -25,6 +25,9 @@ smurf deploy [flags]
   # Use the "prod" environment of smurf.yaml
   smurf deploy --env prod
 
+  # In a repository with several services, skip those that did not change
+  smurf deploy --changed-since HEAD~1
+
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
 
@@ -36,10 +39,11 @@ smurf deploy [flags]
 ### Options
 
 ```
-      --ai              To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-  -h, --help            help for deploy
-  -o, --output string   output format (table|json) (default "table")
-      --timeout int     Timeout in seconds for push and Helm operations (default 600)
+      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --changed-since string   Do nothing when the current directory and the chart did not change since this Git branch, tag or commit
+  -h, --help                   help for deploy
+  -o, --output string          output format (table|json) (default "table")
+      --timeout int            Timeout in seconds for push and Helm operations (default 600)
 ```
 
 ### Options inherited from parent commands

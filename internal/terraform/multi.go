@@ -33,6 +33,8 @@ type DirReport struct {
 // DirReports is the JSON data of a command that ran several directories.
 type DirReports struct {
 	Directories []DirReport `json:"directories"`
+	// Unchanged are the directories that --changed-since skipped.
+	Unchanged []string `json:"unchanged,omitempty"`
 }
 
 // SeveralDirs reports whether --dir asks for several directories: it was given
@@ -108,7 +110,7 @@ func hasTerraformFiles(dir string) bool {
 // directory as one block, in order.
 func PlanDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel int, asText, useAI bool) (*DirReports, bool, error) {
 	if opts.Out != "" {
-		return nil, false, errors.New("--out saves the plan of one directory, but --dir names several")
+		return nil, false, errors.New("--out saves the plan of one directory, and cannot be used with several or with --changed-since")
 	}
 	reports, err := runDirs(ctx, patterns, opts, parallel, asText, useAI, func(r DirReport) {
 		out := &CustomColorWriter{Buffer: &bytes.Buffer{}, Writer: os.Stdout}
@@ -148,7 +150,16 @@ func runDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel 
 	if err != nil {
 		return nil, err
 	}
-	if asText {
+	var unchanged []string
+	if opts.ChangedSince != "" {
+		if dirs, unchanged, err = changedDirs(ctx, dirs, opts.VarFiles, opts.ChangedSince); err != nil {
+			return nil, err
+		}
+	}
+	if asText && len(unchanged) > 0 {
+		Info("Not changed since %s, skipped: %s", opts.ChangedSince, strings.Join(unchanged, ", "))
+	}
+	if asText && len(dirs) > 0 {
 		Step("Running Terraform plan, up to %d at a time, in: %s", parallel, strings.Join(dirs, ", "))
 	}
 
@@ -165,7 +176,7 @@ func runDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel 
 		}()
 	}
 
-	reports := &DirReports{}
+	reports := &DirReports{Directories: []DirReport{}, Unchanged: unchanged}
 	for i := range done {
 		r := <-done[i]
 		reports.Directories = append(reports.Directories, r)
@@ -296,7 +307,13 @@ func (d *DirReports) summary(kind string) string {
 			fmt.Fprintf(&details, "\n### `%s`\n\n%s", r.Dir, changesTable(r.Report))
 		}
 	}
+	table, skipped := "No directory changed.\n", ""
+	if len(rows) > 0 {
+		table = ci.Table([]string{"Directory", "Create", "Update", "Replace", "Delete", "Result"}, rows)
+	}
+	if len(d.Unchanged) > 0 {
+		skipped = "\nSkipped, because nothing changed: `" + strings.Join(d.Unchanged, "`, `") + "`\n"
+	}
 	return fmt.Sprintf("## %s Terraform %s by directory\n\n", icon, kind) +
-		ci.Table([]string{"Directory", "Create", "Update", "Replace", "Delete", "Result"}, rows) +
-		details.String()
+		table + details.String() + skipped
 }
