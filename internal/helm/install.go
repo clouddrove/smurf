@@ -129,21 +129,35 @@ func LoadChart(chartRef, repoURL, version string, settings *cli.EnvSettings) (*c
 	return loadChartFiles(chartRef)
 }
 
-// loadChartFiles reads a chart and, like helm, refuses one whose dependencies
-// are not there. They would silently be left out of the release.
+// loadChartFiles reads a chart. Dependencies that are missing in a directory are
+// downloaded. Without them, they would silently be left out of the release.
 func loadChartFiles(path string) (*chart.Chart, error) {
 	ch, err := loader.Load(path)
 	if err != nil {
 		return nil, err
 	}
+	missing := checkDependencies(ch)
+	if missing == nil {
+		return ch, nil
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() || ReadOnly {
+		return nil, fmt.Errorf("%w: run \"helm dependency build %s\" first", missing, path)
+	}
+	if err := downloadDependencies(path, ch.Metadata.Dependencies, newSettings()); err != nil {
+		return nil, fmt.Errorf("failed to download the dependencies of %s: %w", path, err)
+	}
+	if ch, err = loader.Load(path); err != nil {
+		return nil, err
+	}
+	return ch, checkDependencies(ch)
+}
+
+func checkDependencies(ch *chart.Chart) error {
 	required := make([]ichart.Dependency, 0, len(ch.Metadata.Dependencies))
 	for _, dependency := range ch.Metadata.Dependencies {
 		required = append(required, dependency)
 	}
-	if err := action.CheckDependencies(ch, required); err != nil {
-		return nil, fmt.Errorf("%w: run \"helm dependency build %s\" first", err, path)
-	}
-	return ch, nil
+	return action.CheckDependencies(ch, required)
 }
 
 // LoadOCIChart loads a chart from an OCI registry. The chart is pulled into an

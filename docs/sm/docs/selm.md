@@ -98,6 +98,14 @@ A slow application may need a longer `--timeout`. `--skip-verify` turns the chec
 !!! warning "An upgrade without values repeats the last ones"
     If you pass no `--values` and no `--set`, Helm reuses the values of the previous release. After a failed `--set image.tag=v9`, a plain upgrade deploys `v9` again. Pass the values you want on every upgrade, or run `smurf selm diff` first to see the result.
 
+## Chart dependencies
+
+When `Chart.yaml` names dependencies that are not in the `charts` directory, as in a fresh checkout, `install`, `upgrade`, `diff`, `template` and `smurf deploy` download them there. No `helm` binary and no `helm repo add` is needed.
+
+- With a `Chart.lock`, exactly those versions are used. Commit that file: without it, smurf takes the newest version that fits and writes the file.
+- For a private repository, add it with a login first: `smurf selm repo add`.
+- The MCP server only reads, so there a missing dependency is an error.
+
 ## diff
 
 Show what an upgrade would change, without changing it. Pass the same chart and values as for the upgrade.
