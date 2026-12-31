@@ -17,21 +17,20 @@ func RemoveImage(imageTag string, useAI bool) error {
 	ctx := context.Background()
 	cli, err := client.NewClientWithOpts(clientOpts()...)
 	if err != nil {
-		pterm.Error.Printf("failed to create Docker client : %v", err)
+		pterm.Error.Printf("failed to create Docker client: %v\n", err)
 		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to create Docker client : %w", err)
+		return fmt.Errorf("failed to create Docker client: %w", err)
 	}
 
-	pterm.Info.Println("Removing local Docker image:", imageTag)
-	spinner, _ := pterm.DefaultSpinner.Start("Removing image...")
+	spinner, _ := pterm.DefaultSpinner.Start("Removing " + imageTag + " from this computer...")
 
 	_, err = cli.ImageRemove(ctx, imageTag, image.RemoveOptions{Force: true})
 	if err != nil {
-		spinner.Fail("Failed to remove local Docker image:", imageTag, "error :", err)
+		_ = spinner.Stop()
 		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to remove local Docker image : %w", err)
+		return fmt.Errorf("failed to remove the local Docker image: %w", err)
 	}
 
-	spinner.Success("Successfully removed local Docker image:", imageTag)
+	spinner.Success("Removed " + imageTag + " from this computer")
 	return nil
 }

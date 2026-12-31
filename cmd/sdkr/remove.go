@@ -35,13 +35,7 @@ var removeCmd = &cobra.Command{
 			imageRef = data.Sdkr.ImageName
 		}
 
-		pterm.Info.Printfln("Removing Docker image %v...\n", imageRef)
-		err := docker.RemoveImage(imageRef, useAI)
-		if err != nil {
-			return err
-		}
-		pterm.Success.Println("Image removal completed successfully.")
-		return nil
+		return docker.RemoveImage(imageRef, useAI)
 	},
 	Example: `
   smurf sdkr remove my-image:latest

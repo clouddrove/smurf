@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,13 +22,13 @@ import (
 	"github.com/moby/patternmatcher/ignorefile"
 )
 
-// Color functions
-func green(msg string) string   { return "\033[32m" + msg + "\033[0m" }
-func red(msg string) string     { return "\033[31m" + msg + "\033[0m" }
-func cyan(msg string) string    { return "\033[36m" + msg + "\033[0m" }
-func blue(msg string) string    { return "\033[34m" + msg + "\033[0m" }
-func magenta(msg string) string { return "\033[35m" + msg + "\033[0m" }
-func bold(msg string) string    { return "\033[1m" + msg + "\033[0m" }
+func color(code, msg string) string { return "\033[" + code + "m" + msg + "\033[0m" }
+func green(msg string) string       { return color("32", msg) }
+func red(msg string) string         { return color("31", msg) }
+func cyan(msg string) string        { return color("36", msg) }
+func blue(msg string) string        { return color("34", msg) }
+func magenta(msg string) string     { return color("35", msg) }
+func bold(msg string) string        { return color("1", msg) }
 
 // Step tracker with enhanced error coloring
 type stepTracker struct {
@@ -67,9 +68,9 @@ func printDivider() {
 
 func printBuildSummary(inspect image.InspectResponse, fullImageName string) {
 	printDivider()
-	fmt.Printf("%s %s\n\n", green(bold("✓ BUILD SUCCESS")), magenta(fmt.Sprintf("%s [%s]", fullImageName, inspect.ID[:12])))
+	fmt.Printf("%s %s\n\n", green(bold("✓ BUILD SUCCESS")), magenta(fmt.Sprintf("%s [%.12s]", fullImageName, strings.TrimPrefix(inspect.ID, "sha256:"))))
 
-	fmt.Printf("%s %s\n", blue("▸ Platform:"), fmt.Sprintf("%s/%s", inspect.Os, inspect.Architecture))
+	fmt.Printf("%s %s\n", blue("▸ Platform:"), strings.TrimSuffix(inspect.Os+"/"+inspect.Architecture+"/"+inspect.Variant, "/"))
 
 	createdTime, err := time.Parse(time.RFC3339Nano, inspect.Created)
 	if err == nil {
@@ -79,7 +80,7 @@ func printBuildSummary(inspect image.InspectResponse, fullImageName string) {
 	}
 
 	fmt.Printf("%s %.2f MB\n", blue("▸ Size:"), float64(inspect.Size)/1024/1024)
-	fmt.Printf("%s %d layers\n", blue("▸ Layers:"), len(inspect.RootFS.Layers))
+	fmt.Printf("%s %d\n", blue("▸ Layers:"), len(inspect.RootFS.Layers))
 
 	if len(inspect.Config.Labels) > 0 {
 		fmt.Printf("\n%s\n", blue("Labels:"))
@@ -99,172 +100,148 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 	if err != nil {
 		return err
 	}
-	steps := 3
+	steps, build := 3, classicBuild
 	if buildKit {
-		steps = 2 // BuildKit reads the context and .dockerignore itself
+		steps, build = 2, buildKitBuild // BuildKit reads the context and .dockerignore itself
 	}
 	tracker := newStepTracker(steps)
 
-	tracker.logStep("Initializing build...")
+	fullImageName := fmt.Sprintf("%s:%s", imageName, tag)
+	if err := connectAndBuild(ctx, tracker, fullImageName, opts, build); err != nil {
+		// The caller prints the error itself.
+		tracker.completeStep(false, "Build failed")
+		ai.AIExplainError(useAI, err.Error())
+		return err
+	}
+	return nil
+}
 
+type builder func(ctx context.Context, cli *client.Client, tracker *stepTracker, image string, opts BuildOptions) error
+
+func connectAndBuild(ctx context.Context, tracker *stepTracker, image string, opts BuildOptions, build builder) error {
+	tracker.logStep("Initializing build...")
 	cli, err := client.NewClientWithOpts(clientOpts()...)
 	if err != nil {
-		tracker.completeStep(false, fmt.Sprintf("Docker client init failed: %v", err))
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("%w", err)
+		return fmt.Errorf("failed to create the Docker client: %w", err)
 	}
 	defer cli.Close()
 
-	version, err := cli.ServerVersion(ctx)
-	if err != nil {
-		tracker.completeStep(false, "Could not get Docker version info")
-	} else {
-		tracker.completeStep(true, fmt.Sprintf("Docker client initialized [version: %s, API: %s]", version.Version, version.APIVersion))
+	// Only for information. If Docker cannot be reached, the build says so.
+	if version, err := cli.ServerVersion(ctx); err == nil {
+		tracker.completeStep(true, fmt.Sprintf("Connected to Docker [version: %s, API: %s]", version.Version, version.APIVersion))
 	}
 
-	fullImageName := fmt.Sprintf("%s:%s", imageName, tag)
+	if err := build(ctx, cli, tracker, image, opts); err != nil {
+		return err
+	}
+	inspect, err := cli.ImageInspect(ctx, image)
+	if err != nil {
+		return fmt.Errorf("failed to inspect the image: %w", err)
+	}
+	printBuildSummary(inspect, image)
+	return nil
+}
 
-	if buildKit {
-		tracker.logStep("Running Docker build with BuildKit...")
-		cached, err := buildWithBuildKit(ctx, fullImageName, opts)
-		if err != nil {
-			tracker.completeStep(false, fmt.Sprintf("Build failed: %v", err))
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("build failed: %w", err)
-		}
-		tracker.completeStep(true, fmt.Sprintf("Docker build completed successfully [steps from cache: %d]", cached))
-		return inspectBuild(ctx, cli, tracker, fullImageName, useAI)
+func buildKitBuild(ctx context.Context, _ *client.Client, tracker *stepTracker, image string, opts BuildOptions) error {
+	tracker.logStep("Running Docker build with BuildKit...")
+	cached, err := buildWithBuildKit(ctx, image, opts)
+	if err != nil {
+		return fmt.Errorf("build failed: %w", err)
+	}
+	tracker.completeStep(true, fmt.Sprintf("Docker build completed successfully [steps from cache: %d]", cached))
+	return nil
+}
+
+func classicBuild(ctx context.Context, cli *client.Client, tracker *stepTracker, image string, opts BuildOptions) error {
+	if err := checkPlatform(opts.Platform); err != nil {
+		return err
+	}
+	dockerfile, err := filepath.Rel(opts.ContextDir, opts.DockerfilePath)
+	if err != nil {
+		return fmt.Errorf("invalid Dockerfile path: %w", err)
 	}
 
 	tracker.logStep("Creating build context...")
 	ignored, err := readDockerignore(opts.ContextDir, opts.DockerfilePath)
 	if err != nil {
-		tracker.completeStep(false, err.Error())
-		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
-	opts.Excludes = append(opts.Excludes, ignored...)
-	if len(opts.Excludes) > 0 {
-		fmt.Printf("%s Excluding: %s\n", blue("ℹ"), strings.Join(opts.Excludes, ", "))
+	excludes := slices.Concat(opts.Excludes, ignored)
+	if len(excludes) > 0 {
+		fmt.Printf("%s Excluding: %s\n", blue("ℹ"), strings.Join(excludes, ", "))
 	}
-
-	buildCtx, err := createTarball(opts.ContextDir, opts.Excludes)
+	buildCtx, size, err := createTarball(opts.ContextDir, excludes)
 	if err != nil {
-		tracker.completeStep(false, fmt.Sprintf("Context creation failed: %v", err))
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("%w", err)
+		return err
 	}
-	defer buildCtx.Close()
+	defer func() {
+		_ = buildCtx.Close()
+		_ = os.Remove(buildCtx.Name())
+	}()
+	tracker.completeStep(true, fmt.Sprintf("Build context created [%.1f MB]", float64(size)/1024/1024))
 
-	// Get context size
-	tmpFile, err := os.CreateTemp("", "docker-build-context-")
-	if err == nil {
-		defer os.Remove(tmpFile.Name())
-		size, err := io.Copy(tmpFile, buildCtx)
-		if err == nil {
-			tracker.completeStep(true, fmt.Sprintf("Build context created [%.1f MB]", float64(size)/1024/1024))
-			buildCtx, err = createTarball(opts.ContextDir, opts.Excludes)
-			if err != nil {
-				tracker.completeStep(false, fmt.Sprintf("Failed to recreate build context: %v", err))
-				ai.AIExplainError(useAI, err.Error())
-				return fmt.Errorf("%w", err)
-			}
-			defer buildCtx.Close()
-		}
-	} else {
-		tracker.completeStep(true, "Build context created")
+	buildArgs := make(map[string]*string, len(opts.BuildArgs))
+	for name, value := range opts.BuildArgs {
+		buildArgs[name] = &value
 	}
 
-	relDockerfilePath, err := filepath.Rel(opts.ContextDir, opts.DockerfilePath)
-	if err != nil {
-		tracker.completeStep(false, fmt.Sprintf("Invalid Dockerfile path: %v", err))
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("%w", err)
-	}
-
-	buildArgsPtr := make(map[string]*string)
-	for k, v := range opts.BuildArgs {
-		value := v
-		buildArgsPtr[k] = &value
-	}
-
-	platform := opts.Platform
-	if platform != "" {
-		parts := strings.Split(platform, "/")
-		if len(parts) != 2 {
-			errMsg := fmt.Sprintf("invalid platform format. Expected os/arch, got: %s", opts.Platform)
-			tracker.completeStep(false, errMsg)
-			ai.AIExplainError(useAI, errMsg)
-			return fmt.Errorf("%s", errMsg)
-		}
-	}
-
-	buildOptions := build.ImageBuildOptions{
-		Tags:        []string{fullImageName},
-		Dockerfile:  relDockerfilePath,
+	tracker.logStep("Running Docker build...")
+	resp, err := cli.ImageBuild(ctx, buildCtx, build.ImageBuildOptions{
+		Tags:        []string{image},
+		Dockerfile:  filepath.ToSlash(dockerfile),
 		NoCache:     opts.NoCache,
 		Remove:      true,
-		BuildArgs:   buildArgsPtr,
+		BuildArgs:   buildArgs,
 		Target:      opts.Target,
-		Platform:    platform,
+		Platform:    opts.Platform,
 		Version:     build.BuilderV1,
 		BuildID:     fmt.Sprintf("build-%d", time.Now().Unix()),
 		PullParent:  true,
 		NetworkMode: "default",
 		Labels:      opts.Labels,
-	}
-
-	tracker.logStep("Running Docker build...")
-	resp, err := cli.ImageBuild(ctx, buildCtx, buildOptions)
+	})
 	if err != nil {
-		tracker.completeStep(false, fmt.Sprintf("Build failed: %v", err))
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("%w", err)
+		return fmt.Errorf("build failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-
-	decoder := json.NewDecoder(resp.Body)
-	for {
-		var msg jsonmessage.JSONMessage
-		if err := decoder.Decode(&msg); err != nil {
-			if err == io.EOF {
-				break
-			}
-			tracker.completeStep(false, fmt.Sprintf("Build error: %v", err))
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("%w", err)
-		}
-		if msg.Error != nil {
-			tracker.completeStep(false, fmt.Sprintf("Build error: %v", msg.Error))
-			errMsg := fmt.Sprint(msg.Error)
-			ai.AIExplainError(useAI, errMsg)
-			return fmt.Errorf("%w", msg.Error)
-		}
-		if msg.Stream != "" {
-			if strings.Contains(strings.ToLower(msg.Stream), "error") {
-				fmt.Printf("%s", red(msg.Stream))
-			} else {
-				fmt.Print(msg.Stream)
-			}
-		}
+	if err := printDaemonOutput(resp.Body); err != nil {
+		return fmt.Errorf("build failed: %w", err)
 	}
-
 	tracker.completeStep(true, "Docker build completed successfully")
-	return inspectBuild(ctx, cli, tracker, fullImageName, useAI)
+	return nil
 }
 
-func inspectBuild(ctx context.Context, cli *client.Client, tracker *stepTracker, fullImageName string, useAI bool) error {
-	// tracker.logStep("Inspecting image...")
-	inspect, err := cli.ImageInspect(ctx, fullImageName)
-	if err != nil {
-		tracker.completeStep(false, fmt.Sprintf("Failed to inspect image: %v", err))
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("%w", err)
+// checkPlatform accepts os/arch and os/arch/variant, such as linux/arm/v7.
+func checkPlatform(platform string) error {
+	if platform == "" {
+		return nil
 	}
-
-	// tracker.completeStep(true, "Image inspection complete")
-	printBuildSummary(inspect, fullImageName)
+	parts := strings.Split(platform, "/")
+	if len(parts) < 2 || len(parts) > 3 || slices.Contains(parts, "") {
+		return fmt.Errorf("invalid platform %q: use os/arch or os/arch/variant, such as linux/amd64 or linux/arm/v7", platform)
+	}
 	return nil
+}
+
+// printDaemonOutput shows what the daemon reports, and returns the error if the
+// build ended with one.
+func printDaemonOutput(body io.Reader) error {
+	decoder := json.NewDecoder(body)
+	for {
+		var msg jsonmessage.JSONMessage
+		if err := decoder.Decode(&msg); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if msg.Error != nil {
+			return msg.Error
+		}
+		if strings.Contains(strings.ToLower(msg.Stream), "error") {
+			msg.Stream = red(msg.Stream)
+		}
+		fmt.Print(msg.Stream)
+	}
 }
 
 // readDockerignore returns the exclude patterns for a build. Like the docker
@@ -295,87 +272,85 @@ func readDockerignore(contextDir, dockerfilePath string) ([]string, error) {
 	return nil, nil
 }
 
-func createTarball(srcDir string, excludePatterns []string) (io.ReadCloser, error) {
+// createTarball packs the build context into a temporary file, ready to be read,
+// and returns its size. The caller removes the file.
+func createTarball(srcDir string, excludePatterns []string) (*os.File, int64, error) {
 	matcher, err := patternmatcher.New(excludePatterns)
 	if err != nil {
-		return nil, fmt.Errorf("invalid exclude pattern: %w", err)
+		return nil, 0, fmt.Errorf("invalid exclude pattern: %w", err)
 	}
+	file, err := os.CreateTemp("", "docker-build-context-")
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to create a file for the build context: %w", err)
+	}
+	size, err := writeTarball(file, srcDir, matcher)
+	if err != nil {
+		_ = file.Close()
+		_ = os.Remove(file.Name())
+		return nil, 0, fmt.Errorf("failed to pack the build context %s: %w", srcDir, err)
+	}
+	return file, size, nil
+}
 
-	pr, pw := io.Pipe()
-	tw := tar.NewWriter(pw)
-
-	go func() {
-		walkErr := filepath.Walk(srcDir, func(file string, fi os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
-
-			relPath, err := filepath.Rel(srcDir, file)
-			if err != nil {
-				return err
-			}
-
-			if relPath == "." {
-				return nil
-			}
-
-			excluded, err := matcher.MatchesOrParentMatches(relPath)
-			if err != nil {
-				return err
-			}
-			if excluded {
-				// A later "!" pattern can bring back a file inside an excluded
-				// directory, so only skip the whole directory without those.
-				if fi.IsDir() && !matcher.Exclusions() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-
-			var linkTarget string
-			if fi.Mode()&os.ModeSymlink != 0 {
-				if linkTarget, err = os.Readlink(file); err != nil {
-					return err
-				}
-			}
-
-			hdr, err := tar.FileInfoHeader(fi, linkTarget)
-			if err != nil {
-				return err
-			}
-			hdr.Name = relPath
-
-			if err := tw.WriteHeader(hdr); err != nil {
-				return err
-			}
-
-			if fi.Mode().IsRegular() {
-				f, err := os.Open(file) // #nosec G304 G122 -- the user's own build context
-				if err != nil {
-					return err
-				}
-				defer f.Close()
-
-				if _, err := io.Copy(tw, f); err != nil {
-					return err
-				}
-			}
-
-			return nil
-		})
-
-		if walkErr != nil {
-			pw.CloseWithError(fmt.Errorf("failed to build tarball from %s: %w", srcDir, walkErr))
-			return
+func writeTarball(file *os.File, srcDir string, matcher *patternmatcher.PatternMatcher) (int64, error) {
+	tw := tar.NewWriter(file)
+	err := filepath.Walk(srcDir, func(path string, fi os.FileInfo, err error) error {
+		if err != nil {
+			return err
 		}
-
-		if err := tw.Close(); err != nil {
-			pw.CloseWithError(fmt.Errorf("failed to finalize tarball: %w", err))
-			return
+		rel, err := filepath.Rel(srcDir, path)
+		if err != nil || rel == "." {
+			return err
 		}
+		excluded, err := matcher.MatchesOrParentMatches(rel)
+		if err != nil {
+			return err
+		}
+		if !excluded {
+			return addToTarball(tw, path, rel, fi)
+		}
+		// A later "!" pattern can bring back a file inside an excluded
+		// directory, so only skip the whole directory without those.
+		if fi.IsDir() && !matcher.Exclusions() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	if err := tw.Close(); err != nil {
+		return 0, err
+	}
+	size, err := file.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0, err
+	}
+	_, err = file.Seek(0, io.SeekStart)
+	return size, err
+}
 
-		pw.Close()
-	}()
-
-	return pr, nil
+func addToTarball(tw *tar.Writer, path, name string, fi os.FileInfo) error {
+	linkTarget := ""
+	if fi.Mode()&os.ModeSymlink != 0 {
+		var err error
+		if linkTarget, err = os.Readlink(path); err != nil {
+			return err
+		}
+	}
+	hdr, err := tar.FileInfoHeader(fi, linkTarget)
+	if err != nil {
+		return err
+	}
+	hdr.Name = filepath.ToSlash(name)
+	if err := tw.WriteHeader(hdr); err != nil || !fi.Mode().IsRegular() {
+		return err
+	}
+	f, err := os.Open(path) // #nosec G304 G122 -- the user's own build context
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(tw, f)
+	return err
 }

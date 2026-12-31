@@ -22,6 +22,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- `sdkr build`, `tag` and `remove` and `stf init` say each thing once
 - `selm status` shows one table of resources and one of pods. `selm install` and `selm upgrade` show the same
 - When a Helm release fails, each failing pod is shown once, with the cause, the exit code and the logs. Pods with the same problem are grouped
 - Amazon ECR uses version 2 of the AWS library, because version 1 no longer gets security fixes. Logins from `~/.aws/config`, such as single sign-on, work now
@@ -44,6 +45,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Fixed
 
+- `sdkr build --buildkit=false` accepts platforms with a variant, such as `linux/arm/v7`, and packs the build context once instead of twice
 - **Security:** `stf output` and `stf provision` printed the real values of sensitive outputs, also in CI logs. Every earlier release does this. If you ran one of them in CI with sensitive outputs, change those secrets
 - **Important:** `selm upgrade` could not change a field of a release made with the `helm` 4 command, because of a conflict with its owner
 - **Important:** `selm provision` ignored the values file of the chosen environment. It has a `--values` option now
