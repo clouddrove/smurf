@@ -84,14 +84,12 @@ func Trivy(dockerImage string, opts ScanOptions, useAI bool) error {
 		}
 	}
 	if err != nil && verdict == nil {
-		if isTable {
-			pterm.Error.Println("Error running 'trivy image':", err)
-			if errStr := stderrBuf.String(); errStr != "" {
-				pterm.Error.Println(errStr)
-			}
-			ai.AIExplainError(useAI, err.Error())
+		err = fmt.Errorf("failed to run 'trivy image': %w", err)
+		if cause := strings.TrimSpace(stderrBuf.String()); cause != "" {
+			err = fmt.Errorf("%w: %s", err, cause)
 		}
-		return fmt.Errorf("failed to run 'trivy image': %w", err)
+		ai.AIExplainError(useAI, err.Error())
+		return err
 	}
 
 	if !isTable {

@@ -14,6 +14,7 @@ import (
 // It produces the Terraform DOT graph output, which can be visualized with Graphviz.
 // Uses Smurf unified logs for consistent and readable output.
 func Graph(dir string, useAI bool) error {
+	defer logToStderr()() // so that "graph > file" holds only the graph
 	tf, err := GetTerraform(dir)
 	if err != nil {
 		Error("Failed to initialize Terraform: %v", err)
@@ -30,12 +31,8 @@ func Graph(dir string, useAI bool) error {
 		return err
 	}
 
-	fmt.Println()
-	Success("Terraform Dependency Graph (DOT Format):")
-	fmt.Println("-------------------------------------------------")
 	fmt.Println(graphDOT)
-	fmt.Println("-------------------------------------------------")
-	Info("You can visualize this graph using Graphviz, e.g.:\n  dot -Tpng graph.dot -o graph.png")
+	Info("You can visualize this graph using Graphviz, e.g.:\n  smurf stf graph | dot -Tpng -o graph.png")
 
 	return nil
 }

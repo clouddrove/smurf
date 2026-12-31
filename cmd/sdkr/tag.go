@@ -39,7 +39,7 @@ var tagCmd = &cobra.Command{
 				source = data.Sdkr.ImageName
 			}
 			if target == "" {
-				target = data.Sdkr.TargetImageTag
+				target = configs.TagTarget(source, data.Sdkr.TargetImageTag)
 			}
 
 			if source == "" || target == "" {

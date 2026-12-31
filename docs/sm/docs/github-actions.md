@@ -21,7 +21,7 @@ Smurf provides an official [composite GitHub Action](https://github.com/clouddro
 |-------|-------------|---------|
 | `version` | Smurf version to install (`vX.Y.Z` or `latest`) | `latest` |
 
-The action automatically detects the runner OS and architecture (`amd64` / `arm64`), downloads the matching release tarball, and verifies the installation with `smurf --version`.
+The action automatically detects the runner OS and architecture (`amd64` / `arm64`), downloads the matching release archive, checks its checksum, and verifies the installation with `smurf --version`.
 
 ## Docker workflow
 
@@ -186,7 +186,7 @@ Using `latest` is convenient for development but may introduce breaking changes 
 |----------|-------------------|
 | ECR | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` |
 | Docker Hub | `DOCKER_USERNAME`, `DOCKER_PASSWORD` |
-| GHCR | `GITHUB_TOKEN` (automatic in GHA) or `GITHUB_USERNAME` + custom PAT |
+| GHCR | `GITHUB_USERNAME: ${{ github.actor }}` and `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`, both set under `env`, plus `packages: write` under `permissions` |
 | GCP | `GOOGLE_APPLICATION_CREDENTIALS` or Workload Identity |
 | ACR | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` |
 | Helm | Kubernetes credentials (e.g. `KUBECONFIG` or cloud-specific auth) |

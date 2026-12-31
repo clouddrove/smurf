@@ -13,7 +13,7 @@ import (
 // variable files, custom state, and other import-specific options.
 func Import(address, id, dir string, vars, varFiles []string,
 	targets []string, refresh bool, state string, config string,
-	allowMissing bool, useAI bool) error {
+	useAI bool) error {
 
 	tf, err := GetTerraform(dir)
 	if err != nil {
@@ -38,9 +38,9 @@ func Import(address, id, dir string, vars, varFiles []string,
 		importOptions = append(importOptions, tfexec.State(state))
 	}
 
-	// Handle config file
+	// Handle config directory
 	if config != "" {
-		Info("Using config file: %s", config)
+		Info("Using config directory: %s", config)
 		importOptions = append(importOptions, tfexec.Config(config))
 	}
 
@@ -73,12 +73,6 @@ func Import(address, id, dir string, vars, varFiles []string,
 	// but we can achieve similar behavior with other options if needed
 	if !refresh {
 		Info("Note: Refresh flag is handled automatically by Terraform import")
-	}
-
-	// Allow missing flag
-	if allowMissing {
-		Warn("Allow missing flag enabled - import will proceed even if configuration is incomplete")
-		importOptions = append(importOptions, tfexec.AllowMissingConfig(true))
 	}
 
 	// Execute Terraform import

@@ -99,6 +99,17 @@ func TestWithoutValues(t *testing.T) {
 	}
 }
 
+// --var-file=.netrc made Terraform quote the file, and the quote reached the
+// JSON report and MCP clients.
+func TestWithoutValues_DropsSourceLines(t *testing.T) {
+	got := withoutValues("Invalid expression\n\n  on .netrc line 1:\n   1: machine example.com login bob password hunter2\n" +
+		"1000: account hunter2\n\nExpected the start of an expression.\n\nError: Next\n\n  on a.tf line 2:\n   2: hunter2")
+	want := "Invalid expression\n\n  on .netrc line 1:\n\nExpected the start of an expression.\n\nError: Next\n\n  on a.tf line 2:"
+	if got != want {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestPlanDirs_RejectsBadOptions(t *testing.T) {
 	ctx := context.Background()
 	if _, _, err := PlanDirs(ctx, []string{"a", "b"}, PlanOptions{Out: "p"}, 4, false, false); err == nil || !strings.Contains(err.Error(), "--out") {

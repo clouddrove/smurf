@@ -76,6 +76,20 @@ func expandBracedEnv(s string) string {
 	})
 }
 
+// expandName expands like expandBracedEnv, but keeps the text as it is when a
+// variable is missing. It is for names that would still be valid, and wrong,
+// without it: an empty namespace becomes "default" and an image without its tag
+// "latest". Docker and Kubernetes refuse a name with "${TAG}" in it, so the
+// command that needs it fails, and others can still read the file.
+func expandName(s string) string {
+	for _, ref := range bracedEnvVarPattern.FindAllString(s, -1) {
+		if expandBracedEnv(ref) == "" {
+			return s
+		}
+	}
+	return expandBracedEnv(s)
+}
+
 // expandConfigEnv expands ${VAR} references in every string field of the Config
 // struct, so users can reference environment variables
 // (e.g. docker_password: ${DOCKER_PASSWORD}) instead of writing plaintext secrets.
@@ -91,7 +105,7 @@ func expandConfigEnv(config *Config) {
 	config.Sdkr.ProvisionAcrSubscriptionID = expandBracedEnv(config.Sdkr.ProvisionAcrSubscriptionID)
 	config.Sdkr.ProvisionGcrProjectID = expandBracedEnv(config.Sdkr.ProvisionGcrProjectID)
 	config.Sdkr.GoogleApplicationCredentials = expandBracedEnv(config.Sdkr.GoogleApplicationCredentials)
-	config.Sdkr.ImageName = expandBracedEnv(config.Sdkr.ImageName)
+	config.Sdkr.ImageName = expandName(config.Sdkr.ImageName)
 	config.Sdkr.TargetImageTag = expandBracedEnv(config.Sdkr.TargetImageTag)
 	config.Sdkr.AwsAccessKey = expandBracedEnv(config.Sdkr.AwsAccessKey)
 	config.Sdkr.AwsSecretKey = expandBracedEnv(config.Sdkr.AwsSecretKey)
@@ -100,7 +114,7 @@ func expandConfigEnv(config *Config) {
 	config.Sdkr.Cache = expandBracedEnv(config.Sdkr.Cache)
 
 	config.Selm.ReleaseName = expandBracedEnv(config.Selm.ReleaseName)
-	config.Selm.Namespace = expandBracedEnv(config.Selm.Namespace)
+	config.Selm.Namespace = expandName(config.Selm.Namespace)
 	config.Selm.ChartName = expandBracedEnv(config.Selm.ChartName)
 	config.Selm.FileName = expandBracedEnv(config.Selm.FileName)
 
@@ -117,6 +131,18 @@ func expandConfigEnv(config *Config) {
 // used for credential management
 func setEnvironmentVariable(key, value string) error {
 	return os.Setenv(key, value)
+}
+
+// ExportMissing sets the variables that are not set yet, so the environment
+// always wins over smurf.yaml. Empty values are skipped.
+func ExportMissing(vars map[string]string) error {
+	missing := map[string]string{}
+	for key, value := range vars {
+		if os.Getenv(key) == "" && value != "" {
+			missing[key] = value
+		}
+	}
+	return ExportEnvironmentVariables(missing)
 }
 
 // ExportEnvironmentVariables sets the environment variables for the given map

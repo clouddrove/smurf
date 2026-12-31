@@ -30,6 +30,7 @@ Every string field below is expanded against the process environment before use:
 
 - Only the braced form `${VAR_NAME}` is recognized. Bare `$VAR_NAME` is left as a literal string.
 - A referenced variable that is not set expands to an empty string.
+- When a variable in `sdkr.imageName` or `selm.namespace` is not set, the name stays as it is written, for example `${TAG}`, and the command that uses it fails. Otherwise the image would become `latest`, or the release would go to `default`. `stf.dir` is an error when nothing is left of it.
 - Any other `$` in the value (for example inside a password like `P@ss$word123`) is left untouched.
 
 ```yaml
@@ -52,7 +53,7 @@ sdkr:
 | `provisionGcrProjectID` | string | GCP project ID, used as a fallback by `push gcp` when `--project-id` is not passed and no image argument is given (`provision-gcp` requires `--project-id` explicitly for short image names). |
 | `google_application_credentials` | string | Path to a GCP service-account JSON key file; exported as `GOOGLE_APPLICATION_CREDENTIALS` if that variable is not already set. |
 | `imageName` | string | Image name (optionally `name:tag`) used by `build`, `push`, and all `provision-*` commands when no image argument is given. |
-| `targetImageTag` | string | Default target tag used as a fallback by `sdkr tag` when no target argument is given. |
+| `targetImageTag` | string | Target used by `sdkr tag` when no target argument is given. A bare tag such as `v1.0.0` is applied to the repository of the source image. A value with a `/` or `:` is a full image reference. |
 | `awsAccessKey` | string | Reserved for AWS access key ID. Currently only interpolated by `smurf init`/`sdkr init`; no command reads it back. AWS auth for ECR uses the standard AWS SDK credential chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION` env vars, shared config, or IAM role) instead. |
 | `awsSecretKey` | string | Reserved for AWS secret access key; same caveat as `awsAccessKey` above. |
 | `awsRegion` | string | Reserved for AWS region; same caveat as `awsAccessKey` above. |

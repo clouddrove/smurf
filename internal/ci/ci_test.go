@@ -223,3 +223,12 @@ func TestSummary_FileForOtherCI(t *testing.T) {
 		t.Errorf("summary = %q, err = %v", b, err)
 	}
 }
+
+// A fence inside the body ended the block, and the rest of the output was
+// rendered as Markdown.
+func TestCodeBlock_BodyWithFence(t *testing.T) {
+	got := CodeBlock("text", "a\n```\n## b")
+	if got != "````text\na\n```\n## b\n````\n" {
+		t.Errorf("got %q", got)
+	}
+}

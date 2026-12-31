@@ -29,8 +29,8 @@ runs:
           ARCH="arm64"
         fi
         
-        echo "os=$OS" >> $GITHUB_OUTPUT
-        echo "arch=$ARCH" >> $GITHUB_OUTPUT
+        echo "os=$OS" >> "$GITHUB_OUTPUT"
+        echo "arch=$ARCH" >> "$GITHUB_OUTPUT"
 
     - name: Get correct version format
       shell: bash
@@ -89,56 +89,71 @@ runs:
         set -euo pipefail
         echo "📦 Installing smurf $VERSION for $OS/$ARCH..."
         
-        # CORRECT URL: Includes 'v' in both path and filename
-        URL="https://github.com/clouddrove/smurf/releases/download/${VERSION}/smurf-${VERSION}-${OS}-${ARCH}.tar.gz"
+        # Work outside the checkout, so that no file of the repository is replaced.
+        cd "$(mktemp -d)"
+
+        ARCHIVE="smurf-${VERSION}-${OS}-${ARCH}.tar.gz"
+        if [ "$OS" = "windows" ]; then
+          ARCHIVE="smurf-${VERSION}-${OS}-${ARCH}.zip"
+        fi
+        URL="https://github.com/clouddrove/smurf/releases/download/${VERSION}/${ARCHIVE}"
         
         echo "Downloading from: $URL"
         
         # Download and extract. --proto '=https' rejects a non-HTTPS URL and
         # --proto-redir '=https' keeps every redirect hop on HTTPS, so the
-        # release tarball cannot be fetched over plain HTTP via a redirect.
-        if ! curl -fsSL --retry 5 -o smurf.tar.gz --proto '=https' --proto-redir '=https' --tlsv1.2 "$URL"; then
+        # release archive cannot be fetched over plain HTTP via a redirect.
+        if ! curl -fsSL --retry 5 -o "$ARCHIVE" --proto '=https' --proto-redir '=https' --tlsv1.2 "$URL"; then
           echo "❌ Failed to download smurf from $URL"
           exit 1
         fi
 
         # Verify against checksums.txt from the same release. The version is
         # chosen at runtime, so a checksum cannot be pinned in this file.
-        # This catches a truncated or corrupted download and a tarball swapped
+        # This catches a truncated or corrupted download and an archive swapped
         # on its own; it does NOT defend against someone who can rewrite the
         # whole release, since they could rewrite checksums.txt with it.
-        TARBALL="smurf-${VERSION}-${OS}-${ARCH}.tar.gz"
         SUMS_URL="https://github.com/clouddrove/smurf/releases/download/${VERSION}/checksums.txt"
         if ! curl -fsSL --retry 5 -o checksums.txt --proto '=https' --proto-redir '=https' --tlsv1.2 "$SUMS_URL"; then
           echo "❌ Failed to download checksums from $SUMS_URL"
           exit 1
         fi
-        EXPECTED="$(awk -v f="$TARBALL" '$2 == f { print $1 }' checksums.txt)"
+        EXPECTED="$(awk -v f="$ARCHIVE" '$2 == f { print $1 }' checksums.txt)"
         if [ -z "$EXPECTED" ]; then
-          echo "❌ No checksum for $TARBALL in checksums.txt"
+          echo "❌ No checksum for $ARCHIVE in checksums.txt"
           exit 1
         fi
         # This action supports macOS runners, which ship shasum rather than
         # the GNU sha256sum available on the Linux images.
         if command -v sha256sum >/dev/null 2>&1; then
-          ACTUAL="$(sha256sum smurf.tar.gz | cut -d' ' -f1)"
+          ACTUAL="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
         else
-          ACTUAL="$(shasum -a 256 smurf.tar.gz | cut -d' ' -f1)"
+          ACTUAL="$(shasum -a 256 "$ARCHIVE" | cut -d' ' -f1)"
         fi
         if [ "$EXPECTED" != "$ACTUAL" ]; then
-          echo "❌ Checksum mismatch for $TARBALL"
+          echo "❌ Checksum mismatch for $ARCHIVE"
           echo "   expected: $EXPECTED"
           echo "   actual:   $ACTUAL"
           exit 1
         fi
-        echo "✅ Checksum verified for $TARBALL"
-        rm -f checksums.txt
+        echo "✅ Checksum verified for $ARCHIVE"
 
-        tar -xzf smurf.tar.gz
-        chmod +x smurf
-        sudo mv smurf /usr/local/bin/
-        rm smurf.tar.gz
-        
+        if [ "$OS" = "windows" ]; then
+          unzip -q "$ARCHIVE" smurf.exe
+          mkdir -p "$RUNNER_TEMP/smurf-bin"
+          mv smurf.exe "$RUNNER_TEMP/smurf-bin/"
+          echo "$RUNNER_TEMP/smurf-bin" >> "$GITHUB_PATH"
+        else
+          tar -xzf "$ARCHIVE" smurf
+          chmod +x smurf
+          # Containers run as root and often have no sudo.
+          if [ -w /usr/local/bin ]; then
+            mv smurf /usr/local/bin/
+          else
+            sudo mv smurf /usr/local/bin/
+          fi
+        fi
+
         echo "✅ smurf installed successfully!"
 
     - name: Verify Installation

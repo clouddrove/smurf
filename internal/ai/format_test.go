@@ -143,3 +143,16 @@ func TestFormatFallbackResponse(t *testing.T) {
 		}
 	})
 }
+
+// The prompt asks for bullets under each step, and they hold what to do.
+func TestFormatAIResponse_KeepsStepDetails(t *testing.T) {
+	disableColor(t)
+	steps := "Step 1: Check the tag\n   - run crane ls ghcr.io/acme/api\nStep 2: Redeploy\n"
+	numbered := strings.NewReplacer("Step 1:", "1.", "Step 2:", "2.").Replace(steps)
+	for _, response := range []string{"STEPS TO RESOLVE:\n" + steps, numbered} {
+		out := formatAIResponse(response)
+		if !strings.Contains(out, "1. Check the tag\n   - run crane ls ghcr.io/acme/api\n2. Redeploy\n") {
+			t.Errorf("got:\n%s", out)
+		}
+	}
+}

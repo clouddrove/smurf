@@ -169,3 +169,20 @@ func TestParseGhcrImageRef(t *testing.T) {
 		})
 	}
 }
+
+// The config that "sdkr init" writes has targetImageTag "v1.0.0", which "sdkr
+// tag" used as the name of an image.
+func TestTagTarget(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"my-application", "v1.0.0", "my-application:v1.0.0"},
+		{"localhost:5000/app:v1", "prod", "localhost:5000/app:prod"},
+		{"acme/app@sha256:abc", "prod", "acme/app:prod"},
+		{"app:v1", "ghcr.io/acme/app", "ghcr.io/acme/app"},
+		{"app:v1", "app:v2", "app:v2"},
+		{"app:v1", "", ""},
+	} {
+		if got := TagTarget(tc[0], tc[1]); got != tc[2] {
+			t.Errorf("TagTarget(%q, %q) = %q, want %q", tc[0], tc[1], got, tc[2])
+		}
+	}
+}

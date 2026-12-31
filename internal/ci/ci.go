@@ -205,5 +205,10 @@ func CodeBlock(lang, body string) string {
 		// Keep the end: tools print the cause of a failure last.
 		body = "... output truncated ...\n" + strings.ToValidUTF8(body[len(body)-maxBody:], "")
 	}
-	return "```" + lang + "\n" + strings.TrimRight(body, "\n") + "\n```\n"
+	// Markdown in the body, such as terraform output, must not close the block.
+	fence := "```"
+	for strings.Contains(body, fence) {
+		fence += "`"
+	}
+	return fence + lang + "\n" + strings.TrimRight(body, "\n") + "\n" + fence + "\n"
 }

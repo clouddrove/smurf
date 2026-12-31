@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,5 +156,29 @@ func TestExpandBracedEnv(t *testing.T) {
 				t.Errorf("expandBracedEnv(%q) = %q, want %q", tc.input, got, tc.want)
 			}
 		})
+	}
+}
+
+// An unset variable turned the namespace into "default" and the tag into "latest".
+func TestLoadConfig_KeepsNamesWithUnsetVariables(t *testing.T) {
+	t.Setenv("SMURF_TEST_SET", "x")
+	path := filepath.Join(t.TempDir(), FileName)
+	for name, want := range map[string]string{
+		"${SMURF_TEST_UNSET}":                   "${SMURF_TEST_UNSET}",
+		"${SMURF_TEST_SET}-${SMURF_TEST_UNSET}": "${SMURF_TEST_SET}-${SMURF_TEST_UNSET}",
+		"app-${SMURF_TEST_SET}":                 "app-x",
+		"":                                      "",
+	} {
+		content := fmt.Sprintf("sdkr:\n  imageName: %q\nselm:\n  namespace: %q\n", name, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := LoadConfig(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Sdkr.ImageName != want || cfg.Selm.Namespace != want {
+			t.Errorf("%q: got image %q and namespace %q, want %q", name, cfg.Sdkr.ImageName, cfg.Selm.Namespace, want)
+		}
 	}
 }
