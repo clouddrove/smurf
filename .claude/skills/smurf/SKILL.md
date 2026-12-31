@@ -10,7 +10,7 @@ ways, and each has its own failure modes: a binary, a GitHub Action
 (`action.yml`), and a Docker image bundling docker-cli, aws-cli, gcloud,
 terraform and trivy.
 
-**61 subcommands**: sdkr 15, selm 22, stf 17, plus 7 top-level.
+**62 subcommands**: sdkr 16, selm 22, stf 17, plus 7 top-level.
 
 ## Build and run
 
@@ -76,7 +76,7 @@ selecting one writes to `.terraform`, which would outlast the command.
 | `mcp` | `smurf mcp` — read-only MCP server on stdio, for AI agents |
 | `sdkr` / `selm` / `stf` | group commands, below |
 
-### sdkr — Docker (15)
+### sdkr — Docker (16)
 
 Uses the Docker Go SDK, not the `docker` binary. Every client is built with
 `client.WithAPIVersionNegotiation()`; omit it and the client fails against any
@@ -88,6 +88,7 @@ daemon older than the SDK's default API version.
 | `sdkr build` | `smurf sdkr build [IMAGE[:TAG]]` — **one** positional arg, not name and tag separately |
 | `sdkr scan` | `smurf sdkr scan [IMAGE[:TAG]]` — trivy; `--fail-on high` gates a pipeline, `-o json` or `-o sarif` for a document |
 | `sdkr tag` | `smurf sdkr tag [SOURCE[:TAG]] [TARGET[:TAG]]` |
+| `sdkr cleanup` | `smurf sdkr cleanup [REPOSITORY]` lists old images of a registry that no cluster uses; `--delete` removes them |
 | `sdkr remove` | `smurf sdkr remove [IMAGE[:TAG]]` |
 | `sdkr push hub\|aws\|az\|gcp` | `smurf sdkr push hub [IMAGE[:TAG]]` |
 | `sdkr provision-hub\|-acr\|-ecr\|-gcp\|-ghcr` | build + scan + push for one registry |

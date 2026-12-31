@@ -3,7 +3,9 @@ package docker
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -175,4 +177,52 @@ func ecrRegistryHost(proxyEndpoint string) string {
 	host := strings.TrimPrefix(proxyEndpoint, "https://")
 	host = strings.TrimPrefix(host, "http://")
 	return strings.TrimSuffix(host, "/")
+}
+
+// ecrLogin logs in to the registry in host, for example
+// 123456789012.dkr.ecr.us-east-1.amazonaws.com.
+func ecrLogin(ctx context.Context, host string) (ecriface.ECRAPI, registry.AuthConfig, error) {
+	var none registry.AuthConfig
+	parts := strings.Split(host, ".")
+	if len(parts) < 6 {
+		return nil, none, fmt.Errorf("%s is not an ECR registry", host)
+	}
+	sess, err := session.NewSession(&aws.Config{Region: aws.String(parts[3])})
+	if err != nil {
+		return nil, none, fmt.Errorf("failed to create AWS session: %w", err)
+	}
+	api := ecr.New(sess)
+	login, err := ecrAuth(ctx, api)
+	if err != nil {
+		return nil, none, err
+	}
+	if own := ecrRegistryHost(login.ServerAddress); own != host {
+		return nil, none, fmt.Errorf("the repository is in registry %s, but the AWS credentials are for %s", host, own)
+	}
+	return api, login, nil
+}
+
+func ecrRemover(api ecriface.ECRAPI, repository string) remover {
+	return func(ctx context.Context, digests []string) error {
+		var errs []error
+		for batch := range slices.Chunk(digests, 100) { // the most ECR takes at once
+			ids := make([]*ecr.ImageIdentifier, len(batch))
+			for i, d := range batch {
+				ids[i] = &ecr.ImageIdentifier{ImageDigest: aws.String(d)}
+			}
+			out, err := api.BatchDeleteImageWithContext(ctx, &ecr.BatchDeleteImageInput{
+				RepositoryName: aws.String(repository), ImageIds: ids,
+			})
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			for _, f := range out.Failures {
+				if code := aws.StringValue(f.FailureCode); code != ecr.ImageFailureCodeImageNotFound {
+					errs = append(errs, fmt.Errorf("%s: %s: %s", aws.StringValue(f.ImageId.ImageDigest), code, aws.StringValue(f.FailureReason)))
+				}
+			}
+		}
+		return errors.Join(errs...)
+	}
 }
