@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,11 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"         //nolint:staticcheck // the SDK that pushEcr.go uses
-	"github.com/aws/aws-sdk-go/aws/awserr"  //nolint:staticcheck // the SDK that pushEcr.go uses
-	"github.com/aws/aws-sdk-go/aws/request" //nolint:staticcheck // the SDK that pushEcr.go uses
-	"github.com/aws/aws-sdk-go/service/ecr" //nolint:staticcheck // the SDK that pushEcr.go uses
-	"github.com/aws/aws-sdk-go/service/ecr/ecriface"
+	"github.com/aws/aws-sdk-go-v2/service/ecr"
 )
 
 func TestCheckHubImage(t *testing.T) {
@@ -90,24 +87,49 @@ const ownRegistry = "123456789012.dkr.ecr.us-east-1.amazonaws.com"
 
 // fakeECR answers for the account 123456789012, which has no repositories.
 type fakeECR struct {
-	ecriface.ECRAPI
 	created string
+	sizes   []int // of the batches to delete
 }
 
-func (f *fakeECR) GetAuthorizationTokenWithContext(aws.Context, *ecr.GetAuthorizationTokenInput, ...request.Option) (*ecr.GetAuthorizationTokenOutput, error) {
-	return &ecr.GetAuthorizationTokenOutput{AuthorizationData: []*ecr.AuthorizationData{{
-		AuthorizationToken: aws.String(base64.StdEncoding.EncodeToString([]byte("AWS:fake"))),
-		ProxyEndpoint:      aws.String("https://" + ownRegistry),
-	}}}, nil
-}
-
-func (f *fakeECR) DescribeRepositoriesWithContext(aws.Context, *ecr.DescribeRepositoriesInput, ...request.Option) (*ecr.DescribeRepositoriesOutput, error) {
-	return nil, awserr.New(ecr.ErrCodeRepositoryNotFoundException, "none", nil)
-}
-
-func (f *fakeECR) CreateRepositoryWithContext(_ aws.Context, in *ecr.CreateRepositoryInput, _ ...request.Option) (*ecr.CreateRepositoryOutput, error) {
-	f.created = aws.StringValue(in.RepositoryName)
-	return &ecr.CreateRepositoryOutput{}, nil
+func (f *fakeECR) client(t *testing.T) *ecr.Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			RepositoryName string `json:"repositoryName"`
+			ImageIDs       []struct {
+				ImageDigest string `json:"imageDigest"`
+			} `json:"imageIds"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+		_, operation, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
+		switch operation {
+		case "GetAuthorizationToken":
+			_, _ = fmt.Fprintf(w, `{"authorizationData":[{"authorizationToken":%q,"proxyEndpoint":"https://%s"}]}`,
+				base64.StdEncoding.EncodeToString([]byte("AWS:fake")), ownRegistry)
+		case "DescribeRepositories":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"__type":"RepositoryNotFoundException","message":"none"}`))
+		case "CreateRepository":
+			f.created = in.RepositoryName
+			_, _ = w.Write([]byte(`{}`))
+		case "BatchDeleteImage":
+			f.sizes = append(f.sizes, len(in.ImageIDs))
+			_, _ = fmt.Fprintf(w, `{"failures":[{"imageId":{"imageDigest":%q},"failureCode":"ImageNotFound"},{"imageId":{"imageDigest":%q},"failureCode":"KmsError","failureReason":"no key"}]}`,
+				in.ImageIDs[0].ImageDigest, in.ImageIDs[1].ImageDigest)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("AWS_ACCESS_KEY_ID", "fake")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "fake")
+	t.Setenv("AWS_ENDPOINT_URL_ECR", server.URL)
+	api, err := newECRClient(context.Background(), "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return api
 }
 
 func TestPushToECR(t *testing.T) {
@@ -122,7 +144,8 @@ func TestPushToECR(t *testing.T) {
 	t.Setenv("DOCKER_HOST", "tcp://"+daemon.Listener.Addr().String())
 
 	fake := &fakeECR{}
-	err := pushToECR(context.Background(), NewECRLogger(), fake, "999999999999.dkr.ecr.us-east-1.amazonaws.com/app:v1", "app")
+	api := fake.client(t)
+	err := pushToECR(context.Background(), NewECRLogger(), api, "999999999999.dkr.ecr.us-east-1.amazonaws.com/app:v1", "app")
 	if err == nil || !strings.Contains(err.Error(), "999999999999") || !strings.Contains(err.Error(), ownRegistry) {
 		t.Errorf("got %v, want both registries named", err)
 	}
@@ -131,7 +154,7 @@ func TestPushToECR(t *testing.T) {
 	}
 
 	image := ownRegistry + "/team/app:v1"
-	if err := pushToECR(context.Background(), NewECRLogger(), fake, image, "team/app"); err != nil {
+	if err := pushToECR(context.Background(), NewECRLogger(), api, image, "team/app"); err != nil {
 		t.Fatal(err)
 	}
 	if fake.created != "team/app" || pushed != image {
@@ -139,30 +162,27 @@ func TestPushToECR(t *testing.T) {
 	}
 }
 
-type fakeECRDelete struct {
-	ecriface.ECRAPI
-	sizes []int
-}
-
-func (f *fakeECRDelete) BatchDeleteImageWithContext(_ aws.Context, in *ecr.BatchDeleteImageInput, _ ...request.Option) (*ecr.BatchDeleteImageOutput, error) {
-	f.sizes = append(f.sizes, len(in.ImageIds))
-	return &ecr.BatchDeleteImageOutput{Failures: []*ecr.ImageFailure{
-		{ImageId: in.ImageIds[0], FailureCode: aws.String(ecr.ImageFailureCodeImageNotFound)},
-		{ImageId: in.ImageIds[1], FailureCode: aws.String(ecr.ImageFailureCodeKmsError), FailureReason: aws.String("no key")},
-	}}, nil
-}
-
 func TestECRRemover(t *testing.T) {
 	digests := make([]string, 150)
 	for i := range digests {
 		digests[i] = fmt.Sprintf("sha256:%d", i)
 	}
-	api := &fakeECRDelete{}
-	err := ecrRemover(api, "app")(context.Background(), digests)
-	if !reflect.DeepEqual(api.sizes, []int{100, 50}) {
-		t.Errorf("batches %v", api.sizes)
+	fake := &fakeECR{}
+	err := ecrRemover(fake.client(t), "app")(context.Background(), digests)
+	if !reflect.DeepEqual(fake.sizes, []int{100, 50}) {
+		t.Errorf("batches %v", fake.sizes)
 	}
 	if err == nil || !strings.Contains(err.Error(), "sha256:1: KmsError: no key") || strings.Contains(err.Error(), "ImageNotFound") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestECRLogin(t *testing.T) {
+	(&fakeECR{}).client(t)
+	if _, login, err := ecrLogin(context.Background(), ownRegistry); err != nil || login.Password != "fake" {
+		t.Errorf("got %q, %v", login.Password, err)
+	}
+	if _, _, err := ecrLogin(context.Background(), "999999999999.dkr.ecr.us-east-1.amazonaws.com"); err == nil || !strings.Contains(err.Error(), ownRegistry) {
+		t.Errorf("another account: %v", err)
 	}
 }

@@ -22,6 +22,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- Amazon ECR uses version 2 of the AWS library, because version 1 no longer gets security fixes. Logins from `~/.aws/config`, such as single sign-on, work now
 - `selm install`, `upgrade` and `template` fail when a dependency from `Chart.yaml` is missing in `charts/`, as Helm does. Run `helm dependency build` first
 - `selm template` prints hooks too, as Helm does
 - `selm repo update` with an unknown name, and `stf state-push` without a confirmation, are errors
