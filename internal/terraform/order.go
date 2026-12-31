@@ -12,7 +12,7 @@ import (
 // dirGraph holds, for each absolute directory, the ones it depends on.
 type dirGraph map[string][]string
 
-// newDirGraph resolves stf.dependsOn. A directory that does not exist is an
+// newDirGraph resolves dependsOn. A directory that does not exist is an
 // error, because a misspelled one would silently change the order.
 func newDirGraph(dependsOn map[string][]string) (dirGraph, error) {
 	graph := dirGraph{}
@@ -20,7 +20,7 @@ func newDirGraph(dependsOn map[string][]string) (dirGraph, error) {
 		paths := append([]string{dir}, needs...)
 		for i, path := range paths {
 			if info, err := os.Stat(path); err != nil || !info.IsDir() {
-				return nil, fmt.Errorf("stf.dependsOn names %q, which is not a directory", path)
+				return nil, fmt.Errorf("dependsOn names %q, which is not a directory", path)
 			}
 			abs, err := filepath.Abs(path)
 			if err != nil {
@@ -72,17 +72,17 @@ func (g dirGraph) among(dirs []string) (map[string][]string, error) {
 	return needs, nil
 }
 
-// orderDirs sorts the directories so that each comes after those it needs, and
+// OrderDirs sorts the directories so that each comes after those it needs, and
 // otherwise keeps their order. It also returns what each one needs. With reverse,
 // as for destroy, a directory needs those that depend on it to be gone.
-func orderDirs(dirs []string, dependsOn map[string][]string, reverse bool) ([]string, map[string][]string, error) {
+func OrderDirs(dirs []string, dependsOn map[string][]string, reverse bool) ([]string, map[string][]string, error) {
 	graph, err := newDirGraph(dependsOn)
 	if err != nil {
 		return nil, nil, err
 	}
 	for dir := range graph {
 		if graph.reaches(dir, dir) {
-			return nil, nil, fmt.Errorf("stf.dependsOn has a circle: %s depends on itself", dir)
+			return nil, nil, fmt.Errorf("dependsOn has a circle: %s depends on itself", dir)
 		}
 	}
 	if reverse {
@@ -125,7 +125,7 @@ func InOrder(patterns []string, dependsOn map[string][]string, reverse bool, run
 	if err != nil {
 		return err
 	}
-	dirs, needs, err := orderDirs(dirs, dependsOn, reverse)
+	dirs, needs, err := OrderDirs(dirs, dependsOn, reverse)
 	if err != nil {
 		return err
 	}

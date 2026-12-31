@@ -96,6 +96,14 @@ smurf deploy --dir services/api --dir services/web
 - Each service runs on its own, so the credentials in one `smurf.yaml` are not used for another.
 - With `-o json`, `data.services` lists each service with its `status` and the `data` of its deployment. The step outputs `image`, `digest` and `skipped` are not set, because they can describe only one.
 
+When a service needs another one first, name it in its `smurf.yaml`. Paths are relative to that file:
+
+```yaml
+dependsOn: ["../database"]
+```
+
+The order holds with `--parallel` too: a service waits only for those it needs. If one of them fails, the service is skipped, and the others still run. A service that you did not choose with `--dir` is not deployed and not waited for.
+
 Add `--changed-since` to deploy only those that changed:
 
 ```bash

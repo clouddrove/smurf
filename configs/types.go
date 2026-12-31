@@ -63,6 +63,8 @@ type Config struct {
 	Sdkr SdkrConfig `yaml:"sdkr"`
 	Selm SelmConfig `yaml:"selm"`
 	Stf  StfConfig  `yaml:"stf"`
+	// DependsOn names the directories of the services to deploy before this one.
+	DependsOn []string `yaml:"dependsOn"`
 }
 
 // types for SDKR in the config file
