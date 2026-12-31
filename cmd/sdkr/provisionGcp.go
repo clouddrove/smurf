@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	cli "github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
 	"github.com/pterm/pterm"
@@ -248,7 +249,7 @@ Supports:
 			return err
 		}
 
-		buildOpts, err := prepareBuildOptions()
+		buildOpts, err := cli.BuildOptions()
 		if err != nil {
 			return err
 		}

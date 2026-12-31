@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	cli "github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
 	"github.com/pterm/pterm"
@@ -46,7 +47,7 @@ var provisionAcrCmd = &cobra.Command{
 
 		fullAcrImage := fmt.Sprintf("%s.azurecr.io/%s", configs.RegistryName, imageRef)
 
-		buildOpts, err := prepareBuildOptions()
+		buildOpts, err := cli.BuildOptions()
 		if err != nil {
 			return err
 		}

@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
+	cli "github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/docker"
 	"github.com/distribution/reference"
@@ -87,7 +87,7 @@ func runProvisionGHCR(cmd *cobra.Command, args []string) error {
 	fullImage := fmt.Sprintf("%s:%s", imageName, tag)
 	pterm.Info.Printfln("Preparing to build and push image: %s", fullImage)
 
-	buildOpts, err := prepareBuildOptions()
+	buildOpts, err := cli.BuildOptions()
 	if err != nil {
 		return err
 	}
@@ -174,44 +174,6 @@ func validateGHCRImage(image string) error {
 		return errors.New("invalid GHCR image reference: missing owner")
 	}
 	return nil
-}
-
-func prepareBuildOptions() (docker.BuildOptions, error) {
-	if configs.ContextDir == "" {
-		wd, err := os.Getwd()
-		if err != nil {
-			pterm.Error.Println("Failed to determine working directory.")
-			return docker.BuildOptions{}, fmt.Errorf("failed to get working directory: %v", err)
-		}
-		configs.ContextDir = wd
-	}
-
-	if configs.DockerfilePath == "" {
-		configs.DockerfilePath = filepath.Join(configs.ContextDir, "Dockerfile")
-	} else {
-		configs.DockerfilePath = filepath.Join(configs.ContextDir, configs.DockerfilePath)
-	}
-
-	buildArgsMap, err := sdkrBuildArgs()
-	if err != nil {
-		return docker.BuildOptions{}, err
-	}
-
-	cache, err := configs.BuildCacheRef()
-	if err != nil {
-		return docker.BuildOptions{}, err
-	}
-
-	return docker.BuildOptions{
-		Cache:          cache,
-		DockerfilePath: configs.DockerfilePath,
-		NoCache:        configs.NoCache,
-		BuildArgs:      buildArgsMap,
-		Target:         configs.Target,
-		Platform:       configs.Platform,
-		Timeout:        time.Duration(configs.BuildTimeout) * time.Second,
-		ContextDir:     configs.ContextDir,
-	}, nil
 }
 
 func pushToGHCR(fullImage string) error {

@@ -57,7 +57,11 @@ sdkr:
 | `awsAccessKey` | string | Reserved for AWS access key ID. Currently only interpolated by `smurf init`/`sdkr init`; no command reads it back. AWS auth for ECR uses the standard AWS SDK credential chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION` env vars, shared config, or IAM role) instead. |
 | `awsSecretKey` | string | Reserved for AWS secret access key; same caveat as `awsAccessKey` above. |
 | `awsRegion` | string | Reserved for AWS region; same caveat as `awsAccessKey` above. |
-| `dockerfile` | string | Reserved for a Dockerfile path. Currently only interpolated; no command reads it back. Use the `--file`/`-f` flag (or its default of `Dockerfile` in the build context) instead. |
+| `context` | string | Build context directory, used by `build`, every `provision-*` command and `smurf deploy` when `--context` is not passed. Relative to the directory smurf runs in, which is also the default. |
+| `dockerfile` | string | Path of the Dockerfile inside `context` (default `Dockerfile`), used by the same commands when neither `--file` nor `--context` is passed. |
+| `target` | string | Build stage to build, used when `--target` is not passed. |
+| `platform` | string | Platform of the image, such as `linux/arm64`, used when `--platform` is not passed. |
+| `buildArgs` | map | Build arguments, used when `--build-arg` is not passed. Docker keeps them in the image history, so do not put secrets here. |
 | `cache` | string | Image reference that keeps the build cache in a registry, used by `build`, every `provision-*` command and `smurf deploy` when `--cache` is not passed. |
 | `awsECR` | bool | When `true`, `smurf deploy` pushes to AWS ECR. |
 | `dockerHub` | bool | When `true`, `smurf deploy` pushes to Docker Hub. |
@@ -75,6 +79,7 @@ Only one of `awsECR` / `dockerHub` / `ghcrRepo` / `gcpRepo` should be `true` at 
 | `namespace` | string | Kubernetes namespace for the release (defaults to `default` if empty). |
 | `chartName` | string | Path to the Helm chart to install/upgrade. |
 | `fileName` | string | Path to a values file to apply; if empty, `smurf deploy` uses the `values.yaml` inside the chart, or else the one next to it. |
+| `atomic` | bool | When `true`, `smurf deploy` rolls back a Helm upgrade that fails, and removes an installation that fails. |
 | `revision` | int | Revision number used as the fallback for `smurf selm rollback` when no `[REVISION]` argument is given. Not string-interpolated (it is an integer field). |
 
 ## `stf` section (`StfConfig`)
