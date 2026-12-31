@@ -37,7 +37,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `selm status` shows one table of resources and one of pods. `selm install` and `selm upgrade` show the same
 - When a Helm release fails, each failing pod is shown once, with the cause, the exit code and the logs. Pods with the same problem are grouped
 - Amazon ECR uses version 2 of the AWS library, because version 1 no longer gets security fixes. Logins from `~/.aws/config`, such as single sign-on, work now
-- `selm install`, `upgrade` and `template` fail when a dependency from `Chart.yaml` is missing in `charts/`, as Helm does. Run `helm dependency build` first
+- When dependencies from `Chart.yaml` are missing in `charts/`, `selm install`, `upgrade`, `diff`, `template` and `deploy` download them, in the versions from `Chart.lock` if it exists. They were silently left out of the release before
 - `selm template` prints hooks too, as Helm does
 - `selm repo update` with an unknown name, and `stf state-push` without a confirmation, are errors
 - `--ai` prints to stderr, and so do the messages of `stf graph`, so stdout holds only the result

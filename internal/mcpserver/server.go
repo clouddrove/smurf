@@ -196,5 +196,6 @@ func limit[T any](items []T) ([]T, int) {
 
 // Serve talks MCP over the given streams until the client disconnects.
 func Serve(ctx context.Context, version string, in io.ReadCloser, out io.WriteCloser) error {
+	helm.ReadOnly = true
 	return New(version).Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
 }

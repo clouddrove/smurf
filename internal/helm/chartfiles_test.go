@@ -21,8 +21,8 @@ func TestLoadChart(t *testing.T) {
 	}
 
 	write(t, "charts/app/Chart.yaml", "apiVersion: v2\nname: app\nversion: 0.1.0\ndependencies: [{name: redis, version: 1.0.0, repository: https://example.invalid}]\n")
-	if _, err := LoadChart("charts/app", "", "", newSettings()); err == nil || !strings.Contains(err.Error(), "redis") {
-		t.Errorf("a missing dependency must be an error, got %v", err)
+	if _, err := LoadChart("charts/app", "", "", newSettings()); err == nil || !strings.Contains(err.Error(), `charts/app: Get "https://example.invalid/index.yaml"`) {
+		t.Errorf("a dependency that cannot be downloaded must be an error, got %v", err)
 	}
 }
 
