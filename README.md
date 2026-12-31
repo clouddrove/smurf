@@ -150,8 +150,9 @@ Streamline Docker image workflows:
 
 ### ⚓ Helm Command Wrapper (`selm`)
 Simplify Helm operations:
-- `create`, `install`, `lint`, `list`, `status`, `template`, `upgrade`, `uninstall`, `init`, `debug`, `plugin`
-- `provision` → runs (`install` ➝ `upgrade` ➝ `lint` ➝ `template`)
+- `create`, `install`, `diff`, `lint`, `list`, `status`, `template`, `upgrade`, `rollback`, `uninstall`, `init`, `debug`, `plugin`
+- `diff --comment` shows in the [pull request](docs/sm/docs/ci.md#comment-on-the-pull-request) what an upgrade would change
+- `provision` → runs (`lint` ➝ `install` or `upgrade`), and stops when the chart has an error
 - Built on Helm 4. Releases made with Helm 3 keep working, and people still on the Helm 3 command can manage releases made by Smurf.
 - [Helm with Smurf – Usage Guide](docs/selm/README.md)
 
@@ -161,6 +162,8 @@ Simplify Helm operations:
 Easily manage Terraform workflows:
 - `init`, `plan`, `apply`, `output`, `drift`, `validate`, `destroy`, `fmt`, `show`, `import`, `refresh`, `graph`, `state-list`, `state-rm`, `state-push`, `state-pull`
 - `provision` → runs (`init` ➝ `plan` ➝ `apply` ➝ `output`); applying requires `--auto-approve` (default `false`)
+- `init`, `plan`, `apply` and `destroy` take several directories, as in `--dir 'infra/*'`. `stf.dependsOn` in `smurf.yaml` sets [the order](docs/sm/docs/stf.md#apply-several-directories-in-order), and `destroy` reverses it
+- `plan --comment` shows the changes in the [pull request](docs/sm/docs/ci.md#comment-on-the-pull-request) on GitHub or the merge request on GitLab
 - [Terraform with Smurf – Usage Guide](docs/stf/README.md)
 
 ---
@@ -168,6 +171,7 @@ Easily manage Terraform workflows:
 ### 🚀 `smurf deploy` command
 Reads `smurf.yaml`, builds the Docker image, pushes it to whichever registry is enabled, and (if `selm.deployHelm` is true) installs or upgrades the Helm release.
 - `deploy` → runs (`build` ➝ `push` ➝ Helm install/upgrade), controlled by `--timeout` (seconds, default `600`)
+- `--dir 'services/*' --parallel 4` deploys [several services](docs/sm/docs/deploy.md#several-services-in-one-repository), each with its own `smurf.yaml`
 - `--changed-since origin/main` skips services that did not change. `sdkr build` and `stf plan` have it too: see [Run only what changed](docs/sm/docs/ci.md#run-only-what-changed)
 
 ---

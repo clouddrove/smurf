@@ -23,7 +23,7 @@ var provisionGHCRCmd = &cobra.Command{
 
 Authentication:
   - Set GITHUB_USERNAME and GITHUB_TOKEN environment variables
-  - OR define them in config file (GITHUB_USERNAME, GITHUB_TOKEN)
+  - OR define them in smurf.yaml (sdkr.github_username, sdkr.github_token)
   - The token must have 'write:packages' scope
 
 Image format:
