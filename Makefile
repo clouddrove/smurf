@@ -30,7 +30,7 @@ compile: $(PROGRAM)
 
 $(PROGRAM): $(BINDIR)
 	mkdir -p $(dir $@)
-	go build -ldflags="$(LDFLAGS)" -o $(PROGRAM)
+	go build -trimpath -ldflags="-s -w $(LDFLAGS)" -o $(PROGRAM)
 
 package: $(PACKAGE)
 
@@ -46,7 +46,7 @@ $(PACKAGE): $(PROGRAM)
 	tar -czf $@ -C $(dir $<) $(notdir $<)
 
 install:
-	go install -ldflags="$(LDFLAGS)"
+	go install -trimpath -ldflags="-s -w $(LDFLAGS)"
 
 image:
 	$(DOCKER) build -f Dockerfile --build-arg PROGRAM=$(BASENAME) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) --build-arg BASENAME=$(BASENAME) -t $(IMAGE) .

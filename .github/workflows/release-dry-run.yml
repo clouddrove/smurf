@@ -74,8 +74,8 @@ jobs:
             OUTPUT_NAME="$OUTPUT_NAME.exe"
           fi
           mkdir -p "bin/${{ matrix.GOOS }}-${{ matrix.GOARCH }}"
-          GOOS=${{ matrix.GOOS }} GOARCH=${{ matrix.GOARCH }} go build -a \
-            -ldflags "\
+          GOOS=${{ matrix.GOOS }} GOARCH=${{ matrix.GOARCH }} go build -a -trimpath \
+            -ldflags "-s -w \
               -X '${APP_PACKAGE}.version=${{ steps.buildinfo.outputs.version }}' \
               -X '${APP_PACKAGE}.commit=${{ steps.buildinfo.outputs.commit }}' \
               -X '${APP_PACKAGE}.date=${{ steps.buildinfo.outputs.date }}'" \

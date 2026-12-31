@@ -41,6 +41,15 @@ jobs:
             --build-arg DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             -t smurf:ci .
 
+      # Every pipeline that uses the image downloads it. Raise the limit only for
+      # a tool that smurf needs.
+      - name: Check the size
+        run: |
+          set -euo pipefail
+          size=$(( $(docker save smurf:ci | gzip | wc -c) / 1048576 ))
+          echo "The image is ${size} MB to download." | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$size" -le 240 ] || { echo "::error::The image grew to ${size} MB, the limit is 240"; exit 1; }
+
       # A build that succeeds still proves nothing about the tools inside, and
       # every one of them is installed by a step this check exists to guard.
       # --entrypoint bypasses entrypoint.sh, which expects action inputs.

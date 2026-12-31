@@ -71,8 +71,8 @@ jobs:
         mkdir -p "bin/${{ matrix.GOOS }}-${{ matrix.GOARCH }}"
         
         # CORRECTED BUILD COMMAND - using current directory (.)
-        GOOS=${{ matrix.GOOS }} GOARCH=${{ matrix.GOARCH }} go build -a \
-          -ldflags "\
+        GOOS=${{ matrix.GOOS }} GOARCH=${{ matrix.GOARCH }} go build -a -trimpath \
+          -ldflags "-s -w \
             -X '${{env.APP_PACKAGE}}.version=${{steps.buildinfo.outputs.version}}' \
             -X '${{env.APP_PACKAGE}}.commit=${{steps.buildinfo.outputs.commit}}' \
             -X '${{env.APP_PACKAGE}}.date=${{steps.buildinfo.outputs.date}}'" \
