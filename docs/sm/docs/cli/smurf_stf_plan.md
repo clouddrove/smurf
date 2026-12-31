@@ -50,6 +50,9 @@ smurf stf plan [flags]
     # CI/CD: exit 0 = no changes, 1 = error, 2 = changes pending
     smurf stf plan --detailed-exitcode --out=tfplan --var-file=vars.tfvars
 
+    # Show the changes in the pull request
+    smurf stf plan --comment
+
     # One JSON document on stdout, for scripts and AI agents (logs go to stderr)
     smurf stf plan -o json
     
@@ -60,6 +63,7 @@ smurf stf plan [flags]
 ```
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --changed-since string   Skip directories where nothing changed since this Git branch, tag or commit, also not in the local modules and files they use
+      --comment                Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)
       --destroy                Generate a destroy plan
       --detailed-exitcode      Return exit code 2 when changes are pending (0 = no changes, 1 = error)
       --dir stringArray        Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])

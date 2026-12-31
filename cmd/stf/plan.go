@@ -2,8 +2,11 @@ package stf
 
 import (
 	"errors"
+	"fmt"
 	"os"
 
+	"github.com/clouddrove/smurf/configs"
+	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/clouddrove/smurf/internal/result"
 	"github.com/clouddrove/smurf/internal/terraform"
 	"github.com/spf13/cobra"
@@ -21,6 +24,7 @@ var planState string
 var planOut string
 var planDetailedExitCode bool
 var planOutputFormat string
+var planComment bool
 
 // planCmd defines a subcommand that generates and shows an execution plan for Terraform
 var planCmd = &cobra.Command{
@@ -35,6 +39,10 @@ var planCmd = &cobra.Command{
 		onlyChanged := cmd.Flags().Changed("changed-since")
 		if onlyChanged && planChangedSince == "" {
 			return errors.New("--changed-since is empty: name a branch, tag or commit")
+		}
+
+		if planComment {
+			ci.CommentAs(fmt.Sprintf("stf plan %s %v destroy=%t", configs.EnvironmentName(), planDirs, planDestroy))
 		}
 
 		var hasChanges bool
@@ -117,6 +125,9 @@ var planCmd = &cobra.Command{
     # CI/CD: exit 0 = no changes, 1 = error, 2 = changes pending
     smurf stf plan --detailed-exitcode --out=tfplan --var-file=vars.tfvars
 
+    # Show the changes in the pull request
+    smurf stf plan --comment
+
     # One JSON document on stdout, for scripts and AI agents (logs go to stderr)
     smurf stf plan -o json
     `,
@@ -134,6 +145,7 @@ func init() {
 	planCmd.Flags().StringVar(&planState, "state", "", "Path to read and save the Terraform state")
 	planCmd.Flags().StringVar(&planOut, "out", "", "Path to save the generated execution plan")
 	planCmd.Flags().BoolVar(&planDetailedExitCode, "detailed-exitcode", false, "Return exit code 2 when changes are pending (0 = no changes, 1 = error)")
+	planCmd.Flags().BoolVar(&planComment, "comment", false, "Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)")
 	planCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	planCmd.Flags().StringVarP(&planOutputFormat, "output", "o", "table", "output format (table|json)")
 	_ = planCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {

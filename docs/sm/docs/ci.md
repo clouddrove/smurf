@@ -57,6 +57,49 @@ smurf stf apply reviewed.tfplan --dir infra
 
 A plan file holds secrets in clear text. Store it only where the state is allowed to be.
 
+## Comment on the pull request
+
+`--comment` writes the summary of `stf plan` or `selm diff` to the pull request, or the merge request in GitLab. The next run updates that comment, so there is one per plan and per release.
+
+=== "GitHub Actions"
+
+    ```yaml
+    on: pull_request
+    permissions:
+      contents: read
+      pull-requests: write
+    jobs:
+      plan:
+        runs-on: ubuntu-latest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+          - run: smurf stf init --dir 'infra/*'
+          - run: smurf stf plan --dir 'infra/*' --comment
+          - run: smurf selm diff web ./chart -n prod --comment
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    plan:
+      image:
+        name: ghcr.io/clouddrove/smurf:v1.5.0
+        entrypoint: [""]
+      rules:
+        - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      script: # GITLAB_TOKEN is a masked CI/CD variable with a project access token, scope api
+        - smurf stf init --dir infra
+        - smurf stf plan --dir infra --comment
+    ```
+
+- The comment names resources and Kubernetes objects, and the commit. Values stay in the log.
+- When the comment cannot be written, for example because a fork has a read-only token, there is a warning and the command still succeeds.
+- When a plan of a single directory fails, the comment of the last run stays. Compare its commit.
+- Outside a pull request, `--comment` does nothing.
+
 ## Run only what changed
 
 In a repository with many Terraform directories or services, `--changed-since` skips the ones that a change does not touch. It works with `stf plan`, `sdkr build` and `deploy`:

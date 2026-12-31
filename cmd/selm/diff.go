@@ -1,9 +1,11 @@
 package selm
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/clouddrove/smurf/configs"
+	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/clouddrove/smurf/internal/helm"
 	"github.com/clouddrove/smurf/internal/result"
 	"github.com/spf13/cobra"
@@ -12,6 +14,7 @@ import (
 var (
 	diffOutputFormat     string
 	diffDetailedExitCode bool
+	diffComment          bool
 )
 
 var diffCmd = &cobra.Command{
@@ -44,6 +47,9 @@ kubectl does not appear. Helm hooks and the crds directory of a chart are left o
 			})
 			if err != nil {
 				return err
+			}
+			if diffComment {
+				ci.CommentAs(fmt.Sprintf("selm diff %s %s", report.Namespace, report.Release))
 			}
 			helm.PublishDiffSummary(report)
 			return nil
@@ -79,6 +85,9 @@ kubectl does not appear. Helm hooks and the crds directory of a chart are left o
 			# CI/CD: exit 0 = no changes, 1 = error, 2 = changes pending
 			smurf selm diff my-release ./mychart --detailed-exitcode
 
+			# Show the changes in the pull request
+			smurf selm diff my-release ./mychart --comment
+
 			# One JSON document on stdout, for scripts and AI agents (logs go to stderr)
 			smurf selm diff my-release ./mychart -o json
 	`,
@@ -92,6 +101,7 @@ func init() {
 	diffCmd.Flags().StringVar(&RepoURL, "repo-url", "", "Helm repository URL")
 	diffCmd.Flags().StringVar(&Version, "version", "", "Helm chart version")
 	diffCmd.Flags().BoolVar(&diffDetailedExitCode, "detailed-exitcode", false, "Return exit code 2 when changes are pending (0 = no changes, 1 = error)")
+	diffCmd.Flags().BoolVar(&diffComment, "comment", false, "Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)")
 	diffCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	diffCmd.Flags().StringVarP(&diffOutputFormat, "output", "o", "table", "output format (table|json)")
 	_ = diffCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
