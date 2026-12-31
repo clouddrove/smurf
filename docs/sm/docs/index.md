@@ -75,7 +75,7 @@ Smurf watches the pods after an upgrade. If one does not start, the command fail
 
 ## Apply exactly the plan that was reviewed
 
-Save a plan, let someone read it, then apply that file. In CI the job summary shows what would change, with deletions first and secrets left out.
+Save a plan, let someone read it, then apply that file. In CI the job summary shows what would change, with deletions first and secrets left out. `--comment` puts it in the pull request.
 
 ```bash
 smurf stf plan --dir infra --out reviewed.tfplan
@@ -83,6 +83,23 @@ smurf stf apply reviewed.tfplan --dir infra
 ```
 
 [Terraform commands](stf.md)
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## One command for a whole repository
+
+Name what depends on what, and Smurf applies the directories in that order. If one fails, those that need it are skipped. Services with their own `smurf.yaml` are deployed side by side.
+
+```bash
+smurf stf apply --dir 'infra/*'
+smurf deploy --dir 'services/*' --parallel 4 --changed-since "$LAST_DEPLOYED_COMMIT"
+```
+
+[Apply in order](stf.md#apply-several-directories-in-order) and [deploy several services](deploy.md#several-services-in-one-repository)
 
 </div>
 </div>

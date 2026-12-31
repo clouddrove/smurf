@@ -46,6 +46,7 @@ selm:
   deployHelm / releaseName / namespace / chartName / fileName / revision
 stf:
   dir / varFiles / vars
+  dependsOn: { <dir>: [<dirs to apply first>] }
 environments:
   <name>: { sdkr: ..., selm: ..., stf: ... }   # overrides, chosen with --env or SMURF_ENV
 ```
@@ -72,7 +73,7 @@ selecting one writes to `.terraform`, which would outlast the command.
 |---|---|
 | `init` | `smurf init` — write a starter smurf.yaml |
 | `version` | `smurf version` — version, commit, build date, Go version, OS/arch |
-| `deploy` | `smurf deploy` — build, push, then optional Helm deploy, driven entirely by smurf.yaml |
+| `deploy` | `smurf deploy` — build, push, then optional Helm deploy, driven entirely by smurf.yaml; `--dir 'services/*'` runs once per directory with a smurf.yaml, each in its own process |
 | `mcp` | `smurf mcp` — read-only MCP server on stdio, for AI agents |
 | `sdkr` / `selm` / `stf` | group commands, below |
 
@@ -138,8 +139,8 @@ Calls Terraform through `tfexec` / `hashicorp/terraform-exec`.
 | Command | Usage |
 |---|---|
 | `stf init` / `validate` / `fmt` | `smurf stf fmt --dir=infra/prod` — the command is **`fmt`**; `format` is an accepted alias |
-| `stf plan` | `smurf stf plan` — `--detailed-exitcode` gives 0 none / 1 error / 2 pending |
-| `stf apply` | `smurf stf apply [plan-file]` |
+| `stf plan` | `smurf stf plan` — `--detailed-exitcode` gives 0 none / 1 error / 2 pending; `--comment` writes to the pull request |
+| `stf apply` | `smurf stf apply [plan-file]`; `--dir 'infra/*'` runs in the order of `stf.dependsOn`, `destroy` in reverse |
 | `stf destroy` / `refresh` / `drift` / `graph` | `smurf stf drift` |
 | `stf output` / `show` | `smurf stf show [plan-file]` |
 | `stf import` | `smurf stf import ADDRESS ID` |
