@@ -13,9 +13,11 @@ import (
 	"strings"
 
 	"github.com/clouddrove/smurf/internal/ai"
+	"github.com/clouddrove/smurf/internal/changes"
 	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/clouddrove/smurf/internal/redact"
 	"github.com/clouddrove/smurf/internal/result"
+	"github.com/pterm/pterm"
 )
 
 // DirReport is the outcome of one directory when several run in one command.
@@ -34,6 +36,8 @@ type DirReports struct {
 	Directories []DirReport `json:"directories"`
 	// Unchanged are the directories that --changed-since skipped.
 	Unchanged []string `json:"unchanged,omitempty"`
+	// Removed are the directories that were deleted since then.
+	Removed []string `json:"removed,omitempty"`
 }
 
 // SeveralDirs reports whether --dir asks for several directories: it was given
@@ -146,7 +150,7 @@ func runDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel 
 	if parallel < 1 {
 		return nil, fmt.Errorf("--parallel must be at least 1, got %d", parallel)
 	}
-	dirs, unchanged, err := selectDirs(ctx, patterns, opts, asText)
+	dirs, reports, err := selectDirs(ctx, patterns, opts, asText)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +158,6 @@ func runDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel 
 		Step("Running Terraform plan, up to %d at a time, in: %s", parallel, strings.Join(dirs, ", "))
 	}
 
-	reports := &DirReports{Directories: []DirReport{}, Unchanged: unchanged}
 	for _, done := range startPlans(ctx, dirs, opts, parallel, asText) {
 		r := <-done
 		reports.Directories = append(reports.Directories, r)
@@ -181,16 +184,29 @@ func runDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel 
 
 // selectDirs returns the directories to run in, and those that --changed-since
 // leaves out.
-func selectDirs(ctx context.Context, patterns []string, opts PlanOptions, asText bool) (dirs, unchanged []string, err error) {
+func selectDirs(ctx context.Context, patterns []string, opts PlanOptions, asText bool) (dirs []string, reports *DirReports, err error) {
+	reports = &DirReports{Directories: []DirReport{}}
 	dirs, err = ExpandDirs(patterns)
 	if err != nil || opts.ChangedSince == "" {
-		return dirs, nil, err
+		return dirs, reports, err
 	}
-	dirs, unchanged, err = changedDirs(ctx, dirs, opts.VarFiles, opts.ChangedSince)
-	if err == nil && asText && len(unchanged) > 0 {
-		Info("Not changed since %s, skipped: %s", opts.ChangedSince, strings.Join(unchanged, ", "))
+	set, err := changes.Since(ctx, dirs[0], opts.ChangedSince)
+	if err != nil {
+		return nil, nil, err
 	}
-	return dirs, unchanged, err
+	if dirs, reports.Unchanged, err = changedDirs(set, dirs, opts.VarFiles); err != nil {
+		return nil, nil, err
+	}
+	if reports.Removed, err = removedDirs(set, patterns); err != nil {
+		return nil, nil, err
+	}
+	if asText && len(reports.Unchanged) > 0 {
+		Info("Not changed since %s, skipped: %s", opts.ChangedSince, strings.Join(reports.Unchanged, ", "))
+	}
+	if len(reports.Removed) > 0 {
+		pterm.Warning.WithWriter(os.Stderr).Println(removedWarning(reports.Removed))
+	}
+	return dirs, reports, nil
 }
 
 // startPlans returns one channel per directory, which delivers its report.
@@ -327,6 +343,9 @@ func (d *DirReports) summary(kind string) string {
 	}
 	if len(d.Unchanged) > 0 {
 		skipped = "\nSkipped, because nothing changed: `" + strings.Join(d.Unchanged, "`, `") + "`\n"
+	}
+	if len(d.Removed) > 0 {
+		skipped += "\n⚠️ " + removedWarning(d.Removed) + "\n"
 	}
 	return fmt.Sprintf("## %s Terraform %s by directory\n\n", icon, kind) +
 		table + details.String() + skipped

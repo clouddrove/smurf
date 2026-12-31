@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,6 +65,13 @@ func TestSince(t *testing.T) {
 		if got := set.Touches(filepath.Join(dir, path)); got != want {
 			t.Errorf("Touches(%s) = %v, want %v", path, got, want)
 		}
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := set.Deleted(), []string{filepath.Join(root, "gone/x"), filepath.Join(root, "moved/x")}; !slices.Equal(got, want) {
+		t.Errorf("Deleted() = %q, want %q", got, want)
 	}
 	if set.Contains(filepath.Dir(dir)) || !set.Contains(filepath.Join(dir, "b")) {
 		t.Error("Contains is wrong about what is in the repository")
