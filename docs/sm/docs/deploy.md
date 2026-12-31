@@ -1,3 +1,7 @@
+---
+description: Build an image, push it and deploy it with Helm in one command, driven by smurf.yaml.
+---
+
 # Deploy
 
 The `smurf deploy` command runs an end-to-end pipeline: build a Docker image, push it to a configured registry, and optionally deploy via Helm — all driven by `smurf.yaml`.
@@ -102,15 +106,15 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

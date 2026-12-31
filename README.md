@@ -73,7 +73,7 @@ Grab the archive for your platform from the [releases page](https://github.com/c
 ### GitHub Actions
 ```yaml
     - name: Setup Smurf
-      uses: clouddrove/smurf@v1.1.5
+      uses: clouddrove/smurf@v1.5.0
 ```
 
 ### Azure DevOps

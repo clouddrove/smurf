@@ -1,3 +1,7 @@
+---
+description: Plan, review and apply Terraform with Smurf. Apply exactly the reviewed plan, detect drift, and plan many directories at once.
+---
+
 # Terraform (stf)
 
 The `stf` subcommand group wraps Terraform operations for infrastructure provisioning, state management, and drift detection.
@@ -343,12 +347,12 @@ jobs:
   terraform:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup Smurf
-        uses: clouddrove/smurf@v1.4.0
+        uses: clouddrove/smurf@v1.5.0
         with:
-          version: v1.4.0
+          version: v1.5.0
 
       - name: Terraform init
         run: smurf stf init --dir=./infra

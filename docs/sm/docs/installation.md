@@ -1,6 +1,10 @@
+---
+description: Install Smurf with Homebrew, a release binary, Docker or the GitHub Action, and check the version.
+---
+
 # Installation
 
-Smurf **v1.4.0** supports macOS and Linux on `amd64` and `arm64` architectures.
+Smurf **v1.5.0** supports macOS and Linux on `amd64` and `arm64` architectures.
 
 ## Prerequisites
 
@@ -37,7 +41,7 @@ Verify the installation:
 smurf version
 ```
 
-Expected output includes `Version: v1.4.0`.
+Expected output includes `Version: v1.5.0`.
 
 ## Install with Homebrew
 
@@ -95,9 +99,9 @@ Use the official composite action to install Smurf in CI pipelines. The action a
 
 ```yaml
 - name: Setup Smurf
-  uses: clouddrove/smurf@v1.4.0
+  uses: clouddrove/smurf@v1.5.0
   with:
-    version: v1.4.0
+    version: v1.5.0
 ```
 
 See the [GitHub Actions guide](github-actions.md) for complete workflow examples.
@@ -136,10 +140,10 @@ smurf version
 
 === "GitHub Actions"
 
-    Pin the action tag and the `version` input to `v1.4.0`:
+    Pin the action tag and the `version` input to `v1.5.0`:
 
     ```yaml
-    uses: clouddrove/smurf@v1.4.0
+    uses: clouddrove/smurf@v1.5.0
     with:
-      version: v1.4.0
+      version: v1.5.0
     ```

@@ -91,11 +91,20 @@ func printBuildSummary(inspect types.ImageInspect, fullImageName string) {
 }
 
 func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
-	tracker := newStepTracker(3)
-
-	tracker.logStep("Initializing build...")
 	ctx, cancel := timeoutContext(opts.Timeout)
 	defer cancel()
+
+	buildKit, err := useBuildKit(ctx, opts)
+	if err != nil {
+		return err
+	}
+	steps := 3
+	if buildKit {
+		steps = 2 // BuildKit reads the context and .dockerignore itself
+	}
+	tracker := newStepTracker(steps)
+
+	tracker.logStep("Initializing build...")
 
 	cli, err := client.NewClientWithOpts(clientOpts()...)
 	if err != nil {
@@ -114,14 +123,7 @@ func Build(imageName, tag string, opts BuildOptions, useAI bool) error {
 
 	fullImageName := fmt.Sprintf("%s:%s", imageName, tag)
 
-	buildKit, err := useBuildKit(ctx, opts)
-	if err != nil {
-		tracker.completeStep(false, err.Error())
-		return err
-	}
 	if buildKit {
-		// BuildKit reads the context and .dockerignore itself.
-		tracker.total = 2
 		tracker.logStep("Running Docker build with BuildKit...")
 		cached, err := buildWithBuildKit(ctx, fullImageName, opts)
 		if err != nil {

@@ -1,3 +1,7 @@
+---
+description: Run Smurf in GitLab CI, CircleCI, Jenkins or GitHub Actions, with failure reports, step outputs and a registry build cache.
+---
+
 # Use smurf in any CI system
 
 smurf is one binary and one container image, so it runs the same way everywhere. Configuration comes from `smurf.yaml`, flags and environment variables, never from the CI system.
@@ -12,7 +16,7 @@ smurf is one binary and one container image, so it runs the same way everywhere.
 
 The image is `ghcr.io/clouddrove/smurf`, for `linux/amd64`. It includes Terraform, Trivy, the Docker CLI, the AWS CLI and gcloud. On ARM runners, install the binary instead.
 
-Pin a version, such as `ghcr.io/clouddrove/smurf:v1.4.0`, so that a pipeline does not change on its own.
+Pin a version, such as `ghcr.io/clouddrove/smurf:v1.5.0`, so that a pipeline does not change on its own.
 
 ## Failure report
 
@@ -95,7 +99,7 @@ In other systems, set `SMURF_OUTPUT_FILE` to an absolute path. Smurf appends `na
 ```yaml
 plan:
   image:
-    name: ghcr.io/clouddrove/smurf:v1.4.0
+    name: ghcr.io/clouddrove/smurf:v1.5.0
     entrypoint: [""]
   variables:
     SMURF_SUMMARY_FILE: $CI_PROJECT_DIR/smurf-summary.md
@@ -114,7 +118,7 @@ version: 2.1
 jobs:
   plan:
     docker:
-      - image: ghcr.io/clouddrove/smurf:v1.4.0
+      - image: ghcr.io/clouddrove/smurf:v1.5.0
     environment:
       SMURF_SUMMARY_FILE: /tmp/smurf-summary.md
     steps:
@@ -136,7 +140,7 @@ Needs the Docker Pipeline plugin.
 pipeline {
   agent {
     docker {
-      image 'ghcr.io/clouddrove/smurf:v1.4.0'
+      image 'ghcr.io/clouddrove/smurf:v1.5.0'
       args '--entrypoint='
     }
   }

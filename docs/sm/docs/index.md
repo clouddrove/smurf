@@ -59,6 +59,20 @@ Smurf watches the pods after an upgrade. If one does not start, the command fail
 <div class="section" markdown>
 <div class="wrap" markdown>
 
+## See what an upgrade changes before it runs
+
+`smurf selm diff` shows every object an upgrade would touch, with the values of Secrets hidden. It only reads from the cluster, so AI agents can use it too.
+
+![A diff of a Deployment where replicas goes from 1 to 3](img/diff.svg){ .term }
+
+[Review an upgrade](selm.md#diff)
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
 ## Apply exactly the plan that was reviewed
 
 Save a plan, let someone read it, then apply that file. In CI the job summary shows what would change, with deletions first and secrets left out.
@@ -81,9 +95,9 @@ smurf stf apply reviewed.tfplan --dir infra
 === "GitHub Actions"
 
     ```yaml
-    - uses: clouddrove/smurf@v1.4.0
+    - uses: clouddrove/smurf@v1.5.0
       with:
-        version: v1.4.0
+        version: v1.5.0
     - run: smurf stf init --dir infra
     - run: smurf stf plan --dir infra
     ```
@@ -93,7 +107,7 @@ smurf stf apply reviewed.tfplan --dir infra
     ```yaml
     plan:
       image:
-        name: ghcr.io/clouddrove/smurf:v1.4.0
+        name: ghcr.io/clouddrove/smurf:v1.5.0
         entrypoint: [""]
       script:
         - smurf stf init --dir infra
@@ -106,7 +120,7 @@ smurf stf apply reviewed.tfplan --dir infra
     jobs:
       plan:
         docker:
-          - image: ghcr.io/clouddrove/smurf:v1.4.0
+          - image: ghcr.io/clouddrove/smurf:v1.5.0
         steps:
           - checkout
           - run: smurf stf init --dir infra
@@ -118,7 +132,7 @@ smurf stf apply reviewed.tfplan --dir infra
     ```groovy
     agent {
       docker {
-        image 'ghcr.io/clouddrove/smurf:v1.4.0'
+        image 'ghcr.io/clouddrove/smurf:v1.5.0'
         args '--entrypoint='
       }
     }

@@ -1,3 +1,7 @@
+---
+description: Use the shared GitHub workflows of CloudDrove to run Smurf in many repositories.
+---
+
 # Smurf Integration GitHub Actions
 Smurf has a [shared workflow](https://github.com/clouddrove/github-shared-workflows/tree/feat/smurf_shared_workflow/docs)  created to easily work with smurf in GitHub Actions.Shared workflows are a way to reuse things by defining them once and using them at different places.
 

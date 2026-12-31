@@ -1,8 +1,12 @@
+---
+description: What is new, changed and fixed in each release of Smurf.
+---
+
 # Changelog
 
 All notable changes to Smurf are documented here. For the full commit history, see the [GitHub repository](https://github.com/clouddrove/smurf).
 
-## v1.5.0
+## v1.5.0 (2026-12-30)
 
 ### Added
 
@@ -12,6 +16,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
 - `stf plan` and `stf drift` run several directories at once, for example `--dir 'infra/*'`
 - `stf plan` sets the step outputs `has_changes` and `has_destructions`
+- For AI tools, every documentation page is also published as Markdown, and `llms-full.txt` holds all guides in one file
 
 ### Changed
 
