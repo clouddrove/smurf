@@ -15,8 +15,10 @@ Smurf is a Go CLI that puts Docker (`sdkr`), Helm (`selm`) and Terraform (`stf`)
 | `smurf selm upgrade` | `smurf selm diff` with the same chart, `--values` and `--set`, and `smurf selm status` |
 | `smurf sdkr push` | `smurf sdkr scan <image> --fail-on high` |
 
-- A saved plan belongs to one directory. `smurf stf apply --dir 'infra/*'` plans again before each one, so show `smurf stf plan --dir 'infra/*'` first, and leave out `--auto-approve` unless the person agreed.
+- For several directories, run `smurf stf plan --dir 'infra/*' --out tfplan`, show the result, then `smurf stf apply --dir 'infra/*' --plan tfplan`. That applies exactly what was shown, without asking. Without `--plan`, `apply` plans again before each directory, so leave out `--auto-approve` unless the person agreed.
 - Ask the person before you run `apply`, `destroy`, `upgrade`, `rollback`, `uninstall`, `push` or `deploy`, or add `--auto-approve` or `--yes`. Check the Kubernetes context and the cloud account first.
+- Before `smurf deploy`, run it with `--dry-run`. If the release uses `--kustomize` or extra values files, pass the same ones to `selm diff` and `selm upgrade`.
+- Do not decrypt files that SOPS encrypted, and do not print `selm template` output made from them.
 - A plan file and `stf show --json` contain secrets in clear text. Do not print or commit them.
 
 ## Changing smurf
