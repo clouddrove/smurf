@@ -236,7 +236,7 @@ func displayBackendInfo(opts configs.InitOptions) {
 	}
 
 	next := "smurf stf plan"
-	if opts.Dir != "" {
+	if opts.Dir != "" && opts.Dir != "." {
 		next += " --dir " + opts.Dir
 	}
 	Info("To see what would change, run: %s", next)

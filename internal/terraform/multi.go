@@ -57,45 +57,41 @@ func isGlob(pattern string) bool {
 func ExpandDirs(patterns []string) ([]string, error) {
 	var dirs []string
 	seen := map[string]bool{}
-	add := func(dir string) error {
-		abs, err := filepath.Abs(dir)
-		if err != nil {
-			return fmt.Errorf("failed to resolve %s: %w", dir, err)
-		}
-		if !seen[abs] {
-			seen[abs] = true
-			dirs = append(dirs, filepath.Clean(dir))
-		}
-		return nil
-	}
-
 	for _, pattern := range patterns {
-		if !isGlob(pattern) {
-			if err := add(pattern); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		matches, err := filepath.Glob(pattern)
+		matches, err := matchDirs(pattern)
 		if err != nil {
-			return nil, fmt.Errorf("invalid pattern %q: %w", pattern, err)
+			return nil, err
 		}
-		found := false
-		for _, match := range matches {
-			// .terraform holds copies of modules, which are not roots.
-			if slices.Contains(strings.Split(filepath.ToSlash(match), "/"), ".terraform") || !hasTerraformFiles(match) {
-				continue
+		for _, dir := range matches {
+			abs, err := filepath.Abs(dir)
+			if err != nil {
+				return nil, fmt.Errorf("failed to resolve %s: %w", dir, err)
 			}
-			found = true
-			if err := add(match); err != nil {
-				return nil, err
+			if !seen[abs] {
+				seen[abs] = true
+				dirs = append(dirs, filepath.Clean(dir))
 			}
-		}
-		if !found {
-			return nil, fmt.Errorf("no directory with .tf files matches %q", pattern)
 		}
 	}
 	return dirs, nil
+}
+
+func matchDirs(pattern string) ([]string, error) {
+	if !isGlob(pattern) {
+		return []string{pattern}, nil
+	}
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("invalid pattern %q: %w", pattern, err)
+	}
+	matches = slices.DeleteFunc(matches, func(dir string) bool {
+		// .terraform holds copies of modules, which are not roots.
+		return slices.Contains(strings.Split(filepath.ToSlash(dir), "/"), ".terraform") || !hasTerraformFiles(dir)
+	})
+	if len(matches) == 0 {
+		return nil, fmt.Errorf("no directory with .tf files matches %q", pattern)
+	}
+	return matches, nil
 }
 
 func hasTerraformFiles(dir string) bool {
@@ -146,23 +142,55 @@ func runDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel 
 	if parallel < 1 {
 		return nil, fmt.Errorf("--parallel must be at least 1, got %d", parallel)
 	}
-	dirs, err := ExpandDirs(patterns)
+	dirs, unchanged, err := selectDirs(ctx, patterns, opts, asText)
 	if err != nil {
 		return nil, err
-	}
-	var unchanged []string
-	if opts.ChangedSince != "" {
-		if dirs, unchanged, err = changedDirs(ctx, dirs, opts.VarFiles, opts.ChangedSince); err != nil {
-			return nil, err
-		}
-	}
-	if asText && len(unchanged) > 0 {
-		Info("Not changed since %s, skipped: %s", opts.ChangedSince, strings.Join(unchanged, ", "))
 	}
 	if asText && len(dirs) > 0 {
 		Step("Running Terraform plan, up to %d at a time, in: %s", parallel, strings.Join(dirs, ", "))
 	}
 
+	reports := &DirReports{Directories: []DirReport{}, Unchanged: unchanged}
+	for _, done := range startPlans(ctx, dirs, opts, parallel, asText) {
+		r := <-done
+		reports.Directories = append(reports.Directories, r)
+		if asText {
+			fmt.Printf("\n=== %s ===\n", r.Dir)
+		}
+		switch {
+		case r.err != nil && asText:
+			Error("%v", r.err)
+		case r.err != nil:
+			_, _ = fmt.Fprintf(os.Stderr, "%s: %v\n", r.Dir, r.err)
+		case asText:
+			show(r)
+		}
+		if r.err != nil {
+			ai.AIExplainError(useAI, r.err.Error())
+		}
+	}
+	if asText {
+		reports.printTotals()
+	}
+	return reports, reports.err()
+}
+
+// selectDirs returns the directories to run in, and those that --changed-since
+// leaves out.
+func selectDirs(ctx context.Context, patterns []string, opts PlanOptions, asText bool) (dirs, unchanged []string, err error) {
+	dirs, err = ExpandDirs(patterns)
+	if err != nil || opts.ChangedSince == "" {
+		return dirs, nil, err
+	}
+	dirs, unchanged, err = changedDirs(ctx, dirs, opts.VarFiles, opts.ChangedSince)
+	if err == nil && asText && len(unchanged) > 0 {
+		Info("Not changed since %s, skipped: %s", opts.ChangedSince, strings.Join(unchanged, ", "))
+	}
+	return dirs, unchanged, err
+}
+
+// startPlans returns one channel per directory, which delivers its report.
+func startPlans(ctx context.Context, dirs []string, opts PlanOptions, parallel int, withText bool) []chan DirReport {
 	slots := make(chan struct{}, parallel)
 	done := make([]chan DirReport, len(dirs))
 	for i, dir := range dirs {
@@ -172,36 +200,18 @@ func runDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel 
 			defer func() { <-slots }()
 			o := opts
 			o.Dir = dir
-			done[i] <- planDir(ctx, o, asText)
+			done[i] <- planDir(ctx, o, withText)
 		}()
 	}
+	return done
+}
 
-	reports := &DirReports{Directories: []DirReport{}, Unchanged: unchanged}
-	for i := range done {
-		r := <-done[i]
-		reports.Directories = append(reports.Directories, r)
-		if asText {
-			fmt.Printf("\n=== %s ===\n", r.Dir)
-		}
-		if r.err != nil {
-			if asText {
-				Error("%v", r.err)
-			} else {
-				_, _ = fmt.Fprintf(os.Stderr, "%s: %v\n", r.Dir, r.err)
-			}
-			ai.AIExplainError(useAI, r.err.Error())
-		} else if asText {
-			show(r)
-		}
+func (r *DirReports) printTotals() {
+	fmt.Println()
+	for _, d := range r.Directories {
+		row := d.counts()
+		Info("%s: %s to create, %s to update, %s to replace, %s to delete, %s", d.Dir, row[0], row[1], row[2], row[3], row[4])
 	}
-	if asText {
-		fmt.Println()
-		for _, r := range reports.Directories {
-			row := r.counts()
-			Info("%s: %s to create, %s to update, %s to replace, %s to delete, %s", r.Dir, row[0], row[1], row[2], row[3], row[4])
-		}
-	}
-	return reports, reports.err()
 }
 
 func planDir(ctx context.Context, opts PlanOptions, withText bool) DirReport {

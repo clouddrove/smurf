@@ -50,25 +50,12 @@ func Output(dir, format string, vars, varFiles []string, useAI bool) error {
 	if isTable {
 		pterm.Info.Println("Refreshing Infrastructure state...")
 	}
-	// Without the variables the refresh fails, or works out the outputs from
-	// default values and saves those in the state.
-	files, err := resolveVarFiles(dir, varFiles)
-	if err != nil {
-		return err
-	}
-	var refreshOptions []tfexec.RefreshCmdOption
-	for _, vf := range files {
-		refreshOptions = append(refreshOptions, tfexec.VarFile(vf))
-	}
-	for _, v := range vars {
-		refreshOptions = append(refreshOptions, tfexec.Var(v))
-	}
-	if err := tf.Refresh(context.Background(), refreshOptions...); err != nil {
+	if err := refreshOutputs(tf, dir, vars, varFiles); err != nil {
 		if isTable {
 			pterm.Error.Println("Error refreshing state.")
 			ai.AIExplainError(useAI, err.Error())
 		}
-		return tidyError(err)
+		return err
 	}
 
 	outputs, err := tf.Output(context.Background())
@@ -84,22 +71,41 @@ func Output(dir, format string, vars, varFiles []string, useAI bool) error {
 		return utils.PrintJSON(outputsToJSON(outputs))
 	}
 
+	printOutputs(outputs)
+	return nil
+}
+
+func printOutputs(outputs map[string]tfexec.OutputMeta) {
 	if len(outputs) == 0 {
 		pterm.Info.Println("No outputs found.")
-		return nil
+		return
 	}
-
 	pterm.Info.Println("Outputs: ")
 	for _, key := range slices.Sorted(maps.Keys(outputs)) {
-		value := outputs[key]
-		if value.Sensitive {
-			fmt.Println(pterm.Green(key + ": " + sensitiveHidden))
-		} else {
-			fmt.Println(pterm.Green(key + ": " + outputText(value.Value)))
+		text := sensitiveHidden
+		if !outputs[key].Sensitive {
+			text = outputText(outputs[key].Value)
 		}
+		fmt.Println(pterm.Green(key + ": " + text))
 	}
+}
 
-	return nil
+// refreshOutputs brings the outputs in the state up to date. Without the
+// variables it would fail, or work out the outputs from default values and save
+// those in the state.
+func refreshOutputs(tf *tfexec.Terraform, dir string, vars, varFiles []string) error {
+	files, err := resolveVarFiles(dir, varFiles)
+	if err != nil {
+		return err
+	}
+	var options []tfexec.RefreshCmdOption
+	for _, vf := range files {
+		options = append(options, tfexec.VarFile(vf))
+	}
+	for _, v := range vars {
+		options = append(options, tfexec.Var(v))
+	}
+	return tidyError(tf.Refresh(context.Background(), options...))
 }
 
 // outputsToJSON converts terraform's raw output map (whose values are

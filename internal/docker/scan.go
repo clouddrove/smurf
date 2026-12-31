@@ -37,6 +37,36 @@ func severitiesFrom(lowest string) (string, error) {
 	return "", fmt.Errorf("invalid severity %q: must be one of critical, high, medium, low", lowest)
 }
 
+func trivyArgs(image, format string, opts ScanOptions) ([]string, error) {
+	args := []string{"image", image, "--format", format}
+	if opts.IgnoreUnfixed {
+		args = append(args, "--ignore-unfixed")
+	}
+	if opts.FailOn == "" {
+		return args, nil
+	}
+	severities, err := severitiesFrom(opts.FailOn)
+	if err != nil {
+		return nil, err
+	}
+	return append(args, "--severity", severities, "--exit-code", fmt.Sprint(exitFindings), "--exit-on-eol", fmt.Sprint(exitEndOfLife)), nil
+}
+
+// scanVerdict tells an image that does not pass from a scan that failed.
+func scanVerdict(image, failOn string, err error) error {
+	var exit *exec.ExitError
+	if failOn == "" || !errors.As(err, &exit) {
+		return nil
+	}
+	switch exit.ExitCode() {
+	case exitFindings:
+		return fmt.Errorf("%s has security issues of severity %s or higher", image, strings.ToUpper(failOn))
+	case exitEndOfLife:
+		return fmt.Errorf("%s uses an operating system that is end of life, so its vulnerabilities are no longer all known; move to a supported base image", image)
+	}
+	return nil
+}
+
 // Trivy scans an image and prints the result. For json and sarif the document
 // is the only thing on stdout. With FailOn set, findings at or above that
 // severity return an error after the result is printed.
@@ -51,18 +81,10 @@ func Trivy(dockerImage string, opts ScanOptions, useAI bool) error {
 		return fmt.Errorf("invalid image name %q", dockerImage)
 	}
 
-	args := []string{"image", dockerImage, "--format", format}
-	if opts.IgnoreUnfixed {
-		args = append(args, "--ignore-unfixed")
+	args, err := trivyArgs(dockerImage, format, opts)
+	if err != nil {
+		return err
 	}
-	if opts.FailOn != "" {
-		severities, err := severitiesFrom(opts.FailOn)
-		if err != nil {
-			return err
-		}
-		args = append(args, "--severity", severities, "--exit-code", fmt.Sprint(exitFindings), "--exit-on-eol", fmt.Sprint(exitEndOfLife))
-	}
-
 	cmd := utils.Command(context.Background(), "trivy", args...)
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf
@@ -71,18 +93,9 @@ func Trivy(dockerImage string, opts ScanOptions, useAI bool) error {
 	if isTable {
 		pterm.Info.Println("Running 'trivy image' scan...")
 	}
-	err := cmd.Run()
+	err = cmd.Run()
 
-	var verdict error
-	var exit *exec.ExitError
-	if opts.FailOn != "" && errors.As(err, &exit) {
-		switch exit.ExitCode() {
-		case exitFindings:
-			verdict = fmt.Errorf("%s has security issues of severity %s or higher", dockerImage, strings.ToUpper(opts.FailOn))
-		case exitEndOfLife:
-			verdict = fmt.Errorf("%s uses an operating system that is end of life, so its vulnerabilities are no longer all known; move to a supported base image", dockerImage)
-		}
-	}
+	verdict := scanVerdict(dockerImage, opts.FailOn, err)
 	if err != nil && verdict == nil {
 		err = fmt.Errorf("failed to run 'trivy image': %w", err)
 		if cause := strings.TrimSpace(stderrBuf.String()); cause != "" {

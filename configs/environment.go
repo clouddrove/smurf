@@ -39,6 +39,45 @@ func (o *overlay) UnmarshalYAML(unmarshal func(interface{}) error) error {
 	return nil
 }
 
+// applyTo changes the fields of config that the environment names.
+func (o overlay) applyTo(config *Config) error {
+	var over struct {
+		Sdkr overlay `yaml:"sdkr"`
+		Selm overlay `yaml:"selm"`
+		Stf  overlay `yaml:"stf"`
+	}
+	if err := o(&over); err != nil {
+		return err
+	}
+	if over.Sdkr != nil {
+		if err := over.Sdkr(&config.Sdkr); err != nil {
+			return err
+		}
+	}
+	if over.Selm != nil {
+		if err := over.Selm(&config.Selm); err != nil {
+			return err
+		}
+	}
+	if over.Stf == nil {
+		return nil
+	}
+	// Variables are merged by name. "vars: {}" removes those of the base.
+	base := config.Stf.Vars
+	config.Stf.Vars = nil
+	err := over.Stf(&config.Stf)
+	switch own := config.Stf.Vars; {
+	case own == nil:
+		config.Stf.Vars = base
+	case len(own) > 0:
+		merged := map[string]string{}
+		maps.Copy(merged, base)
+		maps.Copy(merged, own)
+		config.Stf.Vars = merged
+	}
+	return err
+}
+
 // applyEnvironment lays the named environment over config. The stf and
 // environments sections are read strictly, because a misspelled field would
 // otherwise leave the base value in place without a word.
@@ -77,34 +116,7 @@ func applyEnvironment(data []byte, config *Config, name string) error {
 		return nil
 	}
 
-	var over struct {
-		Sdkr overlay `yaml:"sdkr"`
-		Selm overlay `yaml:"selm"`
-		Stf  overlay `yaml:"stf"`
-	}
-	err := environment(&over)
-	if err == nil && over.Sdkr != nil {
-		err = over.Sdkr(&config.Sdkr)
-	}
-	if err == nil && over.Selm != nil {
-		err = over.Selm(&config.Selm)
-	}
-	if err == nil && over.Stf != nil {
-		// Variables are merged by name. "vars: {}" removes those of the base.
-		base := config.Stf.Vars
-		config.Stf.Vars = nil
-		err = over.Stf(&config.Stf)
-		if config.Stf.Vars == nil {
-			config.Stf.Vars = base
-		} else if len(config.Stf.Vars) > 0 {
-			merged := maps.Clone(base)
-			if merged == nil {
-				merged = map[string]string{}
-			}
-			maps.Copy(merged, config.Stf.Vars)
-			config.Stf.Vars = merged
-		}
-	}
+	err := environment.applyTo(config)
 	if err != nil {
 		return fmt.Errorf("invalid environment %q in %s: %w", name, FileName, err)
 	}

@@ -42,80 +42,18 @@ func Plan(vars []string, varFiles []string,
 	// Start planning process
 	Info("Starting infrastructure planning in directory: %s", dir)
 
-	planOptions := []tfexec.PlanOption{}
-
-	// Handle state file
-	if state != "" {
-		Info("Using custom state file: %s", state)
-		planOptions = append(planOptions, tfexec.State(state)) //nolint:staticcheck // behind the --state flag, which people still use
+	if err := checkPlanTarget(dir, out); err != nil {
+		return false, err
 	}
-
-	// Handle output plan file
+	describePlan(vars, varFiles, targets, state, destroy, refresh)
+	planOptions, err := buildPlanOptions(dir, vars, varFiles, targets, state)
+	if err != nil {
+		ai.AIExplainError(useAI, err.Error())
+		return false, err
+	}
+	planOptions = append(planOptions, tfexec.Destroy(destroy), tfexec.Refresh(refresh))
 	if out != "" {
-		// Terraform writes relative to the directory it runs in.
-		path := out
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(dir, out)
-		}
-		outDir := filepath.Dir(path)
-		if outDir != "" && outDir != "." {
-			if _, err := os.Stat(outDir); os.IsNotExist(err) {
-				Error("Output directory does not exist: %s", outDir)
-				return false, fmt.Errorf("output directory does not exist: %s", outDir)
-			}
-		}
-
-		// Check if we can write to the file
-		if _, err := os.Stat(path); err == nil {
-			Warn("Plan file %s already exists and will be overwritten", out)
-		}
-
-		Info("Saving execution plan to: %s", out)
 		planOptions = append(planOptions, tfexec.Out(out))
-	}
-
-	// Apply variables
-	if len(vars) > 0 {
-		Info("Setting %d variable(s)...", len(vars))
-		for _, v := range vars {
-			Info("Using variable: %s", variableName(v))
-			planOptions = append(planOptions, tfexec.Var(v))
-		}
-	}
-
-	// Apply variable files with validation
-	if len(varFiles) > 0 {
-		Info("Loading %d variable file(s)...", len(varFiles))
-		files, err := resolveVarFiles(dir, varFiles)
-		if err != nil {
-			ai.AIExplainError(useAI, err.Error())
-			return false, err
-		}
-		for _, vf := range files {
-			Info("Using var-file: %s", vf)
-			planOptions = append(planOptions, tfexec.VarFile(vf))
-		}
-	}
-
-	// Handle targets
-	if len(targets) > 0 {
-		Info("Targeting %d resource(s)...", len(targets))
-		for _, target := range targets {
-			Info("Using target: %s", target)
-			planOptions = append(planOptions, tfexec.Target(target))
-		}
-	}
-
-	// Destroy flag support
-	if destroy {
-		Warn("Planning for destruction of infrastructure resources...")
-		planOptions = append(planOptions, tfexec.Destroy(true))
-	}
-
-	// Refresh flag support
-	if !refresh {
-		Info("Skipping state refresh...")
-		planOptions = append(planOptions, tfexec.Refresh(false))
 	}
 
 	// Execute Terraform plan and get the hasChanges boolean
@@ -140,22 +78,16 @@ func Plan(vars []string, varFiles []string,
 		return false, tidyError(err)
 	}
 	if summarize {
-		// What ShowPlanFile copies to stdout is JSON, with values in it.
-		tf.SetStdout(io.Discard)
-		if out == "" {
-			text, err := tf.ShowPlanFileRaw(context.Background(), planFile)
-			if err != nil {
-				return false, fmt.Errorf("failed to read plan: %w", err)
-			}
-			_, _ = customWriter.Write([]byte(text))
+		if err := publishPlanFile(tf, dir, planFile, out == "", hasChanges, customWriter); err != nil {
+			return false, err
 		}
-		plan, err := tf.ShowPlanFile(context.Background(), planFile)
-		if err != nil {
-			return false, fmt.Errorf("failed to read plan: %w", err)
-		}
-		PublishPlan(dir, newPlanReport(plan, hasChanges))
 	}
 
+	announcePlan(dir, out, hasChanges)
+	return hasChanges, nil
+}
+
+func announcePlan(dir, out string, hasChanges bool) {
 	if out != "" {
 		Success("Terraform plan saved to: %s", out)
 		hint := out
@@ -168,6 +100,68 @@ func Plan(vars []string, varFiles []string,
 	} else {
 		Success("Terraform plan executed successfully. Review the changes above before applying.")
 	}
+}
 
-	return hasChanges, nil
+// checkPlanTarget says early that a plan cannot be saved. Terraform writes it
+// relative to the directory it runs in.
+func checkPlanTarget(dir, out string) error {
+	if out == "" {
+		return nil
+	}
+	path := out
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, out)
+	}
+	outDir := filepath.Dir(path)
+	if _, err := os.Stat(outDir); os.IsNotExist(err) {
+		Error("Output directory does not exist: %s", outDir)
+		return fmt.Errorf("output directory does not exist: %s", outDir)
+	}
+	if _, err := os.Stat(path); err == nil {
+		Warn("Plan file %s already exists and will be overwritten", out)
+	}
+	Info("Saving execution plan to: %s", out)
+	return nil
+}
+
+// describePlan says what the plan is made with. Of a variable only the name.
+func describePlan(vars, varFiles, targets []string, state string, destroy, refresh bool) {
+	if state != "" {
+		Info("Using custom state file: %s", state)
+	}
+	for _, v := range vars {
+		Info("Using variable: %s", variableName(v))
+	}
+	for _, vf := range varFiles {
+		Info("Using var-file: %s", vf)
+	}
+	for _, target := range targets {
+		Info("Using target: %s", target)
+	}
+	if destroy {
+		Warn("Planning for destruction of infrastructure resources...")
+	}
+	if !refresh {
+		Info("Skipping state refresh...")
+	}
+}
+
+// publishPlanFile writes the job summary and the step outputs from a plan file.
+// With show it also prints the plan, which has not been on the screen yet.
+func publishPlanFile(tf *tfexec.Terraform, dir, planFile string, show, hasChanges bool, screen io.Writer) error {
+	// What ShowPlanFile copies to stdout is JSON, with values in it.
+	tf.SetStdout(io.Discard)
+	if show {
+		text, err := tf.ShowPlanFileRaw(context.Background(), planFile)
+		if err != nil {
+			return fmt.Errorf("failed to read plan: %w", err)
+		}
+		_, _ = screen.Write([]byte(text))
+	}
+	plan, err := tf.ShowPlanFile(context.Background(), planFile)
+	if err != nil {
+		return fmt.Errorf("failed to read plan: %w", err)
+	}
+	PublishPlan(dir, newPlanReport(plan, hasChanges))
+	return nil
 }

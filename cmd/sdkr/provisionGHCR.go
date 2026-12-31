@@ -68,59 +68,12 @@ func init() {
 }
 
 func runProvisionGHCR(cmd *cobra.Command, args []string) error {
-	var imageRef string
-	var cfg *configs.Config
-
-	if len(args) == 1 {
-		imageRef = args[0]
-	} else {
-		loaded, err := configs.LoadConfig(configs.FileName)
-		if err != nil {
-			return err
-		}
-		if loaded.Sdkr.ImageName == "" {
-			return errors.New("image name (with optional tag) must be provided either as an argument or in the config")
-		}
-		cfg = loaded
-		imageRef = cfg.Sdkr.ImageName
-	}
-
-	if imageRef == "" {
-		return errors.New("image reference not provided")
-	}
-
-	if err := validateGHCRImage(imageRef); err != nil {
+	imageRef, err := ghcrImage(args)
+	if err != nil {
 		return err
 	}
-
-	// Load config-based credentials regardless of whether the image was passed
-	// as an argument, so smurf.yaml creds work in both cases. Already-set
-	// environment variables always win.
-	if os.Getenv("GITHUB_USERNAME") == "" || os.Getenv("GITHUB_TOKEN") == "" {
-		if cfg == nil {
-			loaded, err := configs.LoadOptionalConfig(configs.FileName)
-			if err != nil {
-				return err
-			}
-			cfg = loaded
-		}
-		if err := configs.ExportMissing(map[string]string{
-			"GITHUB_USERNAME": cfg.Sdkr.GithubUsername,
-			"GITHUB_TOKEN":    cfg.Sdkr.GithubToken,
-		}); err != nil {
-			return err
-		}
-	}
-
-	username := os.Getenv("GITHUB_USERNAME")
-	token := os.Getenv("GITHUB_TOKEN")
-	if username == "" || token == "" {
-		pterm.Error.Println("GitHub Container Registry credentials missing.")
-		pterm.Info.Println("Set using environment variables:")
-		pterm.Info.Println("  export GITHUB_USERNAME=\"your-username\"")
-		pterm.Info.Println("  export GITHUB_TOKEN=\"your-github-personal-access-token\"")
-		pterm.Info.Println("Or define github_username and github_token in smurf.yaml.")
-		return errors.New("missing required GHCR credentials")
+	if err := loadGHCRLogin(); err != nil {
+		return err
 	}
 
 	imageName, tag, err := configs.ParseImage(imageRef)
@@ -158,6 +111,47 @@ func runProvisionGHCR(cmd *cobra.Command, args []string) error {
 
 	pterm.Success.Println("🚀 GHCR provisioning completed successfully.")
 	return nil
+}
+
+func ghcrImage(args []string) (string, error) {
+	if len(args) == 1 && args[0] != "" {
+		return args[0], validateGHCRImage(args[0])
+	}
+	cfg, err := configs.LoadConfig(configs.FileName)
+	if err != nil {
+		return "", err
+	}
+	if cfg.Sdkr.ImageName == "" {
+		return "", errors.New("image name (with optional tag) must be provided either as an argument or in the config")
+	}
+	return cfg.Sdkr.ImageName, validateGHCRImage(cfg.Sdkr.ImageName)
+}
+
+// loadGHCRLogin takes from smurf.yaml what is missing in the environment.
+func loadGHCRLogin() error {
+	loggedIn := func() bool { return os.Getenv("GITHUB_USERNAME") != "" && os.Getenv("GITHUB_TOKEN") != "" }
+	if loggedIn() {
+		return nil
+	}
+	cfg, err := configs.LoadOptionalConfig(configs.FileName)
+	if err != nil {
+		return err
+	}
+	if err := configs.ExportMissing(map[string]string{
+		"GITHUB_USERNAME": cfg.Sdkr.GithubUsername,
+		"GITHUB_TOKEN":    cfg.Sdkr.GithubToken,
+	}); err != nil {
+		return err
+	}
+	if loggedIn() {
+		return nil
+	}
+	pterm.Error.Println("GitHub Container Registry credentials missing.")
+	pterm.Info.Println("Set using environment variables:")
+	pterm.Info.Println("  export GITHUB_USERNAME=\"your-username\"")
+	pterm.Info.Println("  export GITHUB_TOKEN=\"your-github-personal-access-token\"")
+	pterm.Info.Println("Or define github_username and github_token in smurf.yaml.")
+	return errors.New("missing required GHCR credentials")
 }
 
 func validateGHCRImage(image string) error {

@@ -97,21 +97,9 @@ func ShowResource(resourceAddr string, vars []string, varFiles []string, dir str
 		return err
 	}
 
-	// Find the specific resource
 	var foundResource *tfjson.StateResource
 	if state.Values != nil && state.Values.RootModule != nil {
-		// Search in root module
-		for _, resource := range state.Values.RootModule.Resources {
-			if resource.Address == resourceAddr {
-				foundResource = resource
-				break
-			}
-		}
-
-		// Search in child modules if not found
-		if foundResource == nil && state.Values.RootModule.ChildModules != nil {
-			foundResource = searchResourceInModules(state.Values.RootModule.ChildModules, resourceAddr)
-		}
+		foundResource = searchResourceInModules([]*tfjson.StateModule{state.Values.RootModule}, resourceAddr)
 	}
 
 	if foundResource == nil {

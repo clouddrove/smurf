@@ -77,15 +77,15 @@ func decodePushStream(r io.Reader) (layerOrder []string, layerStatus map[string]
 			return layerOrder, layerStatus, fmt.Errorf("push error: %s", msg.Error)
 		}
 
-		if msg.ID != "" {
-			if _, exists := layerStatus[msg.ID]; !exists {
-				layerOrder = append(layerOrder, msg.ID)
-				layerStatus[msg.ID] = []string{}
-			}
-
-			if msg.Status != "" && isMeaningfulStatus(msg.Status) && !hasSimilarStatus(layerStatus[msg.ID], msg.Status) {
-				layerStatus[msg.ID] = append(layerStatus[msg.ID], msg.Status)
-			}
+		if msg.ID == "" {
+			continue
+		}
+		if _, exists := layerStatus[msg.ID]; !exists {
+			layerOrder = append(layerOrder, msg.ID)
+			layerStatus[msg.ID] = []string{}
+		}
+		if msg.Status != "" && isMeaningfulStatus(msg.Status) && !hasSimilarStatus(layerStatus[msg.ID], msg.Status) {
+			layerStatus[msg.ID] = append(layerStatus[msg.ID], msg.Status)
 		}
 	}
 

@@ -1,147 +1,78 @@
 package docker
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerregistry/armcontainerregistry"
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/ai"
-	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/registry"
 	"github.com/docker/docker/client"
-	"github.com/docker/docker/pkg/jsonmessage"
 	"github.com/pterm/pterm"
 )
 
-// PushImageToACR pushes the specified Docker image to the specified Azure Container Registry.
-// It authenticates with Azure, retrieves the registry details and credentials, tags the image,
-// and pushes it to the registry. It displays a spinner with progress updates and prints the
-// push response messages. Upon successful completion, it prints a success message with a link
-// to the pushed image in the ACR.
+// PushImageToACR tags a local image for an Azure Container Registry and pushes it.
 func PushImageToACR(subscriptionID, resourceGroupName, registryName, imageName string, useAI bool) error {
-	ctx := context.Background()
+	err := pushToACR(context.Background(), subscriptionID, resourceGroupName, registryName, imageName)
+	if err != nil {
+		ai.AIExplainError(useAI, err.Error())
+	}
+	return err
+}
 
-	spinner, _ := pterm.DefaultSpinner.Start("Authenticating with Azure...")
+func pushToACR(ctx context.Context, subscriptionID, resourceGroupName, registryName, imageName string) error {
+	pterm.Info.Printfln("Logging in to the Azure registry %s...", registryName)
+	login, err := acrLogin(ctx, subscriptionID, resourceGroupName, registryName)
+	if err != nil {
+		return err
+	}
+	source, target, err := configs.AcrImageReferences(imageName, login.ServerAddress)
+	if err != nil {
+		return fmt.Errorf("failed to prepare image references: %w", err)
+	}
+
+	cli, err := client.NewClientWithOpts(clientOpts()...)
+	if err != nil {
+		return fmt.Errorf("failed to create Docker client: %w", err)
+	}
+	defer cli.Close()
+	if err := cli.ImageTag(ctx, source, target); err != nil {
+		return fmt.Errorf("failed to tag the image: %w", err)
+	}
+	auth, err := encodeAuthToBase64(login)
+	if err != nil {
+		return fmt.Errorf("failed to encode authentication credentials: %w", err)
+	}
+	return pushImage(cli, ctx, target, auth)
+}
+
+// acrLogin gets the address and the admin user of a registry from Azure.
+func acrLogin(ctx context.Context, subscriptionID, resourceGroupName, registryName string) (registry.AuthConfig, error) {
+	none := registry.AuthConfig{}
 	cred, err := azidentity.NewDefaultAzureCredential(nil)
 	if err != nil {
-		spinner.Fail("Failed to authenticate with Azure\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to authenticate with Azure : %w", err)
+		return none, fmt.Errorf("failed to authenticate with Azure: %w", err)
 	}
-	spinner.Success("Authenticated with Azure\n")
-
-	spinner, _ = pterm.DefaultSpinner.Start("Creating registry client...")
-	registryClient, err := armcontainerregistry.NewRegistriesClient(subscriptionID, cred, nil)
+	registries, err := armcontainerregistry.NewRegistriesClient(subscriptionID, cred, nil)
 	if err != nil {
-		spinner.Fail("Failed to create registry client\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to create registry client : %w", err)
+		return none, fmt.Errorf("failed to create registry client: %w", err)
 	}
-	spinner.Success("Registry client created\n")
-
-	spinner, _ = pterm.DefaultSpinner.Start("Retrieving registry details...")
-	registryResp, err := registryClient.Get(ctx, resourceGroupName, registryName, nil)
+	details, err := registries.Get(ctx, resourceGroupName, registryName, nil)
 	if err != nil {
-		spinner.Fail("Failed to retrieve registry details\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to retrieve registry details : %w", err)
+		return none, fmt.Errorf("failed to retrieve registry details: %w", err)
 	}
-	loginServer := *registryResp.Properties.LoginServer
-	spinner.Success("Registry details retrieved\n")
-
-	spinner, _ = pterm.DefaultSpinner.Start("Retrieving registry credentials...")
-	credentialsResp, err := registryClient.ListCredentials(ctx, resourceGroupName, registryName, nil)
+	if details.Properties == nil || details.Properties.LoginServer == nil {
+		return none, fmt.Errorf("azure returned no address for the registry %s", registryName)
+	}
+	admin, err := registries.ListCredentials(ctx, resourceGroupName, registryName, nil)
 	if err != nil {
-		spinner.Fail("Failed to retrieve registry credentials\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to retrieve registry credentials : %w", err)
+		return none, fmt.Errorf("failed to retrieve registry credentials: %w", err)
 	}
-	if credentialsResp.Username == nil || len(credentialsResp.Passwords) == 0 || credentialsResp.Passwords[0].Value == nil {
-		spinner.Fail("Registry credentials are not available\n")
-		return fmt.Errorf("registry credentials are not available")
+	if admin.Username == nil || len(admin.Passwords) == 0 || admin.Passwords[0].Value == nil {
+		return none, errors.New("registry credentials are not available")
 	}
-	username := *credentialsResp.Username
-	password := *credentialsResp.Passwords[0].Value
-	spinner.Success("Registry credentials retrieved\n")
-
-	spinner, _ = pterm.DefaultSpinner.Start("Creating Docker client...")
-	dockerClient, err := client.NewClientWithOpts(clientOpts()...)
-	if err != nil {
-		spinner.Fail("Failed to create Docker client\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to create Docker client : %w", err)
-	}
-	spinner.Success("Docker client created\n")
-
-	spinner, _ = pterm.DefaultSpinner.Start("Tagging the image...")
-	localSource, taggedImage, err := configs.AcrImageReferences(imageName, loginServer)
-	if err != nil {
-		spinner.Fail("Failed to prepare image references\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to prepare image references : %v", err)
-	}
-	err = dockerClient.ImageTag(ctx, localSource, taggedImage)
-	if err != nil {
-		spinner.Fail("Failed to tag the image\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to tag the image : %w", err)
-	}
-	spinner.Success("Image tagged\n")
-
-	spinner, _ = pterm.DefaultSpinner.Start("Pushing the image to ACR...")
-	authConfig := registry.AuthConfig{
-		Username:      username,
-		Password:      password,
-		ServerAddress: loginServer,
-	}
-	encodedAuth, err := encodeAuthToBase64(authConfig)
-	if err != nil {
-		spinner.Fail("Failed to encode authentication credentials\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to encode authentication credentials : %w", err)
-	}
-
-	pushOptions := image.PushOptions{
-		RegistryAuth: encodedAuth,
-	}
-
-	pushResponse, err := dockerClient.ImagePush(ctx, taggedImage, pushOptions)
-	if err != nil {
-		spinner.Fail("Failed to push the image\n")
-		ai.AIExplainError(useAI, err.Error())
-		return fmt.Errorf("failed to push the image : %w", err)
-	}
-	defer pushResponse.Close()
-
-	var stream bytes.Buffer
-	dec := json.NewDecoder(io.TeeReader(pushResponse, &stream))
-	for {
-		var event jsonmessage.JSONMessage
-		if err := dec.Decode(&event); err != nil {
-			if err == io.EOF {
-				break
-			}
-			spinner.Fail("Failed to read push response\n")
-			ai.AIExplainError(useAI, err.Error())
-			return fmt.Errorf("failed to read push response : %w", err)
-		}
-		if event.Error != nil {
-			spinner.Fail("Failed to push the image\n")
-			return fmt.Errorf("failed to push the image : %w", event.Error)
-		}
-		if event.Status != "" {
-			spinner.UpdateText(event.Status)
-		}
-	}
-	spinner.Success("Image pushed to ACR\n")
-	link := fmt.Sprintf("https://%s.azurecr.io", registryName)
-	pterm.Success.Printfln("Image pushed to ACR: %s\n", link)
-	pterm.Success.Printfln("Successfully pushed image '%s' to ACR '%s'\n", taggedImage, registryName)
-	publishDigest(taggedImage, stream.Bytes())
-	return nil
+	return registry.AuthConfig{Username: *admin.Username, Password: *admin.Passwords[0].Value, ServerAddress: *details.Properties.LoginServer}, nil
 }

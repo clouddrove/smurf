@@ -322,44 +322,32 @@ func printSteps(output *strings.Builder, steps string) {
 // extractSections attempts to extract sections from the AI response
 func extractSections(response string) map[string]string {
 	sections := make(map[string]string)
-
-	// Common section headers
-	headers := []string{"ERROR ANALYSIS", "ROOT CAUSE", "STEPS TO RESOLVE", "SOLUTION", "STEPS"}
-
-	currentSection := ""
-	lines := strings.Split(response, "\n")
-
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		upperLine := strings.ToUpper(trimmed)
-
-		// Check if line is a section header
-		isHeader := false
-		for _, header := range headers {
-			if strings.HasPrefix(upperLine, header+":") {
-				currentSection = header
-				// Find the colon's index in the original trimmed string to correctly split.
-				colonIndex := strings.Index(trimmed, ":")
-				content := ""
-				if colonIndex != -1 {
-					content = strings.TrimSpace(trimmed[colonIndex+1:])
-				}
-				if content != "" {
-					sections[currentSection] = content + "\n"
-				} else {
-					sections[currentSection] = ""
-				}
-				isHeader = true
-				break
+	current := ""
+	for _, line := range strings.Split(response, "\n") {
+		line = strings.TrimSpace(line)
+		if header, content, ok := sectionHeader(line); ok {
+			current, line = header, content
+			sections[current] = ""
+			if line == "" {
+				continue
 			}
 		}
-
-		if !isHeader && currentSection != "" {
-			sections[currentSection] += trimmed + "\n"
+		if current != "" {
+			sections[current] += line + "\n"
 		}
 	}
-
 	return sections
+}
+
+// sectionHeader splits a line such as "Root cause: no disk space".
+func sectionHeader(line string) (header, content string, ok bool) {
+	before, after, found := strings.Cut(line, ":")
+	header = strings.ToUpper(before)
+	switch header {
+	case "ERROR ANALYSIS", "ROOT CAUSE", "STEPS TO RESOLVE", "SOLUTION", "STEPS":
+		return header, strings.TrimSpace(after), found
+	}
+	return "", "", false
 }
 
 // formatFallbackResponse provides fallback formatting when sections aren't found
