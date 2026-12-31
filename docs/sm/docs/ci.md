@@ -57,6 +57,33 @@ smurf stf apply reviewed.tfplan --dir infra
 
 A plan file holds secrets in clear text. Store it only where the state is allowed to be.
 
+## Slack alerts
+
+Put the address of a [Slack incoming webhook](https://api.slack.com/messaging/webhooks) into the variable `SMURF_SLACK_WEBHOOK`. Smurf then sends a message when
+
+- `deploy`, or a command of `selm` or `stf` that changes something, fails
+- `stf drift` finds drift
+
+```yaml
+on:
+  schedule: [{cron: "0 6 * * *"}]
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    env:
+      SMURF_SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+    steps:
+      # check out the code, install smurf and log in to the cloud first
+      - run: smurf stf init --dir 'infra/*'
+      - run: smurf stf drift --dir 'infra/*' --detailed-exitcode
+```
+
+- The message has the command, the environment, the start of the error and a link to the job. Known kinds of secrets are removed from the error. Use a channel for people who may also read the job log.
+- `SMURF_SLACK_ON=always` announces successful changes too.
+- `deploy --dir` sends one message for all services. A `--dry-run` sends none.
+- The address is a secret: anyone who has it can write to the channel. Smurf never prints it.
+- When Slack cannot be reached, there is a warning, and the result of the command stays the same.
+
 ## Comment on the pull request
 
 `--comment` writes the summary of `stf plan`, `selm diff` or `deploy --dry-run` to the pull request, or the merge request in GitLab. The next run updates that comment, so there is one per plan and per release.

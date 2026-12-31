@@ -17,6 +17,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
 - `smurf deploy` and the build commands read `context`, `dockerfile`, `target`, `platform` and `buildArgs` from `smurf.yaml`, and deploy also reads `selm.atomic`
+- Slack alerts for failed changes and for drift: set `SMURF_SLACK_WEBHOOK`
 - Values files that are encrypted with SOPS are decrypted in memory, in all `selm` commands and in `smurf deploy`
 - `selm.valuesFiles` in `smurf.yaml` lists more values files for `smurf deploy`, such as one with secrets
 - All `stf` commands work with OpenTofu: set `stf.tool: tofu` in `smurf.yaml` or `SMURF_STF_TOOL=tofu`. Where only OpenTofu is installed, nothing has to be set
