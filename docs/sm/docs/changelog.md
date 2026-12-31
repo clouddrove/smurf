@@ -44,6 +44,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Fixed
 
+- **Security:** `stf output` and `stf provision` printed the real values of sensitive outputs, also in CI logs. Every earlier release does this. If you ran one of them in CI with sensitive outputs, change those secrets
 - **Important:** `selm upgrade` could not change a field of a release made with the `helm` 4 command, because of a conflict with its owner
 - **Important:** `selm provision` ignored the values file of the chosen environment. It has a `--values` option now
 - **Important:** errors in JSON output and MCP results no longer quote lines from your files, which could hold credentials
