@@ -1,10 +1,12 @@
 package helm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -54,11 +56,23 @@ func crdClient(cfg *action.Configuration) (clientset.Interface, error) {
 	return clientset.NewForConfig(config)
 }
 
+// documents splits YAML in the order of the file. Helm returns a map.
+func documents(text string) []string {
+	split := releaseutil.SplitManifests(text)
+	var docs []string
+	for _, key := range slices.SortedFunc(maps.Keys(split), func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b)) // manifest-2 before manifest-10
+	}) {
+		docs = append(docs, split[key])
+	}
+	return docs
+}
+
 // chartCRDs reads the crds directory of the chart and of its dependencies.
 func chartCRDs(ch *chart.Chart) ([]*apiextensions.CustomResourceDefinition, error) {
 	var found []*apiextensions.CustomResourceDefinition
 	for _, file := range ch.CRDObjects() {
-		for _, doc := range releaseutil.SplitManifests(string(file.File.Data)) {
+		for _, doc := range documents(string(file.File.Data)) {
 			crd := &apiextensions.CustomResourceDefinition{}
 			if err := yaml.Unmarshal([]byte(doc), crd); err != nil {
 				return nil, fmt.Errorf("failed to read %s: %w", file.Filename, err)
@@ -253,7 +267,7 @@ func resendObjects(cfg *action.Configuration, manifest string, updated []outdate
 // objectsOf returns the part of a manifest with objects of these definitions.
 func objectsOf(manifest string, crds []outdatedCRD) string {
 	var found strings.Builder
-	for _, doc := range releaseutil.SplitManifests(manifest) {
+	for _, doc := range documents(manifest) {
 		var object metav1.TypeMeta
 		if err := yaml.Unmarshal([]byte(doc), &object); err != nil {
 			continue
