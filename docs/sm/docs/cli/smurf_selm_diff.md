@@ -51,6 +51,7 @@ smurf selm diff [RELEASE] [CHART] [flags]
       --repo-url string       Helm repository URL
       --set strings           Set values on the command line (can specify multiple or separate values with commas: key1=val1,key2=val2)
       --set-literal strings   Set literal values on the command line (values are always treated as strings)
+      --update-crds           Also create and update the CRDs in the crds directory of the chart, which the whole cluster shares
   -f, --values strings        Specify values in a YAML file (can specify multiple)
       --version string        Helm chart version
 ```

@@ -157,6 +157,23 @@ smurf selm upgrade web ./chart -n prod --kustomize patches
 - `kind` must be `Component`, not `Kustomization`. Helm hooks are not patched, as with Helm 3.
 - Pass `--kustomize` on every upgrade. One without it removes the patches.
 
+## Custom resource definitions
+
+A chart can bring its own kinds of objects in a `crds` directory, as cert-manager or Argo CD do. Helm creates them on the first install and never updates them, because the whole cluster shares them. Kubernetes then drops the fields it does not know, and the upgrade still succeeds.
+
+`install`, `upgrade` and `diff` therefore warn when the chart has other definitions than the cluster. To update them:
+
+```bash
+smurf selm diff my-release ./chart -n prod --update-crds      # shows the change
+smurf selm upgrade my-release ./chart -n prod --update-crds
+```
+
+- For `smurf deploy`, set `selm.updateCRDs: true` in `smurf.yaml`.
+- The definitions are updated before the rest. Objects of those kinds are then sent in full, so a field that was dropped earlier comes back.
+- Smurf never deletes a definition, because that deletes every object of its kind. A rollback does not restore an older one.
+- Another release may use the same definitions. Look at the diff first, and update them in one place only.
+- The account needs permission to update `customresourcedefinitions`. To compare, reading them is enough.
+
 ## diff
 
 Show what an upgrade would change, without changing it. Pass the same chart and values as for the upgrade.
@@ -201,7 +218,8 @@ Good to know:
 
 - A release that does not exist shows every object as added.
 - The comparison is with the manifest Helm stored. A change made with `kubectl` does not appear.
-- Helm hooks and the `crds` directory of a chart are not compared, so "no changes" does not cover them.
+- Helm hooks are not compared, so "no changes" does not cover them.
+- [Custom resource definitions](#custom-resource-definitions) that differ are a warning, and `outdated_crds` in the JSON output.
 - A chart that generates random values, such as a password, shows a change every time.
 - An object with the annotation `helm.sh/resource-policy: keep` is listed as removed, but Helm leaves it in the cluster.
 

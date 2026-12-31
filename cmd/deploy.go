@@ -501,7 +501,7 @@ func handleHelmDeploy(data *configs.Config, imageRepo, imageTag string, timeout 
 		return err
 	}
 
-	helm.Kustomize = data.Selm.Kustomize
+	helm.Kustomize, helm.UpdateCRDs = data.Selm.Kustomize, data.Selm.UpdateCRDs
 	setLiteral := configs.SetLiteral
 	if imageRepo != "" && imageTag != "" && helm.EncryptedValues(valuesFilePath) {
 		setLiteral = append(setLiteral, imageSettings(imageRepo, imageTag)...)

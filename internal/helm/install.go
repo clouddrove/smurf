@@ -1,6 +1,7 @@
 package helm
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -68,6 +69,11 @@ func HelmInstall(
 	fmt.Printf("📝 Processing values and configurations...\n")
 	vals, err := loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues, debug)
 	if err != nil {
+		ai.AIExplainError(useAI, err.Error())
+		return err
+	}
+
+	if _, err := prepareCRDs(context.Background(), actionConfig, chartObj, true); err != nil {
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}

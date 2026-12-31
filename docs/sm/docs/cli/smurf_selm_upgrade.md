@@ -62,6 +62,7 @@ smurf selm upgrade [NAME] [CHART] [flags]
       --set-literal strings   Set literal values on the command line (values are always treated as strings)
       --skip-verify           Do not wait for resources to become ready; report success as soon as Helm returns
       --timeout int           Time to wait for any individual Kubernetes operation (like Jobs for hooks) (default 120)
+      --update-crds           Also create and update the CRDs in the crds directory of the chart, which the whole cluster shares
   -f, --values strings        Specify values in a YAML file (can specify multiple)
       --version string        Helm chart version
       --wait                  Wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment are ready before marking success
