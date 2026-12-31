@@ -38,6 +38,8 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- `selm upgrade` and `smurf deploy` finish sooner: pods are checked every second instead of every five, and pods that the upgrade did not touch are not waited for
+- Two upgrades of one release at the same time no longer fail with "release: already exists" or "another operation is in progress". The second one waits. After a deploy that was killed, the error names the command that repairs the release
 - The Docker image is a third smaller to download, 234 MB instead of 340, although SOPS is new in it, and the smurf binary about half. `gsutil` and `bq`, which smurf never used, are not in the image any more. Use `gcloud storage` instead of `gsutil`
 - `sdkr.dockerfile` in `smurf.yaml` is used now. It was ignored before, so check that the path is right: it is relative to the build context
 - Logs no longer hold the leftovers of a spinner, and `selm lint` prints an error once
