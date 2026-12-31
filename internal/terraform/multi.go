@@ -97,7 +97,7 @@ func matchDirs(pattern string) ([]string, error) {
 func hasTerraformFiles(dir string) bool {
 	entries, err := os.ReadDir(dir)
 	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-		return !e.IsDir() && filepath.Ext(e.Name()) == ".tf"
+		return !e.IsDir() && isCode(e.Name())
 	})
 }
 

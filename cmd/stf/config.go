@@ -38,6 +38,7 @@ func applyConfig(c *cobra.Command, args []string) error {
 	}
 
 	dependsOn = cfg.Stf.DependsOn
+	terraform.Tool = cfg.Stf.Tool
 	if err := rejectPattern(c, cfg.Stf.Dir); err != nil {
 		return err
 	}

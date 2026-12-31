@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"sort"
 
 	"github.com/clouddrove/smurf/internal/ai"
@@ -101,7 +100,7 @@ func resourceAddressesForJSON(resources []string) []string {
 // the terraform binary is missing or the instance can't be created, which
 // would violate the "completion functions never print" rule.
 func StateResourceAddresses(ctx context.Context, dir string) ([]string, error) {
-	terraformBinary, err := exec.LookPath("terraform")
+	terraformBinary, err := findBinary()
 	if err != nil {
 		return nil, err
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 
 	"github.com/clouddrove/smurf/internal/ai"
@@ -122,7 +121,7 @@ func GetValidateTerraform(dir string) (*tfexec.Terraform, error) {
 		}
 	}
 
-	terraformPath, err := exec.LookPath("terraform")
+	terraformPath, err := findBinary()
 	if err != nil {
 		Error("Terraform executable not found: %v", err)
 		return nil, fmt.Errorf("terraform executable not found: %w", err)

@@ -117,6 +117,7 @@ selm:
   fileName: "values-staging.yaml"
 
 stf:
+  # tool: tofu                     # OpenTofu instead of Terraform
   dir: "infra"
   varFiles: ["staging.tfvars"]
   vars:

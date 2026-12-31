@@ -74,7 +74,7 @@ func references(dir string) []string {
 		if e.Type()&os.ModeSymlink != 0 {
 			paths = append(paths, full) // changes resolves it to the file it points to
 		}
-		if !strings.HasSuffix(e.Name(), ".tf") && !strings.HasSuffix(e.Name(), ".tf.json") {
+		if !isCode(strings.TrimSuffix(e.Name(), ".json")) {
 			continue
 		}
 		body, err := os.ReadFile(full) // #nosec G304 G703 -- Terraform files of the chosen directory
