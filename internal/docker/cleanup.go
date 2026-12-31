@@ -394,6 +394,10 @@ func created(ctx context.Context, repo *remote.Repository, manifest []byte) (*ti
 func inUse(ctx context.Context, repo *remote.Repository, named reference.Named, images []string) (tags, digests map[string]bool, err error) {
 	tags, digests = map[string]bool{}, map[string]bool{}
 	for _, image := range images {
+		// Clusters that run on Docker report docker-pullable://name@digest.
+		if _, name, ok := strings.Cut(image, "://"); ok {
+			image = name
+		}
 		ref, err := reference.ParseNormalizedNamed(image)
 		if err != nil || ref.Name() != named.Name() {
 			continue

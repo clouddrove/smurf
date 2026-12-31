@@ -105,7 +105,7 @@ func TestCleanup(t *testing.T) {
 
 	opts := CleanupOptions{
 		Repository: repository, Keep: 2, OlderThan: 30 * 24 * time.Hour, KeepTags: []string{"v*", "kept"},
-		InUse: []string{repository + ":running", repository + ":cron@" + f.tags["cron"], repository + "@" + f.tags["digest"], repository + "@" + orphanIndex, "other/app:old", "sha256:garbage", ""},
+		InUse: []string{repository + ":running", repository + ":cron@" + f.tags["cron"], "docker-pullable://" + repository + "@" + f.tags["digest"], repository + "@" + orphanIndex, "other/app:old", "sha256:garbage", ""},
 	}
 	report, err := Cleanup(context.Background(), opts)
 	if err != nil {
