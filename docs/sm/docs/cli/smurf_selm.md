@@ -39,7 +39,7 @@ smurf selm --help
 * [smurf selm lint](smurf_selm_lint.md)	 - Lint a Helm chart.
 * [smurf selm list](smurf_selm_list.md)	 - List Helm releases
 * [smurf selm plugin](smurf_selm_plugin.md)	 - Manage Helm plugins
-* [smurf selm provision](smurf_selm_provision.md)	 - Combination of install, upgrade, lint, and template for Helm
+* [smurf selm provision](smurf_selm_provision.md)	 - Lint a chart, then install or upgrade the release
 * [smurf selm pull](smurf_selm_pull.md)	 - Download a chart from a repository
 * [smurf selm repo](smurf_selm_repo.md)	 - Add, update, or manage chart repositories
 * [smurf selm rollback](smurf_selm_rollback.md)	 - Roll back a release to a previous revision

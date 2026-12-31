@@ -22,6 +22,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Changed
 
+- `selm provision` lints the chart first and stops on an error. It used to lint while it was deploying, and ignored the result. It no longer prints the rendered chart, which can hold secrets
 - `sdkr build`, `tag`, `remove` and `push az` and `stf init` say each thing once
 - `selm status` shows one table of resources and one of pods. `selm install` and `selm upgrade` show the same
 - When a Helm release fails, each failing pod is shown once, with the cause, the exit code and the logs. Pods with the same problem are grouped
@@ -93,6 +94,18 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `stf state-pull`, `state-push` and `state-rm` use the `terraform` in your `PATH` and your environment, and `state-pull > file` holds only the state
 - `--lock=false` works for `stf refresh`, `apply` and `destroy`, and `stf refresh` works with an empty state
 - `stf init --from-module` keeps the backend options
+
+## v1.4.1 (2026-12-31)
+
+### Security
+
+These commands printed secrets, also in CI logs. If you ran one of them with secrets, change those secrets:
+
+- `stf output` and `stf provision` printed the values of sensitive outputs
+- `stf show` printed the values of sensitive outputs and attributes
+- `selm provision` printed the rendered chart with its Secrets
+- `selm install` and `selm upgrade` with `--debug` printed the values of `--set` and `--set-literal`
+- `selm install` and `selm upgrade` quoted part of a `--set` value that contains a comma in the error
 
 ## v1.4.0 (2026-12-30)
 

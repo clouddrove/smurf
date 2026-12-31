@@ -1,6 +1,6 @@
 ## smurf selm provision
 
-Combination of install, upgrade, lint, and template for Helm
+Lint a chart, then install or upgrade the release
 
 ```
 smurf selm provision [RELEASE] [CHART] [flags]

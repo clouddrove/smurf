@@ -91,31 +91,20 @@ def check_counts(text: str) -> list[str]:
     return problems
 
 
-def count_subcommands(binary: pathlib.Path) -> int:
-    def children(path: list[str]) -> list[str]:
-        out = subprocess.run(
-            [str(binary), *path, "--help"], capture_output=True, text=True
-        ).stdout
-        names, collecting = [], False
-        for line in out.splitlines():
-            if line.strip().startswith("Available Commands"):
-                collecting = True
-                continue
-            if collecting:
-                if not line.strip():
-                    break
-                parts = line.split()
-                if parts and not line.startswith("Flags"):
-                    names.append(parts[0])
-        return [n for n in names if n not in ("help", "completion")]
+def subcommands(binary: pathlib.Path, path: list[str]) -> list[str]:
+    help_text = subprocess.run([str(binary), *path, "--help"], capture_output=True, text=True).stdout
+    _, _, listing = help_text.partition("\nAvailable Commands:\n")
+    names = [line.split()[0] for line in listing.partition("\n\n")[0].splitlines()]
+    return [name for name in names if name not in ("help", "completion")]
 
-    total = 0
-    stack = [[]]
-    while stack:
-        path = stack.pop()
-        for child in children(path):
-            total += 1
-            stack.append(path + [child])
+
+def count_subcommands(binary: pathlib.Path) -> int:
+    total, todo = 0, [[]]
+    while todo:
+        path = todo.pop()
+        children = subcommands(binary, path)
+        total += len(children)
+        todo += [[*path, child] for child in children]
     return total
 
 

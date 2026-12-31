@@ -56,12 +56,14 @@ discover() {
   while IFS= read -r line; do
     case "$line" in
       *"Available Commands:"*) grab=1; continue ;;
+      *) ;;
     esac
     if [ "$grab" -eq 1 ]; then
       [ -z "${line// /}" ] && break
       name="$(printf '%s' "$line" | awk '{print $1}')"
       case "$name" in
         help|completion|Flags:|"") continue ;;
+        *) ;;
       esac
       printf '%s\n' "${path[*]:+${path[*]} }$name"
       discover "${path[@]}" "$name"

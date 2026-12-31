@@ -146,7 +146,7 @@ Good to know:
 
 ## provision
 
-Run a full Helm workflow: install, upgrade, lint, and template in one command.
+Lint the chart, then install the release or upgrade it if it exists. A chart with a lint error is not deployed.
 
 ```bash
 smurf selm provision [RELEASE] [CHART] [flags]

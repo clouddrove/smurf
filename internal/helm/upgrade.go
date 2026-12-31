@@ -222,6 +222,16 @@ func initActionConfig(namespace string, debug bool) (*action.Configuration, erro
 	return actionConfig, nil
 }
 
+// settingError does not quote what Helm says about a bad setting, because that
+// contains the setting. A comma in a password is enough to end up here.
+func settingError(flag, setting string) error {
+	name, _, ok := strings.Cut(setting, "=")
+	if !ok {
+		return fmt.Errorf("invalid %s: one part has no name. A comma starts a new setting, so put a value with a comma in a values file", flag)
+	}
+	return fmt.Errorf("invalid %s for %q. Expected name=value", flag, name)
+}
+
 func loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues []string, debug bool) (map[string]interface{}, error) {
 	debugf(debug, "Values files: %v, --set: %s, --set-literal: %s\n", valuesFiles, settingNames(setValues), settingNames(setLiteralValues))
 
@@ -242,12 +252,12 @@ func loadAndMergeValuesWithSets(valuesFiles, setValues, setLiteralValues []strin
 	}
 	for _, set := range setValues {
 		if err := strvals.ParseInto(set, vals); err != nil {
-			return nil, fmt.Errorf("invalid --set value for %s: %w", settingNames([]string{set}), err)
+			return nil, settingError("--set", set)
 		}
 	}
 	for _, set := range setLiteralValues {
 		if err := strvals.ParseIntoString(set, vals); err != nil {
-			return nil, fmt.Errorf("invalid --set-literal value for %s: %w", settingNames([]string{set}), err)
+			return nil, settingError("--set-literal", set)
 		}
 	}
 	return vals, nil

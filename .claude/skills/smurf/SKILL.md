@@ -122,7 +122,7 @@ Changing one affects every existing release. `error.go` normalises Helm errors.
 | `selm pull` | `smurf selm pull [CHART]` |
 | `selm repo add\|update\|debug` | `smurf selm repo add [NAME] [URL]` |
 | `selm plugin install\|list\|uninstall` | `smurf selm plugin install [PLUGINS]` |
-| `selm provision` | install + upgrade + lint + template |
+| `selm provision` | lint, then install or upgrade |
 | `selm init` | `smurf selm init` |
 
 `--timeout` defaults differ per command: install 600s, rollback 300s, upgrade

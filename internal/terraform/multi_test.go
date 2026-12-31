@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -122,9 +121,7 @@ func TestPlanDirs_RejectsBadOptions(t *testing.T) {
 
 // Uses the built-in terraform_data resource, so nothing is downloaded.
 func TestPlanDirs_WithTerraform(t *testing.T) {
-	if _, err := exec.LookPath("terraform"); err != nil {
-		t.Skip("terraform is not installed")
-	}
+	needTerraform(t)
 	const v = "variable \"v\" { default = \"hunter2\" }\n"
 	roots(t, map[string]string{
 		"infra/a": v + "resource \"terraform_data\" \"a\" { input = var.v }",
