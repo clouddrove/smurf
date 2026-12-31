@@ -1,6 +1,7 @@
 package selm
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/clouddrove/smurf/internal/helm"
 	"github.com/clouddrove/smurf/internal/result"
+	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 )
 
@@ -36,23 +38,8 @@ kubectl does not appear. Helm hooks and the crds directory of a chart are left o
 		}
 		var report *helm.DiffReport
 		diff := func() (err error) {
-			releaseName, chartPath, err := releaseAndChart(args)
-			if err != nil {
-				return err
-			}
-			report, err = helm.DiffRelease(cmd.Context(), helm.DiffOptions{
-				Release: releaseName, Chart: chartPath, Namespace: configs.Namespace,
-				ValuesFiles: configs.File, Set: configs.Set, SetLiteral: configs.SetLiteral,
-				RepoURL: RepoURL, Version: Version,
-			})
-			if err != nil {
-				return err
-			}
-			if diffComment {
-				ci.CommentAs(fmt.Sprintf("selm diff %s %s", report.Namespace, report.Release))
-			}
-			helm.PublishDiffSummary(report)
-			return nil
+			report, err = compareRelease(cmd.Context(), args)
+			return err
 		}
 
 		if diffOutputFormat == "json" {
@@ -91,6 +78,39 @@ kubectl does not appear. Helm hooks and the crds directory of a chart are left o
 			# One JSON document on stdout, for scripts and AI agents (logs go to stderr)
 			smurf selm diff my-release ./mychart -o json
 	`,
+}
+
+// compareRelease compares the release with the chart, and adds the result to the
+// CI summary. It changes nothing in the cluster.
+func compareRelease(ctx context.Context, args []string) (*helm.DiffReport, error) {
+	releaseName, chartPath, err := releaseAndChart(args)
+	if err != nil {
+		return nil, err
+	}
+	report, err := helm.DiffRelease(ctx, helm.DiffOptions{
+		Release: releaseName, Chart: chartPath, Namespace: configs.Namespace,
+		ValuesFiles: configs.File, Set: configs.Set, SetLiteral: configs.SetLiteral,
+		RepoURL: RepoURL, Version: Version,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if diffComment {
+		ci.CommentAs(fmt.Sprintf("selm diff %s %s", report.Namespace, report.Release))
+	}
+	helm.PublishDiffSummary(report)
+	return report, nil
+}
+
+// dryRun is "--dry-run" of install and upgrade.
+func dryRun(ctx context.Context, args []string) error {
+	report, err := compareRelease(ctx, args)
+	if err != nil {
+		return err
+	}
+	helm.PrintDiff(report)
+	pterm.Info.Println("Dry run: nothing was changed.")
+	return nil
 }
 
 func init() {

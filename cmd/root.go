@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 
+	"github.com/fatih/color"
 	"github.com/pterm/pterm"
 	"github.com/pterm/pterm/putils"
 	"github.com/spf13/cobra"
@@ -35,6 +36,11 @@ func Execute() {
 	// Subcommands register through their own init functions, so the tree is
 	// only complete once here.
 	wireAIExplain(RootCmd)
+
+	RootCmd.SetErrPrefix(pterm.Red("Error:"))
+	if os.Getenv("CI") != "" && os.Getenv("NO_COLOR") == "" {
+		color.NoColor = false // the log of a CI system is no terminal, but shows colors
+	}
 
 	err := RootCmd.ExecuteContext(context.Background())
 	if err != nil {

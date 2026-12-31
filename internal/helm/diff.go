@@ -352,9 +352,19 @@ func (m masker) maskNested(node any) {
 	}
 }
 
+// showsColor reports whether a person sees what is written to out: in a terminal,
+// or in the log of a CI system, which is a pipe that shows colors.
+func showsColor(out *os.File) bool {
+	if term.IsTerminal(int(out.Fd())) {
+		return true
+	}
+	info, err := out.Stat()
+	return err == nil && !info.Mode().IsRegular() && os.Getenv("CI") != ""
+}
+
 // PrintDiff shows the report to a person.
 func PrintDiff(r *DiffReport) {
-	if !term.IsTerminal(int(os.Stdout.Fd())) {
+	if !showsColor(os.Stdout) {
 		pterm.DisableStyling() // a saved diff should be plain text
 	}
 	if !r.HasChanges {
