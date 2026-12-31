@@ -34,6 +34,10 @@ smurf stf apply [plan-file] [flags]
 	# Several directories, in the order of stf.dependsOn in smurf.yaml
 	smurf stf apply --dir='infra/*'
 
+	# Exactly the plans that were reviewed: each directory holds its own
+	smurf stf plan --dir='infra/*' --out=tfplan
+	smurf stf apply --dir='infra/*' --plan=tfplan
+
 	# Target specific resources
 	smurf stf apply --target=aws_instance.web
 	smurf stf apply --target=module.vpc
@@ -54,7 +58,7 @@ smurf stf apply [plan-file] [flags]
   -h, --help                    help for apply
       --lock                    Hold a state lock during the operation (disable with --lock=false) (default true)
       --lock-timeout duration   How long to wait for a state lock that another run holds, such as 5m (default: do not wait)
-      --plan string             Path to a plan file to apply (skips approval prompt)
+      --plan string             Plan file to apply, without asking. With several directories, its name inside each of them
       --state string            Path to read and save the Terraform state
       --target stringArray      Target specific resources, modules, or resources in modules
       --var stringArray         Specify a variable in 'NAME=VALUE' format

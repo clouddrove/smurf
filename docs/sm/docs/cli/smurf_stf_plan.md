@@ -69,7 +69,7 @@ smurf stf plan [flags]
       --dir stringArray         Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])
   -h, --help                    help for plan
       --lock-timeout duration   How long to wait for a state lock that another run holds, such as 5m (default: do not wait)
-      --out string              Path to save the generated execution plan
+      --out string              File to save the plan in. With several directories, its name inside each of them
   -o, --output string           output format (table|json) (default "table")
       --parallel int            How many directories to plan at the same time (default 4)
       --refresh                 Update state prior to checking for differences (default true)
