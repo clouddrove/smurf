@@ -9,11 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/awserr"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/ecr"
-	"github.com/aws/aws-sdk-go/service/ecr/ecriface"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/ecr"
+	"github.com/aws/aws-sdk-go-v2/service/ecr/types"
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/docker/docker/api/types/registry"
 	"github.com/docker/docker/client"
@@ -67,11 +66,9 @@ func PushImageToECR(opts PushOptions, region, repositoryName string, useAI bool)
 	ctx, cancel := timeoutContext(opts.Timeout)
 	defer cancel()
 
-	sess, err := session.NewSession(&aws.Config{Region: aws.String(region)})
-	if err != nil {
-		err = fmt.Errorf("failed to create AWS session: %w", err)
-	} else {
-		err = pushToECR(ctx, logger, ecr.New(sess), opts.ImageName, repositoryName)
+	api, err := newECRClient(ctx, region)
+	if err == nil {
+		err = pushToECR(ctx, logger, api, opts.ImageName, repositoryName)
 	}
 	if err != nil {
 		logger.logError("Push to ECR failed", err)
@@ -84,7 +81,16 @@ func PushImageToECR(opts PushOptions, region, repositoryName string, useAI bool)
 	return nil
 }
 
-func pushToECR(ctx context.Context, logger *ECRLogger, ecrClient ecriface.ECRAPI, imageName, repositoryName string) error {
+// newECRClient finds AWS credentials the way the aws command does.
+func newECRClient(ctx context.Context, region string) (*ecr.Client, error) {
+	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(region))
+	if err != nil {
+		return nil, fmt.Errorf("failed to load the AWS configuration: %w", err)
+	}
+	return ecr.NewFromConfig(cfg), nil
+}
+
+func pushToECR(ctx context.Context, logger *ECRLogger, ecrClient *ecr.Client, imageName, repositoryName string) error {
 	auth, err := ecrAuth(ctx, ecrClient)
 	if err != nil {
 		return err
@@ -112,17 +118,18 @@ func pushToECR(ctx context.Context, logger *ECRLogger, ecrClient ecriface.ECRAPI
 }
 
 // ensureECRRepository creates the repository if it does not exist.
-func ensureECRRepository(ctx context.Context, logger *ECRLogger, ecrClient ecriface.ECRAPI, name string) error {
-	_, err := ecrClient.DescribeRepositoriesWithContext(ctx, &ecr.DescribeRepositoriesInput{
-		RepositoryNames: []*string{aws.String(name)},
+func ensureECRRepository(ctx context.Context, logger *ECRLogger, ecrClient *ecr.Client, name string) error {
+	_, err := ecrClient.DescribeRepositories(ctx, &ecr.DescribeRepositoriesInput{
+		RepositoryNames: []string{name},
 	})
 	if err == nil {
 		return nil
 	}
-	if aerr, ok := err.(awserr.Error); !ok || aerr.Code() != ecr.ErrCodeRepositoryNotFoundException {
+	var missing *types.RepositoryNotFoundException
+	if !errors.As(err, &missing) {
 		return fmt.Errorf("failed to describe ECR repositories: %w", err)
 	}
-	if _, err := ecrClient.CreateRepositoryWithContext(ctx, &ecr.CreateRepositoryInput{
+	if _, err := ecrClient.CreateRepository(ctx, &ecr.CreateRepositoryInput{
 		RepositoryName: aws.String(name),
 	}); err != nil {
 		return fmt.Errorf("failed to create ECR repository: %w", err)
@@ -132,8 +139,8 @@ func ensureECRRepository(ctx context.Context, logger *ECRLogger, ecrClient ecrif
 }
 
 // ecrAuth returns the login for the registry of the AWS credentials in use.
-func ecrAuth(ctx context.Context, ecrClient ecriface.ECRAPI) (registry.AuthConfig, error) {
-	out, err := ecrClient.GetAuthorizationTokenWithContext(ctx, &ecr.GetAuthorizationTokenInput{})
+func ecrAuth(ctx context.Context, ecrClient *ecr.Client) (registry.AuthConfig, error) {
+	out, err := ecrClient.GetAuthorizationToken(ctx, &ecr.GetAuthorizationTokenInput{})
 	if err != nil {
 		return registry.AuthConfig{}, fmt.Errorf("failed to get ECR authorization token: %w", err)
 	}
@@ -141,7 +148,7 @@ func ecrAuth(ctx context.Context, ecrClient ecriface.ECRAPI) (registry.AuthConfi
 		return registry.AuthConfig{}, fmt.Errorf("no authorization data received from ECR")
 	}
 	data := out.AuthorizationData[0]
-	token, err := base64.StdEncoding.DecodeString(aws.StringValue(data.AuthorizationToken))
+	token, err := base64.StdEncoding.DecodeString(aws.ToString(data.AuthorizationToken))
 	if err != nil {
 		return registry.AuthConfig{}, fmt.Errorf("failed to decode authorization token: %w", err)
 	}
@@ -152,7 +159,7 @@ func ecrAuth(ctx context.Context, ecrClient ecriface.ECRAPI) (registry.AuthConfi
 	return registry.AuthConfig{
 		Username:      username,
 		Password:      password,
-		ServerAddress: aws.StringValue(data.ProxyEndpoint),
+		ServerAddress: aws.ToString(data.ProxyEndpoint),
 	}, nil
 }
 
@@ -181,17 +188,16 @@ func ecrRegistryHost(proxyEndpoint string) string {
 
 // ecrLogin logs in to the registry in host, for example
 // 123456789012.dkr.ecr.us-east-1.amazonaws.com.
-func ecrLogin(ctx context.Context, host string) (ecriface.ECRAPI, registry.AuthConfig, error) {
+func ecrLogin(ctx context.Context, host string) (*ecr.Client, registry.AuthConfig, error) {
 	var none registry.AuthConfig
 	parts := strings.Split(host, ".")
 	if len(parts) < 6 {
 		return nil, none, fmt.Errorf("%s is not an ECR registry", host)
 	}
-	sess, err := session.NewSession(&aws.Config{Region: aws.String(parts[3])})
+	api, err := newECRClient(ctx, parts[3])
 	if err != nil {
-		return nil, none, fmt.Errorf("failed to create AWS session: %w", err)
+		return nil, none, err
 	}
-	api := ecr.New(sess)
 	login, err := ecrAuth(ctx, api)
 	if err != nil {
 		return nil, none, err
@@ -202,15 +208,15 @@ func ecrLogin(ctx context.Context, host string) (ecriface.ECRAPI, registry.AuthC
 	return api, login, nil
 }
 
-func ecrRemover(api ecriface.ECRAPI, repository string) remover {
+func ecrRemover(api *ecr.Client, repository string) remover {
 	return func(ctx context.Context, digests []string) error {
 		var errs []error
 		for batch := range slices.Chunk(digests, 100) { // the most ECR takes at once
-			ids := make([]*ecr.ImageIdentifier, len(batch))
+			ids := make([]types.ImageIdentifier, len(batch))
 			for i, d := range batch {
-				ids[i] = &ecr.ImageIdentifier{ImageDigest: aws.String(d)}
+				ids[i] = types.ImageIdentifier{ImageDigest: aws.String(d)}
 			}
-			out, err := api.BatchDeleteImageWithContext(ctx, &ecr.BatchDeleteImageInput{
+			out, err := api.BatchDeleteImage(ctx, &ecr.BatchDeleteImageInput{
 				RepositoryName: aws.String(repository), ImageIds: ids,
 			})
 			if err != nil {
@@ -218,8 +224,8 @@ func ecrRemover(api ecriface.ECRAPI, repository string) remover {
 				continue
 			}
 			for _, f := range out.Failures {
-				if code := aws.StringValue(f.FailureCode); code != ecr.ImageFailureCodeImageNotFound {
-					errs = append(errs, fmt.Errorf("%s: %s: %s", aws.StringValue(f.ImageId.ImageDigest), code, aws.StringValue(f.FailureReason)))
+				if f.FailureCode != types.ImageFailureCodeImageNotFound {
+					errs = append(errs, fmt.Errorf("%s: %s: %s", aws.ToString(f.ImageId.ImageDigest), f.FailureCode, aws.ToString(f.FailureReason)))
 				}
 			}
 		}
