@@ -27,6 +27,7 @@ smurf selm <command> [flags] [args]
 | `history` | Show revision history for a release |
 | `lint` | Lint a chart |
 | `template` | Render chart templates locally |
+| `test` | Run the tests of a deployed release |
 | `pull` | Download a chart from a repository |
 | `provision` | Run install → upgrade → lint → template |
 | `repo add` | Add a chart repository |
@@ -272,6 +273,28 @@ The output is plain YAML, so you can save it or compare it:
 ```bash
 smurf selm template my-app ./charts/my-app -f values.yaml > rendered.yaml
 ```
+
+## test
+
+Run the tests that a chart brings, after a deploy. A test is an object with the annotation `helm.sh/hook: test`, usually a pod that calls the application:
+
+```yaml title="templates/tests/answers.yaml"
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ .Release.Name }}-answers"
+  annotations: {"helm.sh/hook": test}
+spec:
+  restartPolicy: Never
+  containers:
+    - {name: check, image: "busybox:1.37", command: [wget, -qO-, "http://{{ .Release.Name }}"]}
+```
+
+```bash
+smurf selm test my-release -n production
+```
+
+The log of each test is printed, and the command fails when a test does. `-o json` lists the tests with their status. A chart without tests gives a warning.
 
 ## rollback
 

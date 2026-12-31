@@ -45,6 +45,7 @@ smurf selm --help
 * [smurf selm rollback](smurf_selm_rollback.md)	 - Roll back a release to a previous revision
 * [smurf selm status](smurf_selm_status.md)	 - Status of a Helm release.
 * [smurf selm template](smurf_selm_template.md)	 - Render chart templates
+* [smurf selm test](smurf_selm_test.md)	 - Run the tests of a deployed release
 * [smurf selm uninstall](smurf_selm_uninstall.md)	 - Uninstall a Helm release and all its resources
 * [smurf selm upgrade](smurf_selm_upgrade.md)	 - Upgrade a deployed Helm chart.
 
