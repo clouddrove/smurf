@@ -139,41 +139,11 @@ func cleanupRepository(name string) (reference.Named, error) {
 
 // choose applies the rules. usedTags and usedDigests are what runs somewhere.
 func (o CleanupOptions) choose(images []CleanupImage, usedTags, usedDigests map[string]bool, now time.Time) *CleanupReport {
-	slices.SortFunc(images, func(a, b CleanupImage) int {
-		if a.Created == nil || b.Created == nil {
-			return cmp.Or(cmp.Compare(boolInt(a.Created == nil), boolInt(b.Created == nil)), cmp.Compare(a.Digest, b.Digest))
-		}
-		return cmp.Or(b.Created.Compare(*a.Created), cmp.Compare(a.Digest, b.Digest))
-	})
-
-	protected := map[string]bool{}
-	for d := range usedDigests {
-		protected[d] = true
-	}
-	protect := func(img CleanupImage) {
-		protected[img.Digest] = true
-		for _, c := range img.children {
-			protected[c] = true
-		}
-	}
+	slices.SortFunc(images, newestFirst)
 	for i := range images {
 		images[i].Reason = o.reasonToKeep(images[i], i, usedTags, usedDigests, now)
-		if images[i].Reason != "" {
-			protect(images[i])
-		}
 	}
-	// A tag can point to one platform of an image that stays. Keeping it can
-	// protect further ones, so repeat until nothing is added.
-	for again := true; again; {
-		again = false
-		for i := range images {
-			if images[i].Reason == "" && protected[images[i].Digest] {
-				images[i].Reason = "part of an image that is kept"
-				protect(images[i])
-				again = true
-			}
-		}
-	}
+	keepParts(images, usedDigests)
 
 	report := &CleanupReport{Remove: []CleanupImage{}, Keep: []CleanupImage{}}
 	for _, img := range images {
@@ -184,6 +154,43 @@ func (o CleanupOptions) choose(images []CleanupImage, usedTags, usedDigests map[
 		}
 	}
 	return report
+}
+
+// newestFirst orders images, with those of unknown age at the end.
+func newestFirst(a, b CleanupImage) int {
+	if a.Created == nil || b.Created == nil {
+		return cmp.Or(cmp.Compare(boolInt(a.Created == nil), boolInt(b.Created == nil)), cmp.Compare(a.Digest, b.Digest))
+	}
+	return cmp.Or(b.Created.Compare(*a.Created), cmp.Compare(a.Digest, b.Digest))
+}
+
+// keepParts keeps the images that are one platform of an image that stays,
+// because a tag can point to those too.
+func keepParts(images []CleanupImage, usedDigests map[string]bool) {
+	needed := maps.Clone(usedDigests)
+	for _, img := range images {
+		if img.Reason != "" {
+			markNeeded(needed, img)
+		}
+	}
+	// Keeping one can make further ones needed, so repeat until nothing is added.
+	for again := true; again; {
+		again = false
+		for i := range images {
+			if images[i].Reason == "" && needed[images[i].Digest] {
+				images[i].Reason = "part of an image that is kept"
+				markNeeded(needed, images[i])
+				again = true
+			}
+		}
+	}
+}
+
+func markNeeded(needed map[string]bool, img CleanupImage) {
+	needed[img.Digest] = true
+	for _, c := range img.children {
+		needed[c] = true
+	}
 }
 
 // reasonToKeep returns why an image stays, or "". position counts from the
@@ -225,15 +232,9 @@ func boolInt(b bool) int {
 // platforms, then the rest. Registries refuse to delete what another image still
 // refers to.
 func (r *CleanupReport) digestsToRemove(used map[string]bool) [][]string {
-	seen := map[string]bool{}
-	for d := range used {
-		seen[d] = true
-	}
+	seen := maps.Clone(used)
 	for _, img := range r.Keep {
-		seen[img.Digest] = true
-		for _, c := range img.children {
-			seen[c] = true
-		}
+		markNeeded(seen, img)
 	}
 	steps := make([][]string, 2)
 	add := func(step int, d string) {
