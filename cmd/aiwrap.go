@@ -23,7 +23,7 @@ import (
 // large mechanical edit through code with little test coverage.
 
 // wireAIExplain walks the command tree and makes every command that offers
-// --ai explain its own failures.
+// --ai explain its own failures. The same place sends the alerts.
 //
 // It runs from Execute rather than an init function because subcommands
 // register through their own init functions, and their order relative to this
@@ -48,6 +48,7 @@ func wireAIExplain(root *cobra.Command) {
 		inner := c.RunE
 		c.RunE = func(cc *cobra.Command, args []string) error {
 			err := inner(cc, args)
+			alertOutcome(cc, args, err)
 			if err == nil {
 				return nil
 			}
