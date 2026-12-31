@@ -16,6 +16,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `--cache`, or `sdkr.cache` in `smurf.yaml`, keeps the build cache in a registry, so a fresh CI runner reuses layers
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
+- `--comment` for `stf plan` and `selm diff` shows the changes in the pull request on GitHub or the merge request on GitLab, and updates that comment on the next run
 - `smurf deploy --dir 'services/*'` deploys several services, each with its own `smurf.yaml`, and `--parallel` runs some at the same time
 - `stf init`, `stf apply` and `stf destroy` accept several directories. `stf.dependsOn` in `smurf.yaml` sets the order, and `destroy` reverses it. When one fails, those that depend on it are skipped
 - `stf plan` and `stf drift` run several directories at once, for example `--dir 'infra/*'`

@@ -30,6 +30,9 @@ smurf selm diff [RELEASE] [CHART] [flags]
 			# CI/CD: exit 0 = no changes, 1 = error, 2 = changes pending
 			smurf selm diff my-release ./mychart --detailed-exitcode
 
+			# Show the changes in the pull request
+			smurf selm diff my-release ./mychart --comment
+
 			# One JSON document on stdout, for scripts and AI agents (logs go to stderr)
 			smurf selm diff my-release ./mychart -o json
 	
@@ -39,6 +42,7 @@ smurf selm diff [RELEASE] [CHART] [flags]
 
 ```
       --ai                    To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --comment               Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)
       --detailed-exitcode     Return exit code 2 when changes are pending (0 = no changes, 1 = error)
   -h, --help                  help for diff
   -n, --namespace string      Namespace of the release (default: the one in smurf.yaml, or "default")

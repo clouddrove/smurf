@@ -90,6 +90,9 @@ func Summary(markdown string) {
 		body += "\n"
 	}
 	appendTo(summaryPath(), body)
+	if commentKey != "" {
+		publishComment(body)
+	}
 }
 
 // Output hands a value to later steps of the pipeline. It goes to GitHub's step
@@ -134,10 +137,10 @@ func appendTo(path, text string) {
 	_, _ = f.WriteString(text)
 }
 
-// SummaryEnabled reports whether a job summary destination exists. Callers use
+// SummaryEnabled reports whether a job summary or a comment is wanted. Callers use
 // it to skip assembling markdown that would be discarded.
 func SummaryEnabled() bool {
-	return summaryPath() != ""
+	return summaryPath() != "" || commentKey != ""
 }
 
 // summaryPath is where the summary goes. SMURF_SUMMARY_FILE gives CI systems
