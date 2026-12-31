@@ -19,6 +19,9 @@ smurf stf destroy [flags]
 	# Specify a custom directory
 	smurf stf destroy --dir=/path/to/terraform
 
+	# Several directories, in the reverse order of stf.dependsOn in smurf.yaml
+	smurf stf destroy --dir='infra/*'
+
 	# Use variable files
 	smurf stf destroy --var-file=production.tfvars
 	smurf stf destroy --var-file=common.tfvars --var-file=production.tfvars
@@ -36,7 +39,7 @@ smurf stf destroy [flags]
 ```
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --auto-approve           Skip interactive approval of plan before destroying
-      --dir string             Specify the directory containing Terraform configuration (default ".")
+      --dir stringArray        Specify the directory containing Terraform configuration (can be repeated, or a quoted glob such as 'infra/*') (default [.])
   -h, --help                   help for destroy
       --lock                   Hold a state lock during the operation (disable with --lock=false) (default true)
       --var stringArray        Specify a variable in 'NAME=VALUE' format

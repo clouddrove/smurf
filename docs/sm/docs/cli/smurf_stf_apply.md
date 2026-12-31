@@ -31,6 +31,9 @@ smurf stf apply [plan-file] [flags]
 	# Specify a custom directory
 	smurf stf apply --dir=/path/to/terraform/files
 
+	# Several directories, in the order of stf.dependsOn in smurf.yaml
+	smurf stf apply --dir='infra/*'
+
 	# Target specific resources
 	smurf stf apply --target=aws_instance.web
 	smurf stf apply --target=module.vpc
@@ -47,7 +50,7 @@ smurf stf apply [plan-file] [flags]
 ```
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --auto-approve           Skip interactive approval of plan before applying
-      --dir string             Specify the directory containing Terraform files (default ".")
+      --dir stringArray        Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])
   -h, --help                   help for apply
       --lock                   Hold a state lock during the operation (disable with --lock=false) (default true)
       --plan string            Path to a plan file to apply (skips approval prompt)

@@ -104,6 +104,8 @@ type StfConfig struct {
 	Dir      string            `yaml:"dir"`
 	VarFiles []string          `yaml:"varFiles"`
 	Vars     map[string]string `yaml:"vars"`
+	// DependsOn names, for a directory, the ones to apply before it.
+	DependsOn map[string][]string `yaml:"dependsOn"`
 }
 
 // InitOptions represents all options for Terraform init

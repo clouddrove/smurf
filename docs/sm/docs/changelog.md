@@ -16,6 +16,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `--cache`, or `sdkr.cache` in `smurf.yaml`, keeps the build cache in a registry, so a fresh CI runner reuses layers
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform
 - An `stf:` section in `smurf.yaml` for the directory, variable files and variables
+- `stf init`, `stf apply` and `stf destroy` accept several directories. `stf.dependsOn` in `smurf.yaml` sets the order, and `destroy` reverses it. When one fails, those that depend on it are skipped
 - `stf plan` and `stf drift` run several directories at once, for example `--dir 'infra/*'`
 - `stf plan` sets the step outputs `has_changes` and `has_destructions`
 - For AI tools, every documentation page is also published as Markdown, and `llms-full.txt` holds all guides in one file
@@ -23,7 +24,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 ### Changed
 
 - `selm provision` lints the chart first and stops on an error. It used to lint while it was deploying, and ignored the result. It no longer prints the rendered chart, which can hold secrets
-- `sdkr build`, `tag`, `remove` and `push az` and `stf init` say each thing once
+- `sdkr build`, `tag`, `remove` and `push az` and `stf init` say each thing once, errors included
 - `selm status` shows one table of resources and one of pods. `selm install` and `selm upgrade` show the same
 - When a Helm release fails, each failing pod is shown once, with the cause, the exit code and the logs. Pods with the same problem are grouped
 - Amazon ECR uses version 2 of the AWS library, because version 1 no longer gets security fixes. Logins from `~/.aws/config`, such as single sign-on, work now

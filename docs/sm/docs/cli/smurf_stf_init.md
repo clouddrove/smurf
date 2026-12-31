@@ -22,6 +22,9 @@ smurf stf init [flags]
  # Basic initialization
   smurf stf init
 
+  # Several directories: repeat --dir, or quote a glob
+  smurf stf init --dir='infra/*'
+
   # Initialize with backend configuration file
   smurf stf init --backend-config=backend.hcl
 
@@ -51,7 +54,7 @@ smurf stf init [flags]
       --ai                           Enable AI help mode (requires OPENAI_API_KEY)
       --backend                      Configure backend (disable with --backend=false) (default true)
       --backend-config stringArray   Path to backend configuration file (can be used multiple times)
-      --dir string                   Directory containing Terraform files (default is current directory) (default ".")
+      --dir stringArray              Directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])
       --force-copy                   Migrate existing state to new backend and answer yes to every question about copying it
       --from-module string           Copy the source module into the target directory
       --get                          Download and install modules (default true)

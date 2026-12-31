@@ -61,3 +61,25 @@ func TestRejectExpandedGlob(t *testing.T) {
 		t.Error("infra/b would be left out without a word")
 	}
 }
+
+func TestApplyConfig_PatternNeedsDir(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("smurf.yaml", []byte("stf: {dir: 'infra/*'}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	one, several := &cobra.Command{Use: "show"}, &cobra.Command{Use: "plan"}
+	one.Flags().String("dir", ".", "")
+	several.Flags().StringArray("dir", []string{"."}, "")
+	if applyConfig(one, nil) == nil {
+		t.Error("a command for one directory accepts a pattern")
+	}
+	if err := applyConfig(several, nil); err != nil {
+		t.Error(err)
+	}
+	if err := one.ParseFlags([]string{"--dir=infra/a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyConfig(one, nil); err != nil {
+		t.Errorf("--dir does not replace the pattern: %v", err)
+	}
+}

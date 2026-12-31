@@ -8,7 +8,7 @@ import (
 
 var (
 	initUpgrade       bool
-	initDir           string
+	initDirs          []string
 	initReconfigure   bool
 	initMigrateState  bool
 	initBackendConfig []string // Support multiple -backend-config flags
@@ -29,9 +29,9 @@ var initCmd = &cobra.Command{
 				- Download and install modules
 				- Set up workspace configuration`,
 	SilenceUsage: true,
+	Args:         rejectExpandedGlob,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		opts := configs.InitOptions{
-			Dir:           initDir,
 			Upgrade:       initUpgrade,
 			UseAI:         useAI,
 			Reconfigure:   initReconfigure,
@@ -42,11 +42,17 @@ var initCmd = &cobra.Command{
 			Get:           initGet,
 			FromModule:    initFromModule,
 		}
-		return terraform.InitWithOptions(opts)
+		return eachDir(initDirs, false, func(dir string) error {
+			opts.Dir = dir
+			return terraform.InitWithOptions(opts)
+		})
 	},
 	Example: `
  # Basic initialization
   smurf stf init
+
+  # Several directories: repeat --dir, or quote a glob
+  smurf stf init --dir='infra/*'
 
   # Initialize with backend configuration file
   smurf stf init --backend-config=backend.hcl
@@ -74,7 +80,7 @@ var initCmd = &cobra.Command{
 func init() {
 	// Basic flags
 	initCmd.Flags().BoolVar(&initUpgrade, "upgrade", false, "Upgrade installed modules and plugins")
-	initCmd.Flags().StringVar(&initDir, "dir", ".", "Directory containing Terraform files (default is current directory)")
+	initCmd.Flags().StringArrayVar(&initDirs, "dir", []string{"."}, "Directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*')")
 	initCmd.Flags().BoolVar(&useAI, "ai", false, "Enable AI help mode (requires OPENAI_API_KEY)")
 
 	// Backend configuration flags
