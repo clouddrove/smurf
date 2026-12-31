@@ -6,7 +6,9 @@ description: What is new, changed and fixed in each release of Smurf.
 
 All notable changes to Smurf are documented here. For the full commit history, see the [GitHub repository](https://github.com/clouddrove/smurf).
 
-## v1.5.0 (2026-12-30)
+## v1.5.0 (2026-12-31)
+
+Tested with a local Kubernetes cluster, a local registry, GHCR, Terraform and OpenTofu. Pushes to Amazon ECR, Azure and Google registries have unit tests, but this version has not been run against real accounts there yet. Try it in a test environment first, and [report](https://github.com/clouddrove/smurf/issues) what fails.
 
 ### Added
 
