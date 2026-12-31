@@ -102,8 +102,10 @@ type SelmConfig struct {
 	Namespace   string `yaml:"namespace"`
 	ChartName   string `yaml:"chartName"`
 	FileName    string `yaml:"fileName"`
-	Revision    int    `yaml:"revision"`
-	Atomic      bool   `yaml:"atomic"`
+	// ValuesFiles are applied after FileName, such as one with secrets.
+	ValuesFiles []string `yaml:"valuesFiles"`
+	Revision    int      `yaml:"revision"`
+	Atomic      bool     `yaml:"atomic"`
 }
 
 // types for STF in the config file

@@ -6,8 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,21 +17,33 @@ import (
 
 // deploy wrote the new image tag into selm.fileName but never passed that file
 // to Helm, so the release kept its old image.
-func TestHelmValuesFiles(t *testing.T) {
-	for name, tc := range map[string]struct {
-		chart, values string
-		want          []string
+func TestHelmValues(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("chart", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"chart/values.yaml", "prod.yaml", "secrets.yaml"} {
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		more   []string
+		main   string
+		files  []string
+		failed bool
 	}{
-		"chart defaults are read by Helm": {"./chart", "chart/values.yaml", nil},
-		"absolute chart path":             {"/srv/chart", "/srv/chart/values.yaml", nil},
-		"custom file is passed":           {"./chart", "prod.yaml", []string{"prod.yaml"}},
-		"file beside the chart is passed": {"./charts/api", "charts/values.yaml", []string{"charts/values.yaml"}},
+		{"", nil, "chart/values.yaml", nil, false}, // Helm reads it by itself
+		{"values.yaml", nil, "chart/values.yaml", nil, false},
+		{"prod.yaml", []string{"secrets.yaml"}, "prod.yaml", []string{"prod.yaml", "secrets.yaml"}, false},
+		{"", []string{"secrets.yaml"}, "chart/values.yaml", []string{"secrets.yaml"}, false},
+		{"", []string{"nope.yaml"}, "", nil, true},
 	} {
-		t.Run(name, func(t *testing.T) {
-			if got := helmValuesFiles(tc.chart, tc.values); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("helmValuesFiles(%q, %q) = %v, want %v", tc.chart, tc.values, got, tc.want)
-			}
-		})
+		main, files, err := helmValues(configs.SelmConfig{ChartName: "chart", FileName: tc.name, ValuesFiles: tc.more})
+		if main != tc.main || !slices.Equal(files, tc.files) || (err != nil) != tc.failed {
+			t.Errorf("%+v: got %q, %v, %v", tc, main, files, err)
+		}
 	}
 }
 
@@ -109,12 +121,12 @@ func TestGetValuesFilePath(t *testing.T) {
 		"prod.yaml":   filepath.Join(chart, "prod.yaml"),
 		"shared.yaml": filepath.Join(charts, "shared.yaml"),
 	} {
-		got, err := getValuesFilePath(configs.SelmConfig{FileName: fileName}, chart)
+		got, err := findValuesFile(fileName, chart)
 		if err != nil || got != want {
 			t.Errorf("fileName %q: got %q, %v, want %q", fileName, got, err, want)
 		}
 	}
-	if _, err := getValuesFilePath(configs.SelmConfig{FileName: "nope.yaml"}, chart); err == nil {
+	if _, err := findValuesFile("nope.yaml", chart); err == nil {
 		t.Error("a missing file must be an error")
 	}
 }

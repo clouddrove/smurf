@@ -29,7 +29,7 @@ func previewDeploy(ctx context.Context) (*deployReport, error) {
 			return report, err
 		}
 		report.Image = repo + ":" + tag
-		image = []string{"image.repository=" + repo, "image.tag=" + tag} // what deploy writes into the values file
+		image = imageSettings(repo, tag) // what deploy writes into the values file
 		pterm.Info.Printfln("Would build and push %s (%s)", report.Image, registries[0])
 	}
 
@@ -45,13 +45,13 @@ func previewDeploy(ctx context.Context) (*deployReport, error) {
 
 func previewRelease(ctx context.Context, cfg *configs.Config, image []string) (*helm.DiffReport, error) {
 	release, namespace := helmTarget(cfg)
-	values, err := getValuesFilePath(cfg.Selm, cfg.Selm.ChartName)
+	_, values, err := helmValues(cfg.Selm)
 	if err != nil {
 		return nil, err
 	}
 	changes, err := helm.DiffRelease(ctx, helm.DiffOptions{
 		Release: release, Chart: cfg.Selm.ChartName, Namespace: namespace,
-		ValuesFiles: helmValuesFiles(cfg.Selm.ChartName, values), SetLiteral: image,
+		ValuesFiles: values, SetLiteral: image,
 	})
 	if err != nil {
 		return nil, err

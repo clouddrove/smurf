@@ -110,6 +110,9 @@ func expandConfigEnv(config *Config) {
 	config.Selm.Namespace = expandName(config.Selm.Namespace)
 	config.Selm.ChartName = expandBracedEnv(config.Selm.ChartName)
 	config.Selm.FileName = expandBracedEnv(config.Selm.FileName)
+	for i, name := range config.Selm.ValuesFiles {
+		config.Selm.ValuesFiles[i] = expandBracedEnv(name)
+	}
 
 	config.Stf.Dir = expandBracedEnv(config.Stf.Dir)
 	for i, name := range config.Stf.VarFiles {

@@ -23,8 +23,18 @@ var selmCmd = &cobra.Command{
 		// Commands given a release and chart do not read smurf.yaml. With an
 		// environment chosen they would act on the namespace "default", without
 		// the values of that environment.
-		for flag, value := range map[string]string{"namespace": cfg.Selm.Namespace, "values": cfg.Selm.FileName} {
-			if f := c.Flags().Lookup(flag); f != nil && c != createChartCmd && !f.Changed && value != "" {
+		for flag, values := range map[string][]string{
+			"namespace": {cfg.Selm.Namespace},
+			"values":    append([]string{cfg.Selm.FileName}, cfg.Selm.ValuesFiles...),
+		} {
+			f := c.Flags().Lookup(flag)
+			if f == nil || c == createChartCmd || f.Changed {
+				continue
+			}
+			for _, value := range values {
+				if value == "" {
+					continue
+				}
 				if err := f.Value.Set(value); err != nil {
 					return cmd.Report(c, err)
 				}
