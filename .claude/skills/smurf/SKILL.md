@@ -10,7 +10,7 @@ ways, and each has its own failure modes: a binary, a GitHub Action
 (`action.yml`), and a Docker image bundling docker-cli, aws-cli, gcloud,
 terraform and trivy.
 
-**62 subcommands**: sdkr 16, selm 22, stf 17, plus 7 top-level.
+**63 subcommands**: sdkr 16, selm 22, stf 17, plus 7 top-level.
 
 ## Build and run
 
@@ -119,6 +119,7 @@ Changing one affects every existing release. `error.go` normalises Helm errors.
 | `selm uninstall` | `smurf selm uninstall [NAME]` |
 | `selm lint` | `smurf selm lint [CHART]` |
 | `selm template` | `smurf selm template [RELEASE] [CHART]` |
+| `selm test` | `smurf selm test [RELEASE]` runs the tests of a deployed release |
 | `selm list` / `status` / `history` | `smurf selm status [NAME]` |
 | `selm pull` | `smurf selm pull [CHART]` |
 | `selm repo add\|update\|debug` | `smurf selm repo add [NAME] [URL]` |

@@ -151,7 +151,7 @@ Streamline Docker image workflows:
 
 ### ⚓ Helm Command Wrapper (`selm`)
 Simplify Helm operations:
-- `create`, `install`, `diff`, `lint`, `list`, `status`, `template`, `upgrade`, `rollback`, `uninstall`, `init`, `debug`, `plugin`
+- `create`, `install`, `diff`, `lint`, `list`, `status`, `template`, `upgrade`, `rollback`, `test`, `uninstall`, `init`, `debug`, `plugin`
 - `install`, `upgrade` and `smurf deploy` have `--dry-run`, and `diff --comment` shows in the [pull request](docs/sm/docs/ci.md#comment-on-the-pull-request) what an upgrade would change
 - `provision` → runs (`lint` ➝ `install` or `upgrade`), and stops when the chart has an error
 - Values files [encrypted with SOPS](docs/sm/docs/selm.md#encrypted-values) are decrypted in memory, and `--kustomize` [patches a chart](docs/sm/docs/selm.md#kustomize-patches) that is not yours
