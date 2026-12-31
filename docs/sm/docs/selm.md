@@ -93,7 +93,13 @@ After an upgrade, Smurf waits until the pods are ready or `--timeout` runs out. 
 
 ![The upgrade fails and names the pod and the missing image](img/failed.svg){ .term }
 
+New pods have to stay ready for five seconds, because a container that crashes at once can look ready for a moment. Pods that an upgrade did not touch are not waited for, so an upgrade without changes takes about a second.
+
+An application that restarts while its database starts is given time. After three restarts, the command fails without waiting for the rest of `--timeout`.
+
 A slow application may need a longer `--timeout`. `--skip-verify` turns the check off.
+
+When two pipelines deploy the same release, the second upgrade waits for the first instead of failing. If a deploy was killed halfway, the next one says so and names the command that repairs the release.
 
 !!! warning "An upgrade without values repeats the last ones"
     If you pass no `--values` and no `--set`, Helm reuses the values of the previous release. After a failed `--set image.tag=v9`, a plain upgrade deploys `v9` again. Pass the values you want on every upgrade, or run `smurf selm diff` first to see the result.

@@ -18,7 +18,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-const readinessPollInterval = 5 * time.Second
+const readinessPollInterval = time.Second
 
 // workload is an object of a release that starts pods. Workloads come from the
 // manifest, because the label app.kubernetes.io/instance is only a convention
@@ -175,7 +175,27 @@ func (r *readyPeriod) longEnough(pods []corev1.Pod) bool {
 	if now := restartsByPod(pods); r.since.IsZero() || !maps.Equal(now, r.restarts) {
 		r.since, r.restarts = time.Now(), now
 	}
-	return len(pods) == 0 || time.Since(r.since) >= settleTime
+	return time.Since(r.since) >= settleTime || !slices.ContainsFunc(pods, startedLately)
+}
+
+// startedLately reports whether a pod still has to prove that it stays up. The
+// others ran before the deploy, which did not change them. A minute allows for
+// a clock that differs from that of the cluster.
+func startedLately(pod corev1.Pod) bool {
+	if pod.Status.Phase == corev1.PodSucceeded {
+		return false
+	}
+	lately := func(at metav1.Time) bool { return at.IsZero() || time.Since(at.Time) < time.Minute }
+	started := false
+	for _, c := range pod.Status.ContainerStatuses {
+		if c.State.Running == nil || lately(c.State.Running.StartedAt) {
+			return true
+		}
+		started = true
+	}
+	return !started || slices.ContainsFunc(pod.Status.Conditions, func(c corev1.PodCondition) bool {
+		return c.Type == corev1.PodReady && lately(c.LastTransitionTime)
+	})
 }
 
 func restartsByPod(pods []corev1.Pod) map[string]int {
