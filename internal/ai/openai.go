@@ -55,7 +55,7 @@ func modelFromEnv() string {
 func IsEnabled() bool {
 	missing, guidance := resolveProvider().credentialsMissing()
 	if missing {
-		color.Yellow("⚠️  " + guidance)
+		_, _ = color.New(color.FgYellow).Fprintln(os.Stderr, "⚠️  "+guidance)
 		return false
 	}
 	return true
@@ -303,19 +303,19 @@ func printSteps(output *strings.Builder, steps string) {
 	// this renderer never ran and every response fell through to plain text.
 	// Numbered form is still accepted since models drift toward it.
 	stepRegex := regexp.MustCompile(`(?m)^\s*(?:Step\s+)?(\d+)[.:]\s+(.+)$`)
-	matches := stepRegex.FindAllStringSubmatch(steps, -1)
-
-	if len(matches) == 0 {
+	first := stepRegex.FindStringIndex(steps)
+	if first == nil {
 		white.Fprint(output, strings.TrimSpace(steps)+"\n")
 		return
 	}
 
-	for _, match := range matches {
-		if len(match) < 3 {
-			continue
+	for _, line := range strings.Split(steps[first[0]:], "\n") {
+		if match := stepRegex.FindStringSubmatch(line); match != nil {
+			output.WriteString(cyan.Sprint(match[1]+". ") + white.Sprint(match[2]+"\n"))
+		} else if line = strings.TrimSpace(line); line != "" {
+			// What to do in this step, which the prompt asks for as bullets.
+			output.WriteString(white.Sprint("   " + line + "\n"))
 		}
-		cyan.Fprint(output, match[1]+". ")
-		white.Fprint(output, match[2]+"\n")
 	}
 }
 
@@ -369,18 +369,9 @@ func formatFallbackResponse(response string) string {
 	green := color.New(color.FgGreen, color.Bold)
 	white := color.New(color.FgWhite)
 
-	// Try to extract numbered steps
-	stepRegex := regexp.MustCompile(`(\d+)\.\s+(.+)`)
-	stepMatches := stepRegex.FindAllStringSubmatch(response, -1)
-
-	if len(stepMatches) > 0 {
+	if regexp.MustCompile(`(?m)^\s*\d+\.\s+.`).MatchString(response) {
 		green.Fprint(&output, "📋 SUGGESTED STEPS:\n")
-		for _, match := range stepMatches {
-			if len(match) >= 3 {
-				green.Fprint(&output, match[1]+". ")
-				white.Fprint(&output, match[2]+"\n")
-			}
-		}
+		printSteps(&output, response)
 	} else {
 		green.Fprint(&output, "🤖 AI ANALYSIS:\n")
 		white.Fprint(&output, response)
@@ -431,6 +422,8 @@ func alreadyExplained(errText string) bool {
 	return false
 }
 
+// AIExplainError prints an explanation of a failure to stderr, because stdout
+// can hold a document that another program reads.
 func AIExplainError(useAI bool, errTest string) {
 	if !useAI {
 		return
@@ -439,16 +432,16 @@ func AIExplainError(useAI bool, errTest string) {
 		if alreadyExplained(errTest) {
 			return
 		}
-		fmt.Println("\n🤖 Smurf AI Analysis...")
+		fmt.Fprintln(os.Stderr, "\n🤖 Smurf AI Analysis...")
 		answer, err := ExplainError(errTest)
 		if err != nil {
-			pterm.Error.Printf("AI analysis failed: %v\n", err)
+			pterm.Error.WithWriter(os.Stderr).Printf("AI analysis failed: %v\n", err)
 			return
 		}
-		fmt.Println(answer)
+		fmt.Fprintln(os.Stderr, answer)
 
 		// The whole point of the analysis is telling someone what went wrong,
-		// and in Actions stdout is the log wall the job summary exists to
+		// and in Actions the output is the log wall the job summary exists to
 		// avoid. Publishing it there puts the root cause at the top of the run
 		// beside the pod table, rather than hundreds of lines down.
 		publishAnalysisToCI(answer)

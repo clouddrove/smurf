@@ -84,10 +84,13 @@ Every `smurf sdkr push`, `provision-*` and `smurf deploy` hands over two values:
 | `digest` | `sha256:...` |
 | `image` | `repository@sha256:...`, which always means the image you just pushed |
 
-On GitHub Actions they are step outputs and need no setup:
+On GitHub Actions they are step outputs and need no setup. Pushing to GHCR needs `packages: write` under the job's `permissions`:
 
 ```yaml
 - id: push
+  env:
+    GITHUB_USERNAME: ${{ github.actor }}
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   run: smurf sdkr provision-ghcr ghcr.io/acme/api:v1 --yes
 - run: echo "Pushed ${{ steps.push.outputs.image }}"
 ```

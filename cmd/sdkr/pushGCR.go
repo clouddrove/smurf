@@ -2,7 +2,6 @@ package sdkr
 
 import (
 	"errors"
-	"os"
 	"slices"
 
 	"github.com/clouddrove/smurf/configs"
@@ -30,7 +29,6 @@ Supports:
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var imageRef string
-		var envVars map[string]string
 
 		if len(args) == 1 {
 			imageRef = args[0]
@@ -48,16 +46,9 @@ Supports:
 			if configs.ProjectID == "" {
 				configs.ProjectID = data.Sdkr.ProvisionGcrProjectID
 			}
-			if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") == "" && data.Sdkr.GoogleApplicationCredentials != "" {
-				envVars = map[string]string{
-					"GOOGLE_APPLICATION_CREDENTIALS": data.Sdkr.GoogleApplicationCredentials,
-				}
-			}
-			if envVars != nil {
-				if err := configs.ExportEnvironmentVariables(envVars); err != nil {
-					return err
-				}
-			}
+		}
+		if err := googleCredentialsFromConfig(); err != nil {
+			return err
 		}
 
 		image, err := NewImageRegistry(configs.ProjectID, false, false).ParseImageReference(imageRef)

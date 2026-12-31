@@ -120,3 +120,68 @@ func TestProvisionGcpFromConfig(t *testing.T) {
 		t.Errorf("got %q, want %q", *calls, want)
 	}
 }
+
+// smurf.yaml was ignored as soon as the image was an argument, or one of the two
+// Docker Hub variables was set.
+func TestCredentialsFromConfigWithImageArgument(t *testing.T) {
+	t.Chdir(t.TempDir())
+	config := `sdkr:
+  docker_username: bob
+  docker_password: from-file
+  google_application_credentials: /key.json
+  provisionAcrSubscriptionID: sub
+  provisionAcrResourceGroup: group
+  provisionAcrRegistryName: registry
+`
+	if err := os.WriteFile(configs.FileName, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOCKER_HOST", "tcp://127.0.0.1:1") // the build fails, after the credentials are checked
+	t.Setenv("PATH", t.TempDir())
+	run := func(args ...string) string {
+		cmd.RootCmd.SetArgs(append([]string{"sdkr"}, args...))
+		err := cmd.RootCmd.Execute()
+		if err == nil {
+			t.Fatalf("%v: want an error", args)
+		}
+		return err.Error()
+	}
+
+	for _, args := range [][]string{{"provision-hub", "o/app:v1"}, {"push", "hub", "o/app:v1"}} {
+		t.Setenv("DOCKER_USERNAME", "")
+		t.Setenv("DOCKER_PASSWORD", "from-env")
+		if got := run(args...); strings.Contains(got, "credentials") {
+			t.Errorf("%v: %s", args, got)
+		}
+		if os.Getenv("DOCKER_USERNAME") != "bob" || os.Getenv("DOCKER_PASSWORD") != "from-env" {
+			t.Errorf("%v: the environment must win and the file must fill the rest", args)
+		}
+	}
+	// The images are refused after the file is read, so no cloud is contacted.
+	for _, args := range [][]string{{"provision-acr", "app:v1"}, {"push", "az", ":v1"}} {
+		configs.SubscriptionID, configs.ResourceGroup, configs.RegistryName = "", "", "flag"
+		t.Cleanup(func() { configs.SubscriptionID, configs.ResourceGroup, configs.RegistryName = "", "", "" })
+		_ = run(args...)
+		if configs.SubscriptionID != "sub" || configs.ResourceGroup != "group" || configs.RegistryName != "flag" {
+			t.Errorf("%v: got %q %q %q", args, configs.SubscriptionID, configs.ResourceGroup, configs.RegistryName)
+		}
+	}
+	for _, args := range [][]string{{"provision-gcp", "ghcr.io/o/app:v1"}, {"push", "gcp", "ghcr.io/o/app:v1"}} {
+		t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+		_ = run(args...)
+		if got := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"); got != "/key.json" {
+			t.Errorf("%v: got %q", args, got)
+		}
+	}
+}
+
+// With only GITHUB_TOKEN, as in GitHub Actions, the error was about smurf.yaml.
+func TestProvisionGHCR_NamesMissingCredentials(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GITHUB_USERNAME", "")
+	t.Setenv("GITHUB_TOKEN", "x")
+	cmd.RootCmd.SetArgs([]string{"sdkr", "provision-ghcr", "ghcr.io/o/app:v1"})
+	if err := cmd.RootCmd.Execute(); err == nil || !strings.Contains(err.Error(), "missing required GHCR credentials") {
+		t.Errorf("got %v", err)
+	}
+}

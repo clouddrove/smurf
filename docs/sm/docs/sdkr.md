@@ -134,6 +134,8 @@ smurf sdkr tag <SOURCE> <TARGET>
 smurf sdkr tag my-app:v1.0.0 ghcr.io/myorg/my-app:v1.0.0
 ```
 
+Without arguments the source is `imageName` and the target is `targetImageTag` from `smurf.yaml`. A target such as `v1.0.0` tags the source image with `v1.0.0`; a target with a `/` or `:` is a full image reference.
+
 ## remove
 
 Delete a local Docker image.

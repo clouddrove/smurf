@@ -28,7 +28,6 @@ Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker H
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var imageRef string
-		var envVars map[string]string
 
 		if len(args) == 1 {
 			imageRef = args[0]
@@ -48,18 +47,8 @@ Export DOCKER_USERNAME and DOCKER_PASSWORD as environment variables for Docker H
 			return err
 		}
 
-		if os.Getenv("DOCKER_USERNAME") == "" && os.Getenv("DOCKER_PASSWORD") == "" {
-			data, err := configs.LoadConfig(configs.FileName)
-			if err != nil {
-				return err
-			}
-
-			envVars = map[string]string{
-				"DOCKER_USERNAME": data.Sdkr.DockerUsername,
-				"DOCKER_PASSWORD": data.Sdkr.DockerPassword,
-			}
-			if err := configs.ExportEnvironmentVariables(envVars); err != nil {
-				pterm.Error.Println("Error exporting Docker Hub credentials:", err)
+		if os.Getenv("DOCKER_USERNAME") == "" || os.Getenv("DOCKER_PASSWORD") == "" {
+			if err := hubCredentialsFromConfig(); err != nil {
 				return err
 			}
 		}

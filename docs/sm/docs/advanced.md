@@ -25,7 +25,7 @@ smurf stf validate --ai
 smurf stf show --ai
 ```
 
-When a command fails, Smurf can provide AI-generated context about the error. This is optional and requires a valid OpenAI API key.
+When a command fails, Smurf can provide AI-generated context about the error. The explanation goes to stderr, so output such as `-o json` stays readable for other programs. This is optional and requires a valid OpenAI API key.
 
 ## Credential management
 

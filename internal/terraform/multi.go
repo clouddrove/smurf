@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -205,16 +206,22 @@ func planDir(ctx context.Context, opts PlanOptions, withText bool) DirReport {
 	return r
 }
 
-// withoutValues cuts every diagnostic where Terraform starts to list the values
-// behind a failed expression, because the explanation below repeats them:
+// sourceLine matches a line that Terraform quotes from a file, "   6: value = var.v".
+var sourceLine = regexp.MustCompile(`(?m)^ *\d+: .*\n?`)
+
+// withoutValues drops the source lines Terraform quotes, because any file can be
+// named as a variable file or module, even one that holds credentials. It also
+// cuts every diagnostic where Terraform starts to list the values behind a
+// failed expression, because the explanation below repeats them:
 //
 //	  on main.tf line 6, in output "n":
+//	   6:   value = tonumber(var.v)
 //	    ├────────────────
 //	    │ var.v is "hunter2"
 //
 //	cannot convert "hunter2" to number
 func withoutValues(text string) string {
-	diagnostics := strings.Split(text, "\nError: ")
+	diagnostics := strings.Split(sourceLine.ReplaceAllString(text, ""), "\nError: ")
 	for i, d := range diagnostics {
 		if before, _, found := strings.Cut(d, "├"); found {
 			diagnostics[i] = strings.TrimSpace(before) + "\n(values left out, see the log)\n"

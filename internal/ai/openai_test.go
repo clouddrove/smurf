@@ -1,8 +1,9 @@
 package ai
 
 import (
-	"bytes"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -11,20 +12,21 @@ import (
 	"github.com/sashabaranov/go-openai"
 )
 
-// captureStdout runs fn with os.Stdout redirected to a pipe and returns what fn wrote.
-func captureStdout(t *testing.T, fn func()) string {
+// capture runs fn with stream, &os.Stdout or &os.Stderr, redirected to a pipe
+// and returns what fn wrote.
+func capture(t *testing.T, stream **os.File, fn func()) string {
 	t.Helper()
-	orig := os.Stdout
+	orig := *stream
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("pipe: %v", err)
 	}
-	os.Stdout = w
+	*stream = w
 	fn()
 	if err := w.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	os.Stdout = orig
+	*stream = orig
 	out, err := io.ReadAll(r)
 	if err != nil {
 		t.Fatalf("read: %v", err)
@@ -79,19 +81,13 @@ func TestIsEnabled(t *testing.T) {
 		disableColor(t)
 		t.Setenv("OPENAI_API_KEY", "")
 
-		// The color package writes to color.Output (captured at init), not the
-		// live os.Stdout, so redirect it to observe the warning.
-		var buf bytes.Buffer
-		prev := color.Output
-		color.Output = &buf
-		t.Cleanup(func() { color.Output = prev })
-
-		enabled := IsEnabled()
-		if enabled {
-			t.Error("IsEnabled() = true, want false when OPENAI_API_KEY is empty")
-		}
-		if !strings.Contains(buf.String(), "OPENAI_API_KEY") {
-			t.Errorf("warning output = %q, want it to mention OPENAI_API_KEY", buf.String())
+		out := capture(t, &os.Stderr, func() {
+			if IsEnabled() {
+				t.Error("IsEnabled() = true, want false when OPENAI_API_KEY is empty")
+			}
+		})
+		if !strings.Contains(out, "OPENAI_API_KEY") {
+			t.Errorf("warning output = %q, want it to mention OPENAI_API_KEY", out)
 		}
 	})
 }
@@ -149,7 +145,7 @@ func TestExplainError_NoAPIKey(t *testing.T) {
 
 func TestAIExplainError(t *testing.T) {
 	t.Run("no-op when useAI is false", func(t *testing.T) {
-		out := captureStdout(t, func() { AIExplainError(false, "boom") })
+		out := capture(t, &os.Stderr, func() { AIExplainError(false, "boom") })
 		if strings.Contains(out, "Smurf AI Analysis") {
 			t.Errorf("output = %q, want no analysis when useAI is false", out)
 		}
@@ -159,14 +155,32 @@ func TestAIExplainError(t *testing.T) {
 		disableColor(t)
 		t.Setenv("OPENAI_API_KEY", "")
 
-		var buf bytes.Buffer
-		prev := color.Output
-		color.Output = &buf
-		t.Cleanup(func() { color.Output = prev })
-
-		out := captureStdout(t, func() { AIExplainError(true, "boom") })
+		out := capture(t, &os.Stderr, func() { AIExplainError(true, "boom") })
 		if strings.Contains(out, "Smurf AI Analysis") {
 			t.Errorf("output = %q, want no analysis header when no API key is present", out)
 		}
 	})
+}
+
+// "stf output -o json --ai" printed the explanation after the document, so jq
+// failed on it.
+func TestAIExplainError_KeepsStdoutFree(t *testing.T) {
+	disableColor(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ROOT CAUSE: bad tag"}}]}`))
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("OPENAI_BASE_URL", server.URL)
+	t.Setenv(envNoCache, "1")
+	resetExplainedForTest()
+	t.Cleanup(resetExplainedForTest)
+
+	var stderr string
+	stdout := capture(t, &os.Stdout, func() {
+		stderr = capture(t, &os.Stderr, func() { AIExplainError(true, "stdout must stay free") })
+	})
+	if stdout != "" || !strings.Contains(stderr, "bad tag") {
+		t.Errorf("stdout = %q, stderr = %q", stdout, stderr)
+	}
 }

@@ -13,7 +13,6 @@ var importVarFile []string
 var importRefresh bool
 var importState string
 var importConfig string
-var importAllowMissing bool
 
 // importCmd defines a subcommand that imports existing infrastructure into Terraform state
 var importCmd = &cobra.Command{
@@ -26,7 +25,7 @@ var importCmd = &cobra.Command{
 		importID = args[1]
 		// Note: target flag is intentionally omitted as it's not supported by import
 		return terraform.Import(importAddr, importID, importDir, importVarNameValue, importVarFile,
-			[]string{}, importRefresh, importState, importConfig, importAllowMissing, useAI)
+			[]string{}, importRefresh, importState, importConfig, useAI)
 	},
 	Example: `
     # Import a basic resource
@@ -47,8 +46,8 @@ var importCmd = &cobra.Command{
     # Import with custom state file
     smurf stf import --state=prod.tfstate aws_instance.web i-1234567890abcdef0
 
-    # Import with config file
-    smurf stf import --config=alternate.tf aws_instance.web i-1234567890abcdef0
+    # Import with the configuration in another directory
+    smurf stf import --config=./alternate aws_instance.web i-1234567890abcdef0
 
     # Import multiple resources
     smurf stf import aws_instance.web i-1234567890abcdef0
@@ -57,12 +56,9 @@ var importCmd = &cobra.Command{
     # Import without refresh (handled automatically by Terraform)
     smurf stf import --refresh=false aws_instance.web i-1234567890abcdef0
 
-    # Allow missing resource during import
-    smurf stf import --allow-missing aws_instance.web i-1234567890abcdef0
-
     # Complex example with multiple flags
     smurf stf import --dir=environments/prod --state=prod.tfstate --var-file=prod.tfvars \
-      --allow-missing aws_instance.web i-1234567890abcdef0
+      aws_instance.web i-1234567890abcdef0
     `,
 }
 
@@ -72,8 +68,7 @@ func init() {
 	importCmd.Flags().StringArrayVar(&importVarFile, "var-file", []string{}, "Specify a file containing variables")
 	importCmd.Flags().BoolVar(&importRefresh, "refresh", true, "Update state prior to import (handled automatically by Terraform)")
 	importCmd.Flags().StringVar(&importState, "state", "", "Path to read and save the Terraform state")
-	importCmd.Flags().StringVar(&importConfig, "config", "", "Path to a Terraform configuration file to use for import")
-	importCmd.Flags().BoolVar(&importAllowMissing, "allow-missing", false, "Allow import even if the configuration block is missing")
+	importCmd.Flags().StringVar(&importConfig, "config", "", "Path to a directory of Terraform configuration files to use for import")
 	importCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	stfCmd.AddCommand(importCmd)

@@ -98,13 +98,16 @@ func runProvisionGHCR(cmd *cobra.Command, args []string) error {
 	// environment variables always win.
 	if os.Getenv("GITHUB_USERNAME") == "" || os.Getenv("GITHUB_TOKEN") == "" {
 		if cfg == nil {
-			loaded, err := configs.LoadConfig(configs.FileName)
+			loaded, err := configs.LoadOptionalConfig(configs.FileName)
 			if err != nil {
 				return err
 			}
 			cfg = loaded
 		}
-		if err := exportGHCRCreds(cfg.Sdkr.GithubUsername, cfg.Sdkr.GithubToken); err != nil {
+		if err := configs.ExportMissing(map[string]string{
+			"GITHUB_USERNAME": cfg.Sdkr.GithubUsername,
+			"GITHUB_TOKEN":    cfg.Sdkr.GithubToken,
+		}); err != nil {
 			return err
 		}
 	}
@@ -177,23 +180,6 @@ func validateGHCRImage(image string) error {
 		return errors.New("invalid GHCR image reference: missing owner")
 	}
 	return nil
-}
-
-// exportGHCRCreds exports the config-provided GHCR credentials into the
-// environment for any variable that is not already set, so environment
-// variables always take precedence over smurf.yaml values.
-func exportGHCRCreds(configUsername, configToken string) error {
-	envVars := map[string]string{}
-	if os.Getenv("GITHUB_USERNAME") == "" && configUsername != "" {
-		envVars["GITHUB_USERNAME"] = configUsername
-	}
-	if os.Getenv("GITHUB_TOKEN") == "" && configToken != "" {
-		envVars["GITHUB_TOKEN"] = configToken
-	}
-	if len(envVars) == 0 {
-		return nil
-	}
-	return configs.ExportEnvironmentVariables(envVars)
 }
 
 func prepareBuildOptions() (docker.BuildOptions, error) {

@@ -168,6 +168,9 @@ func (ir *ImageRegistry) generateArtifactRegistryURL(imageRef *ImageReference) s
 
 // loadConfiguration loads configuration from file or environment
 func loadConfiguration(args []string) (string, error) {
+	if err := googleCredentialsFromConfig(); err != nil {
+		return "", err
+	}
 	if len(args) == 1 {
 		return args[0], nil
 	}
@@ -175,18 +178,6 @@ func loadConfiguration(args []string) (string, error) {
 	data, err := configs.LoadConfig(configs.FileName)
 	if err != nil {
 		return "", err
-	}
-
-	// Set environment variables if needed
-	envVars := make(map[string]string)
-	if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") == "" && data.Sdkr.GoogleApplicationCredentials != "" {
-		envVars["GOOGLE_APPLICATION_CREDENTIALS"] = data.Sdkr.GoogleApplicationCredentials
-	}
-
-	if len(envVars) > 0 {
-		if err := configs.ExportEnvironmentVariables(envVars); err != nil {
-			return "", err
-		}
 	}
 
 	if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") == "" {

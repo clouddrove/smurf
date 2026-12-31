@@ -336,7 +336,10 @@ Generate a visual dependency graph of resources.
 
 ```bash
 smurf stf graph [flags]
+smurf stf graph | dot -Tpng -o graph.png
 ```
+
+Only the graph, in DOT format, goes to stdout. Log lines go to stderr.
 
 ## AI-assisted mode
 

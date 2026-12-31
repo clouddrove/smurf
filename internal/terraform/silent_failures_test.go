@@ -2,6 +2,9 @@ package terraform
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,6 +67,8 @@ echo "$@" >> "$FAKE_TERRAFORM_LOG"
 case "$1" in
 version) echo '{"terraform_version": "1.9.0"}' ;;
 show) echo '{"format_version": "1.0", "terraform_version": "1.9.0", "values": {"root_module": {}}}' ;;
+graph) echo 'digraph {}' ;;
+validate) echo '{"format_version": "1.0", "valid": false, "error_count": 2, "diagnostics": [{"severity": "error", "summary": "bad mode", "detail": ""}, {"severity": "error", "summary": "other", "detail": "use four digits"}]}' ;;
 state) echo "{\"workspace\": \"$TF_WORKSPACE\"}" ;;
 esac
 `
@@ -250,22 +255,61 @@ func TestRefresh_EmptyState(t *testing.T) {
 	}
 }
 
-func TestStatePull_PrintsOnlyTheState(t *testing.T) {
-	fakeTerraform(t)
-	file := filepath.Join(t.TempDir(), "state.json")
-	stdout := os.Stdout
+// stdoutOf returns what run writes to stdout, logs included.
+func stdoutOf(t *testing.T, run func() error) (string, error) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "stdout")
+	stdout, oldLog := os.Stdout, logOutput
 	out, err := os.Create(file) // #nosec G304 -- path made above
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldLog := logOutput
 	os.Stdout, logOutput = out, out
 	defer func() { os.Stdout, logOutput = stdout, oldLog }()
-	if err := StatePull(t.TempDir(), false); err != nil {
+	runErr := run()
+	_ = out.Close()
+	content, err := os.ReadFile(file) // #nosec G304 -- path made above
+	if err != nil {
 		t.Fatal(err)
 	}
-	_ = out.Close()
-	if content, _ := os.ReadFile(file); !json.Valid(content) { // #nosec G304 -- path made above
-		t.Errorf("not JSON: %s", content)
+	return string(content), runErr
+}
+
+func TestStatePull_PrintsOnlyTheState(t *testing.T) {
+	fakeTerraform(t)
+	out, err := stdoutOf(t, func() error { return StatePull(t.TempDir(), false) })
+	if err != nil || !json.Valid([]byte(out)) {
+		t.Errorf("not JSON: %s, %v", out, err)
+	}
+}
+
+// "stf graph | dot" failed on the log lines around the graph.
+func TestGraph_PrintsOnlyTheGraph(t *testing.T) {
+	fakeTerraform(t)
+	out, err := stdoutOf(t, func() error { return Graph(t.TempDir(), false) })
+	if err != nil || strings.TrimSpace(out) != "digraph {}" {
+		t.Errorf("got %q, %v", out, err)
+	}
+}
+
+// Many provider errors have only a summary, which was dropped, so the user saw
+// "Error: " and the AI saw only the number of errors.
+func TestValidate_ShowsTheSummary(t *testing.T) {
+	fakeTerraform(t)
+	var prompt string
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		prompt = string(body)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("OPENAI_BASE_URL", server.URL)
+	t.Setenv("SMURF_AI_NO_CACHE", "1")
+
+	out, err := stdoutOf(t, func() error { return Validate(t.TempDir(), true) })
+	if err == nil || !strings.Contains(out, "bad mode") || !strings.Contains(out, "use four digits") {
+		t.Errorf("got %q, %v", out, err)
+	}
+	if !strings.Contains(prompt, "bad mode") {
+		t.Errorf("the AI was not told the cause: %s", prompt)
 	}
 }

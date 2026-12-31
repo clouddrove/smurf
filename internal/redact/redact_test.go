@@ -225,3 +225,44 @@ func TestSecrets_KeepsOrdinaryErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestSecrets_OtherProviders(t *testing.T) {
+	body := strings.Repeat("aB3", 12) // assembled, so that secret scanners stay quiet
+	for name, secret := range map[string]string{
+		"gitlab": "glpat-" + body, "npm": "npm_" + body, "docker hub": "dckr_pat_" + body,
+		"slack": "xoxb-" + body, "vault": "hvs." + body, "openai": "sk-" + body,
+		"openai project": "sk-proj-" + body, "anthropic": "sk-ant-api03-" + body, "jwt": syntheticJWT(),
+	} {
+		t.Run(name, func(t *testing.T) { assertRedacted(t, "login with "+secret+" failed", secret) })
+	}
+	for name, input := range map[string]string{
+		"basic header":  "Authorization: Basic hunter2==",
+		"flag":          "exit status 1: docker login --password hunter2 ghcr.io",
+		"quoted flag":   `run --db-password "my hunter2" now`,
+		"client secret": "client_secret: hunter2",
+		"single quotes": "password='my hunter2'",
+		"yaml quotes":   "password: 'my hunter2'",
+	} {
+		t.Run(name, func(t *testing.T) { assertRedacted(t, input, "hunter2") })
+	}
+}
+
+func TestSecrets_KeepsNamesAndDigests(t *testing.T) {
+	for _, input := range []string{
+		"image ghcr.io/acme/api@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 not found",
+		"commit 46a05661f0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5 failed",
+		"flag --password is required",
+		"unknown flag: --token\nUsage: 3 commands",
+		"flag needs an argument: --token",
+		"use --password-stdin instead of --password here",
+		"server requires basic authentication",
+		"unexpected token: '}'",
+		"db-secret: not found",
+		"pod task-runner-7d9f8b6c5d-x2x4z in namespace sk-prod is not ready",
+		"npm_config_cache is not writable",
+	} {
+		if got := Secrets(input); got != input {
+			t.Errorf("Secrets(%q) = %q, want it unchanged", input, got)
+		}
+	}
+}

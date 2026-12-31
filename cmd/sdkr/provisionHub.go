@@ -45,17 +45,8 @@ var provisionHubCmd = &cobra.Command{
 			return err
 		}
 
-		if os.Getenv("DOCKER_USERNAME") == "" && os.Getenv("DOCKER_PASSWORD") == "" {
-			data, err := configs.LoadConfig(configs.FileName)
-			if err != nil {
-				return err
-			}
-
-			envVars := map[string]string{
-				"DOCKER_USERNAME": data.Sdkr.DockerUsername,
-				"DOCKER_PASSWORD": data.Sdkr.DockerPassword,
-			}
-			if err := configs.ExportEnvironmentVariables(envVars); err != nil {
+		if os.Getenv("DOCKER_USERNAME") == "" || os.Getenv("DOCKER_PASSWORD") == "" {
+			if err := hubCredentialsFromConfig(); err != nil {
 				return err
 			}
 		}

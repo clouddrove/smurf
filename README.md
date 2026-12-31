@@ -183,7 +183,9 @@ $ smurf selm upgrade api ./chart --namespace prod --ai
 
 📋 STEPS TO RESOLVE
 1. Verify the image tag was published
+   - List the tags of ghcr.io/acme/api
 2. Correct the image reference in your values
+   - Set image.tag to a tag that exists
 3. Re-run the upgrade
 ```
 

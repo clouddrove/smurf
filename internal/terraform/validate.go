@@ -37,10 +37,14 @@ func (cv *CustomValidator) formatValidationError(err ValidationError) string {
 	var sb strings.Builder
 
 	sb.WriteString("\n╷\n")
-	sb.WriteString(fmt.Sprintf("│ %s%s\n", RedText("Error: "), err.Description))
+	fmt.Fprintf(&sb, "│ %s%s\n", RedText("Error: "), err.ErrorType)
 	sb.WriteString("│\n")
 	sb.WriteString(fmt.Sprintf("│   on %s line %d:\n", GreyText(err.Location), err.LineNumber))
 	sb.WriteString(fmt.Sprintf("│   %d:   %s\n", err.LineNumber, err.LineContent))
+	if err.Description != "" {
+		sb.WriteString("│\n")
+		fmt.Fprintf(&sb, "│ %s\n", strings.ReplaceAll(err.Description, "\n", "\n│ "))
+	}
 	if err.HelpText != "" {
 		sb.WriteString("│\n")
 		sb.WriteString(fmt.Sprintf("│   %s\n", GreyText(err.HelpText)))
@@ -51,7 +55,7 @@ func (cv *CustomValidator) formatValidationError(err ValidationError) string {
 }
 
 // ValidateWithDetails performs `terraform validate` and logs structured output.
-func (cv *CustomValidator) ValidateWithDetails(ctx context.Context) error {
+func (cv *CustomValidator) ValidateWithDetails(ctx context.Context, useAI bool) error {
 	if cv.tf == nil {
 		return errors.New("terraform instance is nil")
 	}
@@ -71,6 +75,7 @@ func (cv *CustomValidator) ValidateWithDetails(ctx context.Context) error {
 
 	Warn("Configuration is invalid (%d errors)", valid.ErrorCount)
 
+	var details strings.Builder
 	for _, diag := range valid.Diagnostics {
 		if string(diag.Severity) == "error" {
 			location := ""
@@ -93,11 +98,15 @@ func (cv *CustomValidator) ValidateWithDetails(ctx context.Context) error {
 			}
 
 			fmt.Print(cv.formatValidationError(validationErr))
+			fmt.Fprintf(&details, "%s (%s line %d)\n%s\n\n", diag.Summary, location, lineNumber, diag.Detail)
 		}
 	}
 
 	Error("Validation failed with %d errors", valid.ErrorCount)
-	return fmt.Errorf("validation failed with %d errors", valid.ErrorCount)
+	err = fmt.Errorf("validation failed with %d errors", valid.ErrorCount)
+	// The returned error only has the count, which explains nothing.
+	ai.AIExplainError(useAI, details.String()+err.Error())
+	return err
 }
 
 // GetValidateTerraform initializes Terraform executor for validation.
@@ -143,5 +152,5 @@ func Validate(dir string, useAI bool) error {
 	}
 
 	validator := NewCustomValidator(tf)
-	return validator.ValidateWithDetails(context.Background())
+	return validator.ValidateWithDetails(context.Background(), useAI)
 }

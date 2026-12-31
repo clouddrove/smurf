@@ -33,16 +33,9 @@ var pushAcrCmd = &cobra.Command{
 				return errors.New(pterm.Error.Sprintfln("image name (with optional tag) must be provided either as an argument or in the config"))
 			}
 			imageRef = data.Sdkr.ImageName
-
-			if configs.SubscriptionID == "" {
-				configs.SubscriptionID = data.Sdkr.ProvisionAcrSubscriptionID
-			}
-			if configs.ResourceGroup == "" {
-				configs.ResourceGroup = data.Sdkr.ProvisionAcrResourceGroup
-			}
-			if configs.RegistryName == "" {
-				configs.RegistryName = data.Sdkr.ProvisionAcrRegistryName
-			}
+		}
+		if err := acrRegistryFromConfig(); err != nil {
+			return err
 		}
 
 		_, repository, tag, parseErr := configs.NormalizeAcrLocalImage(imageRef)

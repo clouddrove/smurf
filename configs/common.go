@@ -216,3 +216,15 @@ func ParseGhcrImageRef(imageRef string) (namespace, repository, tag string, err 
 	// If it's just a local image name, return empty to use flags/config
 	return "", "", "", fmt.Errorf("not a GHCR image reference")
 }
+
+// TagTarget returns the image that sdkr.targetImageTag asks for. A bare tag such
+// as "v1.0.0" is applied to the repository of source; anything with a "/" or ":"
+// is an image reference of its own.
+func TagTarget(source, target string) string {
+	if target == "" || strings.ContainsAny(target, "/:") {
+		return target
+	}
+	name, _, _ := strings.Cut(source, "@")
+	repository, _, _ := ParseImage(name) // never fails
+	return repository + ":" + target
+}

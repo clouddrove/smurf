@@ -23,6 +23,10 @@ All notable changes to Smurf are documented here. For the full commit history, s
 - `selm install`, `upgrade` and `template` fail when a dependency from `Chart.yaml` is missing in `charts/`, as Helm does. Run `helm dependency build` first
 - `selm template` prints hooks too, as Helm does
 - `selm repo update` with an unknown name, and `stf state-push` without a confirmation, are errors
+- `--ai` prints to stderr, and so do the messages of `stf graph`, so stdout holds only the result
+- When a variable in `sdkr.imageName` or `selm.namespace` is not set, the command that uses it fails. It used `latest` or `default` before
+- `sdkr.targetImageTag: v1.0.0` tags the source repository. It was taken for an image name before
+- Removed `stf import --allow-missing`, which Terraform no longer supports and which always failed
 - `selm uninstall` fails when the release does not exist or its objects do not go away. Add `--ignore-not-found` where a missing release is fine
 - Images are built with BuildKit when buildx is installed. Use `--buildkit=false` for the classic builder
 - `stf plan` and `stf drift` reject extra arguments together with `--dir`
@@ -37,28 +41,34 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 - **Important:** `selm upgrade` could not change a field of a release made with the `helm` 4 command, because of a conflict with its owner
 - **Important:** `selm provision` ignored the values file of the chosen environment. It has a `--values` option now
+- **Important:** errors in JSON output and MCP results no longer quote lines from your files, which could hold credentials
+- **Important:** with `KUBECONTEXT` or `HELM_KUBECONTEXT` set, some steps of `selm` used the current context of the kubeconfig instead. `selm uninstall` could delete objects in the wrong cluster
+- **Important:** `selm uninstall` deleted every Deployment and Service with the label of the release, also those of other tools and those marked `helm.sh/resource-policy: keep`. Only the objects of the release are removed now
+- **Important:** `selm rollback` and `selm uninstall` looked for objects without a namespace in `default` instead of the namespace of the release
+- **Important:** `selm install`, `selm upgrade` and `selm diff` with an `oci://` chart could load a different chart from Helm's cache. Only the requested chart is loaded now, and a failed pull is an error
+- **Important:** `deploy` with ECR could push an older local image instead of the one it had just built
+- **Important:** ECR pushes went to the account of the AWS credentials, even when the image name had another one. They stop now
+- **Important:** `stf init --migrate-state` and `--force-copy` did not migrate the state
+- **Important:** `stf show` printed sensitive values. They are hidden now, except with `--json`
 - `selm upgrade` waits until a StatefulSet or DaemonSet runs the new version, and no longer fails because of pods from before the upgrade
 - A pod that crashes once or twice while it starts, or waits for a Secret, no longer fails an install at once
 - Passwords in the messages of pods are hidden in JSON output and from AI tools
 - `chartName: charts/app` works on the first deploy, without `./` in front
 - `selm repo add` stores a changed login, `selm pull` honors `--devel` and `--prov`, and `selm create` accepts a path
 - `selm plugin install --verify=false` installs plugins from Git repositories with Helm 4
-- **Important:** with `KUBECONTEXT` or `HELM_KUBECONTEXT` set, some steps of `selm` used the current context of the kubeconfig instead. `selm uninstall` could delete objects in the wrong cluster
-- **Important:** `selm uninstall` deleted every Deployment and Service with the label of the release, also those of other tools and those marked `helm.sh/resource-policy: keep`. Only the objects of the release are removed now
-- **Important:** `selm rollback` and `selm uninstall` looked for objects without a namespace in `default` instead of the namespace of the release
+- The GitHub Action works on Windows and in containers without sudo, and leaves the files of your checkout alone
+- `sdkr push` and `provision-*` use credentials from `smurf.yaml` when the image is an argument
+- `sdkr scan` shows why trivy failed in every output format, and `stf validate` shows errors that have only a summary
+- `--ai` shows the details of each step, and explains `stf validate` failures
+- More formats of credentials are hidden, such as GitLab, npm, Slack and Vault tokens
 - `selm` commands read the namespace from `smurf.yaml` when you leave out the release and chart, and an explicit `-n default` is respected
 - `selm install` and `selm upgrade` find the pods of charts without the label `app.kubernetes.io/instance`, wait for finished Jobs correctly, and fail when a quota blocks the new pods
 - `selm plugin install` fails when a plugin could not be installed, and `selm list -o json` prints `[]` when there are no releases
-- **Important:** `selm install`, `selm upgrade` and `selm diff` with an `oci://` chart could load a different chart from Helm's cache. Only the requested chart is loaded now, and a failed pull is an error
 - `oci://` charts no longer need the `helm` program
 - A failed image build reports the reason instead of the exit status
 - With BuildKit, the build timeout, labels and a Dockerfile inside `--context` work
 - A failed plan no longer repeats variable values in its JSON error
 - `stf output` prints lists and maps correctly
-- **Important:** `deploy` with ECR could push an older local image instead of the one it had just built
-- **Important:** ECR pushes went to the account of the AWS credentials, even when the image name had another one. They stop now
-- **Important:** `stf init --migrate-state` and `--force-copy` did not migrate the state
-- **Important:** `stf show` printed sensitive values. They are hidden now, except with `--json`
 - The Docker image printed all arguments, including secrets, and split values that contain spaces
 - `deploy` changes only the top-level `image` in the values file, and prefers the `values.yaml` inside the chart
 - `deploy --timeout` covers ECR and Google registries, and `deploy` warns when several registries are enabled

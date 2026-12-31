@@ -18,6 +18,7 @@ var graphCmd = &cobra.Command{
 	Example: `
 	smurf stf graph --dir <terraform-directory>
 	smurf stf graph
+	smurf stf graph | dot -Tpng -o graph.png
 	`,
 }
 
