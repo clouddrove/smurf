@@ -74,6 +74,19 @@ smurf init
 smurf deploy
 ```
 
+## Several services in one repository
+
+Give every service a directory with its own `smurf.yaml`, and deploy only those that changed:
+
+```bash
+cd services/api
+smurf deploy --changed-since "$LAST_DEPLOYED_COMMIT"
+```
+
+Nothing is built, pushed or deployed if the current directory, the chart, the charts it takes from `file://` paths and the values file are the same as in that commit. The step output `skipped` and the JSON field `data.skipped` say so.
+
+Compare with the commit you deployed last, not only with the previous one. If a deployment fails and the next commit changes another service, the previous commit would hide that this one is still waiting.
+
 ## Registry behavior
 
 | Flag | Registry | Image format |

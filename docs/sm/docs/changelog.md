@@ -10,6 +10,7 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Added
 
+- `--changed-since` for `stf plan`, `sdkr build` and `deploy` skips what does not differ from a Git branch, tag or commit. Terraform directories also count as changed when a local module or file they use did
 - `selm diff` shows what an upgrade would change, with Secret values masked. AI agents can use it through the read-only MCP tool `helm_diff`
 - `--cache`, or `sdkr.cache` in `smurf.yaml`, keeps the build cache in a registry, so a fresh CI runner reuses layers
 - `environments:` in `smurf.yaml` with `--env` or `SMURF_ENV`, for Docker, Helm and Terraform

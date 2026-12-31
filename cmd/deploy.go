@@ -7,11 +7,15 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/clouddrove/smurf/configs"
+	"github.com/clouddrove/smurf/internal/changes"
+	"github.com/clouddrove/smurf/internal/ci"
 	"github.com/clouddrove/smurf/internal/docker"
 	"github.com/clouddrove/smurf/internal/helm"
 	"github.com/clouddrove/smurf/internal/result"
@@ -40,10 +44,10 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
 		}
 		if deployOutputFormat == "json" {
 			return result.Run("deploy", func() (any, error) {
-				return runDeploy()
+				return deploy(cmd)
 			})
 		}
-		_, err := runDeploy()
+		_, err := deploy(cmd)
 		return err
 	},
 	Example: `
@@ -52,6 +56,9 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
 
   # Use the "prod" environment of smurf.yaml
   smurf deploy --env prod
+
+  # In a repository with several services, skip those that did not change
+  smurf deploy --changed-since HEAD~1
 
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
@@ -78,6 +85,61 @@ var deployUseAI bool
 type deployReport struct {
 	Image   string              `json:"image,omitempty"`
 	Release *helm.ReleaseReport `json:"release,omitempty"`
+	// Skipped is true when --changed-since found nothing to deploy.
+	Skipped bool `json:"skipped,omitempty"`
+}
+
+// deployChangedSince backs deploy's --changed-since flag.
+var deployChangedSince string
+
+// deploy is runDeploy, unless --changed-since finds that nothing changed.
+func deploy(c *cobra.Command) (*deployReport, error) {
+	if !c.Flags().Changed("changed-since") {
+		return runDeploy()
+	}
+	cfg, err := configs.LoadConfig(configs.FileName)
+	if err != nil {
+		return &deployReport{}, err
+	}
+	unchanged, err := changes.Unchanged(c.Context(), deployChangedSince, deployInputs(cfg)...)
+	if err != nil {
+		return &deployReport{}, err
+	}
+	ci.Output("skipped", strconv.FormatBool(unchanged))
+	if unchanged {
+		pterm.Info.Printfln("Nothing changed since %s, so there is nothing to deploy.", deployChangedSince)
+		return &deployReport{Skipped: true}, nil
+	}
+	return runDeploy()
+}
+
+// chartFileDependency matches the path of a chart that Chart.yaml takes from
+// another directory.
+var chartFileDependency = regexp.MustCompile(`file://([^\s"']+)`)
+
+// deployInputs returns the local paths that decide what gets deployed. The
+// first one is the build context, where smurf.yaml is too.
+func deployInputs(cfg *configs.Config) []string {
+	paths := []string{"."}
+	if !cfg.Selm.HelmDeploy {
+		return paths
+	}
+	chart := cfg.Selm.ChartName
+	if values, err := getValuesFilePath(cfg.Selm, chart); err == nil {
+		paths = append(paths, values)
+	}
+	if info, err := os.Stat(chart); err != nil || !info.IsDir() {
+		return paths // from a repository
+	}
+	paths = append(paths, chart)
+	body, err := os.ReadFile(filepath.Join(chart, "Chart.yaml")) // #nosec G304 -- the chart named in smurf.yaml
+	if err != nil {
+		return paths
+	}
+	for _, m := range chartFileDependency.FindAllStringSubmatch(string(body), -1) {
+		paths = append(paths, filepath.Join(chart, m[1]))
+	}
+	return paths
 }
 
 func runDeploy() (*deployReport, error) {
@@ -156,6 +218,7 @@ func enabledRegistries(s configs.SdkrConfig) []string {
 
 func init() {
 	deployCmd.Flags().IntVar(&deployTimeout, "timeout", 600, "Timeout in seconds for push and Helm operations")
+	deployCmd.Flags().StringVar(&deployChangedSince, "changed-since", "", "Do nothing when the current directory and the chart did not change since this Git branch, tag or commit")
 	deployCmd.Flags().BoolVar(&deployUseAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	deployCmd.Flags().StringVarP(&deployOutputFormat, "output", "o", "table", "output format (table|json)")
 	_ = deployCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {

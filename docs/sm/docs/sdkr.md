@@ -96,6 +96,14 @@ sdkr:
 
 BuildKit also allows `RUN --mount=type=cache` and `RUN --mount=type=secret` in a Dockerfile.
 
+### Skip a build when nothing changed
+
+```bash
+smurf sdkr build my-api:v1 --context services/api --changed-since origin/main
+```
+
+If neither the build context nor the Dockerfile differs from that Git branch, tag or commit, nothing is built and the exit code is `0`. The step output `skipped` is `true` or `false`, so later steps know whether there is an image to push. See [Run only what changed](ci.md#run-only-what-changed).
+
 ## scan
 
 Analyze a Docker image for known vulnerabilities before deployment.

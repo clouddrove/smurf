@@ -57,6 +57,25 @@ smurf stf apply reviewed.tfplan --dir infra
 
 A plan file holds secrets in clear text. Store it only where the state is allowed to be.
 
+## Run only what changed
+
+In a repository with many Terraform directories or services, `--changed-since` skips the ones that a change does not touch. It works with `stf plan`, `sdkr build` and `deploy`:
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0 # the comparison needs the history
+- run: smurf stf plan --dir 'infra/*' --changed-since "origin/$GITHUB_BASE_REF"
+- id: build
+  run: smurf sdkr build ghcr.io/acme/api:v1 --context services/api --changed-since "origin/$GITHUB_BASE_REF"
+- if: steps.build.outputs.skipped == 'false'
+  run: smurf sdkr scan ghcr.io/acme/api:v1 --fail-on high
+```
+
+`GITHUB_BASE_REF` is set for pull requests. GitLab has `CI_MERGE_REQUEST_DIFF_BASE_SHA`, and Jenkins `origin/$CHANGE_TARGET`. If the commit cannot be found, the command fails instead of skipping anything.
+
+What counts as changed: [Terraform](stf.md#only-what-changed), [images](sdkr.md#skip-a-build-when-nothing-changed), [deployments](deploy.md#several-services-in-one-repository).
+
 ## Pass the plan result to later steps
 
 `smurf stf plan` hands over two values, for one or several directories:

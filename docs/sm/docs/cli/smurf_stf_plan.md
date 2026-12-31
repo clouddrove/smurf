@@ -25,6 +25,9 @@ smurf stf plan [flags]
     smurf stf plan --dir='infra/*'
     smurf stf plan --dir=network --dir=database --parallel=2
 
+    # Only the directories that a pull request changes, also through a local module
+    smurf stf plan --dir='infra/*' --changed-since=origin/main
+
     # Plan for destroy
     smurf stf plan --destroy
 
@@ -56,6 +59,7 @@ smurf stf plan [flags]
 
 ```
       --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --changed-since string   Skip directories where nothing changed since this Git branch, tag or commit, also not in the local modules and files they use
       --destroy                Generate a destroy plan
       --detailed-exitcode      Return exit code 2 when changes are pending (0 = no changes, 1 = error)
       --dir stringArray        Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*') (default [.])

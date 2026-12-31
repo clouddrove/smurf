@@ -1,6 +1,7 @@
 package stf
 
 import (
+	"errors"
 	"os"
 
 	"github.com/clouddrove/smurf/internal/result"
@@ -12,6 +13,7 @@ var planVarNameValue []string
 var planVarFile []string
 var planDirs []string
 var planParallel int
+var planChangedSince string
 var planDestroy bool
 var planTarget []string
 var planRefresh bool
@@ -30,15 +32,19 @@ var planCmd = &cobra.Command{
 		if err := result.ValidateFormat(planOutputFormat); err != nil {
 			return err
 		}
+		onlyChanged := cmd.Flags().Changed("changed-since")
+		if onlyChanged && planChangedSince == "" {
+			return errors.New("--changed-since is empty: name a branch, tag or commit")
+		}
 
 		var hasChanges bool
 		var err error
 		opts := terraform.PlanOptions{
 			Vars: planVarNameValue, VarFiles: planVarFile, Targets: planTarget,
 			Dir: planDirs[0], State: planState, Out: planOut,
-			Destroy: planDestroy, NoRefresh: !planRefresh,
+			Destroy: planDestroy, NoRefresh: !planRefresh, ChangedSince: planChangedSince,
 		}
-		if terraform.SeveralDirs(planDirs) {
+		if onlyChanged || terraform.SeveralDirs(planDirs) {
 			asText := planOutputFormat != "json"
 			run := func() (reports any, err error) {
 				reports, hasChanges, err = terraform.PlanDirs(cmd.Context(), planDirs, opts, planParallel, asText, useAI)
@@ -86,6 +92,9 @@ var planCmd = &cobra.Command{
     smurf stf plan --dir='infra/*'
     smurf stf plan --dir=network --dir=database --parallel=2
 
+    # Only the directories that a pull request changes, also through a local module
+    smurf stf plan --dir='infra/*' --changed-since=origin/main
+
     # Plan for destroy
     smurf stf plan --destroy
 
@@ -118,6 +127,7 @@ func init() {
 	planCmd.Flags().StringArrayVar(&planVarFile, "var-file", []string{}, "Specify a file containing variables")
 	planCmd.Flags().StringArrayVar(&planDirs, "dir", []string{"."}, "Specify the directory containing Terraform files (can be repeated, or a quoted glob such as 'infra/*')")
 	planCmd.Flags().IntVar(&planParallel, "parallel", 4, "How many directories to plan at the same time")
+	planCmd.Flags().StringVar(&planChangedSince, "changed-since", "", "Skip directories where nothing changed since this Git branch, tag or commit, also not in the local modules and files they use")
 	planCmd.Flags().BoolVar(&planDestroy, "destroy", false, "Generate a destroy plan")
 	planCmd.Flags().StringArrayVar(&planTarget, "target", []string{}, "Target specific resources, modules, or resources in modules")
 	planCmd.Flags().BoolVar(&planRefresh, "refresh", true, "Update state prior to checking for differences")

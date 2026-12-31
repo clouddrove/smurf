@@ -151,6 +151,25 @@ With `-o json`, `data` holds a `directories` list. This also applies when a glob
 }
 ```
 
+### Only what changed
+
+`--changed-since` plans only the directories that differ from a Git branch, tag or commit:
+
+```bash
+smurf stf plan --dir 'infra/*' --changed-since origin/main
+```
+
+A directory counts as changed when one of these did:
+
+- a file in it, including files that are not committed yet
+- a local module it uses, also through another module
+- a file it names with `./` or `../`, such as `file("${path.module}/../policy.json")`, or that it links to
+- a file given with `--var-file`, or `smurf.yaml`
+
+When both sides moved on, smurf compares with their last common commit, as a pull request does. Skipped directories are listed, with `-o json` under `unchanged`.
+
+Two directories that share data through `terraform_remote_state` are not connected here: a change in one does not plan the other. `stf drift` has no such option, because it looks for changes that are not in Git.
+
 ## apply
 
 Apply Terraform changes.
