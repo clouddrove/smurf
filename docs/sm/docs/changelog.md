@@ -21,6 +21,8 @@ All notable changes to Smurf are documented here. For the full commit history, s
 
 ### Fixed
 
+- **Important:** `selm install`, `selm upgrade` and `selm diff` with an `oci://` chart could load a different chart from Helm's cache. Only the requested chart is loaded now, and a failed pull is an error
+- `oci://` charts no longer need the `helm` program
 - A failed image build reports the reason instead of the exit status
 - With BuildKit, the build timeout, labels and a Dockerfile inside `--context` work
 - A failed plan no longer repeats variable values in its JSON error
