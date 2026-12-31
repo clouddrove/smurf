@@ -17,6 +17,10 @@ smurf deploy [flags]
 | Flag | Description |
 |------|-------------|
 | `--timeout` | Timeout in seconds for the push, to any registry, and for the Helm operations (default `600`) |
+| `--dir` | Directory of a service with its own `smurf.yaml`. Can be repeated, or a pattern in quotes |
+| `--parallel` | How many services to deploy at the same time (default `1`) |
+| `--changed-since` | Skip what did not change since a Git branch, tag or commit |
+| `-o json` | Print one JSON document. Logs go to stderr |
 
 ## Prerequisites
 
@@ -76,14 +80,27 @@ smurf deploy
 
 ## Several services in one repository
 
-Give every service a directory with its own `smurf.yaml`, and deploy only those that changed:
+Give every service a directory with its own `smurf.yaml`, and deploy them together:
 
 ```bash
-cd services/api
-smurf deploy --changed-since "$LAST_DEPLOYED_COMMIT"
+smurf deploy --dir 'services/*'                 # one after the other
+smurf deploy --dir 'services/*' --parallel 4    # four at a time
+smurf deploy --dir services/api --dir services/web
 ```
 
-Nothing is built, pushed or deployed if the current directory, the chart, the charts it takes from `file://` paths and the values file are the same as in that commit. The step output `skipped` and the JSON field `data.skipped` say so.
+- A pattern matches the directories that hold a `smurf.yaml`. Paths in that file are relative to it.
+- One failure does not stop the others. The exit code is `1` if any service failed.
+- The other flags, such as `--env` and `--timeout`, apply to every service.
+- Each service runs on its own, so the credentials in one `smurf.yaml` are not used for another.
+- With `-o json`, `data.services` lists each service with its `status` and the `data` of its deployment. The step outputs `image`, `digest` and `skipped` are not set, because they can describe only one.
+
+Add `--changed-since` to deploy only those that changed:
+
+```bash
+smurf deploy --dir 'services/*' --changed-since "$LAST_DEPLOYED_COMMIT"
+```
+
+A service is not built, pushed or deployed if its directory, the chart, the charts it takes from `file://` paths and the values file are the same as in that commit. The JSON field `skipped` says so, and without `--dir` the step output `skipped` too.
 
 Compare with the commit you deployed last, not only with the previous one. If a deployment fails and the next commit changes another service, the previous commit would hide that this one is still waiting.
 

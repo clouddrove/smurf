@@ -34,7 +34,16 @@ new image repository and tag.
 
 Use --timeout to control how long the push and Helm operations are allowed to run.`,
 	SilenceUsage: true,
+	Args: func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 && len(deployDirs) > 0 {
+			return fmt.Errorf("unexpected argument %q: repeat --dir, or quote the pattern as in --dir 'services/*'", args[0])
+		}
+		return nil
+	},
 	PreRunE: func(cmd *cobra.Command, args []string) error {
+		if len(deployDirs) > 0 {
+			return nil // each service checks its own smurf.yaml
+		}
 		_, err := CheckEnvironment(cmd)
 		return Report(cmd, err)
 	},
@@ -44,8 +53,15 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
 		}
 		if deployOutputFormat == "json" {
 			return result.Run("deploy", func() (any, error) {
+				if len(deployDirs) > 0 {
+					return runDeployServices(cmd.Context(), cmd.Flags())
+				}
 				return deploy(cmd)
 			})
+		}
+		if len(deployDirs) > 0 {
+			_, err := runDeployServices(cmd.Context(), cmd.Flags())
+			return err
 		}
 		_, err := deploy(cmd)
 		return err
@@ -60,6 +76,9 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
   # In a repository with several services, skip those that did not change
   smurf deploy --changed-since HEAD~1
 
+  # Several services, each with its own smurf.yaml, two at a time
+  smurf deploy --dir='services/*' --parallel 2
+
   # Override the timeout for push and Helm operations (in seconds)
   smurf deploy --timeout 900
 
@@ -67,6 +86,12 @@ Use --timeout to control how long the push and Helm operations are allowed to ru
   smurf deploy -o json
 `,
 }
+
+// deployDirs and deployParallel back --dir and --parallel.
+var (
+	deployDirs     []string
+	deployParallel int
+)
 
 // deployTimeout backs the deploy command's own --timeout flag.
 var deployTimeout int
@@ -219,6 +244,8 @@ func enabledRegistries(s configs.SdkrConfig) []string {
 func init() {
 	deployCmd.Flags().IntVar(&deployTimeout, "timeout", 600, "Timeout in seconds for push and Helm operations")
 	deployCmd.Flags().StringVar(&deployChangedSince, "changed-since", "", "Do nothing when the current directory and the chart did not change since this Git branch, tag or commit")
+	deployCmd.Flags().StringArrayVar(&deployDirs, "dir", nil, "Deploy the service in this directory, which has its own smurf.yaml (can be repeated, or a quoted glob such as 'services/*')")
+	deployCmd.Flags().IntVar(&deployParallel, "parallel", 1, "How many services to deploy at the same time")
 	deployCmd.Flags().BoolVar(&deployUseAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	deployCmd.Flags().StringVarP(&deployOutputFormat, "output", "o", "table", "output format (table|json)")
 	_ = deployCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
