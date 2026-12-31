@@ -16,6 +16,9 @@ smurf selm upgrade [NAME] [CHART] [flags]
 			# Upgrade and wait for resources to be ready
 			smurf selm upgrade my-release ./mychart --wait
 
+			# Show what would change, and change nothing
+			smurf selm upgrade my-release ./mychart --dry-run
+
 			# Upgrade with custom timeout and waiting
 			smurf selm upgrade my-release ./mychart --timeout 600 --wait
 
@@ -46,6 +49,7 @@ smurf selm upgrade [NAME] [CHART] [flags]
       --atomic                If set, the installation process purges the chart on fail, the upgrade process rolls back changes, and the upgrade process waits for the resources to be ready
       --create-namespace      Create the namespace if it does not exist
       --debug                 Enable verbose output
+      --dry-run               Show what would change, and change nothing (as "smurf selm diff")
       --force                 Force resource updates through delete/recreate if needed
   -h, --help                  help for upgrade
       --history-max int       Limit the maximum number of revisions saved per release (default 10)

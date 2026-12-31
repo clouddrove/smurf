@@ -41,9 +41,8 @@ func uninstallRelease(actionConfig *action.Configuration, opts UninstallOptions,
 	client.Description = "smurf selm uninstall"
 	client.DeletionPropagation = cmp.Or(opts.Cascade, "background")
 
-	spinner, _ := pterm.DefaultSpinner.Start(fmt.Sprintf("Uninstalling release %s...", opts.ReleaseName))
+	pterm.Info.Printfln("Uninstalling release %s...", opts.ReleaseName)
 	resp, err := client.Run(opts.ReleaseName)
-	_ = spinner.Stop()
 	if err != nil {
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to uninstall release %s from namespace %s: %w", opts.ReleaseName, opts.Namespace, err)

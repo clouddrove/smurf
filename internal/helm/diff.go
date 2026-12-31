@@ -128,7 +128,7 @@ func diffRelease(ctx context.Context, cfg *action.Configuration, opts DiffOption
 		next, err = client.RunWithContext(ctx, opts.Release, chart, vals)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to render the upgrade: %w", err)
+		return nil, fmt.Errorf("failed to render the chart: %w", err)
 	}
 	rel, err := v1Release(next)
 	if err != nil {
@@ -352,9 +352,19 @@ func (m masker) maskNested(node any) {
 	}
 }
 
+// showsColor reports whether a person sees what is written to out: in a terminal,
+// or in the log of a CI system, which is a pipe that shows colors.
+func showsColor(out *os.File) bool {
+	if term.IsTerminal(int(out.Fd())) {
+		return true
+	}
+	info, err := out.Stat()
+	return err == nil && !info.Mode().IsRegular() && os.Getenv("CI") != ""
+}
+
 // PrintDiff shows the report to a person.
 func PrintDiff(r *DiffReport) {
-	if !term.IsTerminal(int(os.Stdout.Fd())) {
+	if !showsColor(os.Stdout) {
 		pterm.DisableStyling() // a saved diff should be plain text
 	}
 	if !r.HasChanges {

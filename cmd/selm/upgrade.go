@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	cli "github.com/clouddrove/smurf/cmd"
 	"github.com/clouddrove/smurf/configs"
 	"github.com/clouddrove/smurf/internal/helm"
 	"github.com/clouddrove/smurf/internal/result"
@@ -31,6 +32,9 @@ var upgradeTimeout int
 // skipVerify backs --skip-verify.
 var skipVerify bool
 
+// upgradeDryRun backs --dry-run.
+var upgradeDryRun bool
+
 // upgradeOutputFormat backs --output.
 var upgradeOutputFormat string
 
@@ -42,6 +46,17 @@ var upgradeCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := result.ValidateFormat(upgradeOutputFormat); err != nil {
 			return err
+		}
+		if upgradeDryRun {
+			if err := requireRelease(args); err != nil {
+				return cli.Report(cmd, err)
+			}
+			if upgradeOutputFormat == "json" {
+				return result.Run("selm upgrade", func() (any, error) {
+					return compareRelease(cmd.Context(), args)
+				})
+			}
+			return dryRun(cmd.Context(), args)
 		}
 		if upgradeOutputFormat == "json" {
 			return result.Run("selm upgrade", func() (any, error) {
@@ -58,6 +73,9 @@ var upgradeCmd = &cobra.Command{
 
 			# Upgrade and wait for resources to be ready
 			smurf selm upgrade my-release ./mychart --wait
+
+			# Show what would change, and change nothing
+			smurf selm upgrade my-release ./mychart --dry-run
 
 			# Upgrade with custom timeout and waiting
 			smurf selm upgrade my-release ./mychart --timeout 600 --wait
@@ -80,6 +98,23 @@ var upgradeCmd = &cobra.Command{
 			# One JSON document on stdout, for scripts and AI agents (logs go to stderr)
 			smurf selm upgrade my-release ./mychart --install -o json
 	`,
+}
+
+// requireRelease fails as the upgrade would when there is nothing to upgrade.
+func requireRelease(args []string) error {
+	releaseName, _, err := releaseAndChart(args)
+	if err != nil || installIfNotPresent {
+		return err
+	}
+	exists, err := helm.HelmReleaseExists(releaseName, configs.Namespace, configs.Debug)
+	if err == nil && !exists {
+		err = releaseNotFound(releaseName)
+	}
+	return err
+}
+
+func releaseNotFound(releaseName string) error {
+	return fmt.Errorf("release %s not found in namespace %s. Use --install flag to install it", releaseName, configs.Namespace)
 }
 
 // runUpgrade upgrades, or with --install installs, a release and returns the
@@ -116,7 +151,7 @@ func runUpgrade(args []string) (releaseName string, err error) {
 	}
 	if !exists {
 		if !installIfNotPresent {
-			return releaseName, fmt.Errorf("release %s not found in namespace %s. Use --install flag to install it", releaseName, configs.Namespace)
+			return releaseName, releaseNotFound(releaseName)
 		}
 		return releaseName, helm.HelmInstall(releaseName, chartPath, configs.Namespace, configs.File, timeoutDuration, configs.Atomic, configs.Debug, configs.Set, configs.SetLiteral, RepoURL, Version, wait, useAI)
 	}
@@ -187,6 +222,7 @@ func init() {
 	upgradeCmd.Flags().BoolVar(&skipVerify, "skip-verify", false, "Do not wait for resources to become ready; report success as soon as Helm returns")
 	upgradeCmd.Flags().BoolVar(&wait, "wait", false, "Wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment are ready before marking success")
 	upgradeCmd.Flags().IntVar(&historyMax, "history-max", 10, "Limit the maximum number of revisions saved per release")
+	upgradeCmd.Flags().BoolVar(&upgradeDryRun, "dry-run", false, "Show what would change, and change nothing (as \"smurf selm diff\")")
 	upgradeCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	upgradeCmd.Flags().StringVarP(&upgradeOutputFormat, "output", "o", "table", "output format (table|json)")

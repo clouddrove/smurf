@@ -12,6 +12,7 @@ smurf selm install [RELEASE] [CHART] [flags]
 
   smurf selm install my-release ./mychart
   smurf selm install my-release ./mychart -n my-namespace
+  smurf selm install my-release ./mychart --dry-run  # Show what would be created
   smurf selm install my-release ./mychart -f values.yaml
   smurf selm install my-release ./mychart --timeout=600
   smurf selm install prometheus-11 prometheus --repo https://prometheus-community.github.io/helm-charts --version 13.0.0
@@ -30,6 +31,7 @@ smurf selm install [RELEASE] [CHART] [flags]
       --ai                    To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
       --atomic                If set, installation process purges chart on fail
       --debug                 Enable verbose output
+      --dry-run               Show what would be created, and change nothing (as "smurf selm diff")
   -h, --help                  help for install
   -n, --namespace string      Specify the namespace to install the Helm chart
       --repo string           Specify the chart repository URL for remote charts

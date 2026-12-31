@@ -1,7 +1,6 @@
 package helm
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -15,8 +14,6 @@ import (
 func CreateChart(chartName, saveDir string) error {
 	// chartName may be a path, as chartName in smurf.yaml usually is.
 	saveDir, chartName = filepath.Join(saveDir, filepath.Dir(chartName)), filepath.Base(chartName)
-	spinner, _ := pterm.DefaultSpinner.Start(fmt.Sprintf("Creating Helm chart '%s' in directory '%s'...", chartName, saveDir))
-	defer spinner.Stop()
 
 	if _, err := os.Stat(saveDir); os.IsNotExist(err) {
 		if err := os.MkdirAll(saveDir, os.ModePerm); err != nil { // #nosec G301 -- a chart is no secret, and helm does the same
@@ -31,6 +28,6 @@ func CreateChart(chartName, saveDir string) error {
 		return err
 	}
 	homePathOfCreatedChart := filepath.Join(saveDir, chartName)
-	spinner.Success(fmt.Sprintf("Chart '%s' created successfully at '%s'", chartName, homePathOfCreatedChart))
+	pterm.Success.Printfln("Chart '%s' created successfully at '%s'", chartName, homePathOfCreatedChart)
 	return nil
 }

@@ -10,7 +10,7 @@ import (
 )
 
 // TagImage tags a Docker image with the specified source and target tags.
-// It displays a spinner with progress updates and prints a success message upon completion.
+// It prints a success message upon completion.
 func TagImage(opts TagOptions, useAI bool) error {
 	ctx := context.Background()
 	cli, err := client.NewClientWithOpts(clientOpts()...)
@@ -20,13 +20,11 @@ func TagImage(opts TagOptions, useAI bool) error {
 		return fmt.Errorf("error creating Docker client: %w", err)
 	}
 
-	spinner, _ := pterm.DefaultSpinner.Start(fmt.Sprintf("Tagging image %s as %s...", opts.Source, opts.Target))
 	if err := cli.ImageTag(ctx, opts.Source, opts.Target); err != nil {
-		_ = spinner.Stop()
 		ai.AIExplainError(useAI, err.Error())
 		return fmt.Errorf("failed to tag image: %w", err)
 	}
 
-	spinner.Success(fmt.Sprintf("Tagged %s as %s", opts.Source, opts.Target))
+	pterm.Success.Printfln("Tagged %s as %s", opts.Source, opts.Target)
 	return nil
 }

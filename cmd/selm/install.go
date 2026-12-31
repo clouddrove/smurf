@@ -21,12 +21,17 @@ var Version string
 // init() ran last decided the default for all three.
 var installTimeout int
 
+var installDryRun bool
+
 var installCmd = &cobra.Command{
 	Use:          "install [RELEASE] [CHART]",
 	Short:        "Install a Helm chart into a Kubernetes cluster.",
 	Args:         cobra.MaximumNArgs(2),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if installDryRun {
+			return dryRun(cmd.Context(), args)
+		}
 		var releaseName, chartPath string
 		if len(args) >= 1 {
 			releaseName = args[0]
@@ -104,6 +109,7 @@ var installCmd = &cobra.Command{
 	Example: `
   smurf selm install my-release ./mychart
   smurf selm install my-release ./mychart -n my-namespace
+  smurf selm install my-release ./mychart --dry-run  # Show what would be created
   smurf selm install my-release ./mychart -f values.yaml
   smurf selm install my-release ./mychart --timeout=600
   smurf selm install prometheus-11 prometheus --repo https://prometheus-community.github.io/helm-charts --version 13.0.0
@@ -127,6 +133,7 @@ func init() {
 	installCmd.Flags().StringVar(&RepoURL, "repo", "", "Specify the chart repository URL for remote charts")
 	installCmd.Flags().StringVar(&Version, "version", "", "Specify the chart version to install")
 	installCmd.Flags().BoolVar(&configs.Wait, "wait", true, "Wait for all resources to be ready before marking the release as successful")
+	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "Show what would be created, and change nothing (as \"smurf selm diff\")")
 	installCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	_ = installCmd.RegisterFlagCompletionFunc("namespace", completeNamespaces)

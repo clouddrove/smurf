@@ -136,6 +136,8 @@ The number only tells you that the value differs. In other objects, credentials 
 
 In CI, the changed objects are also listed in the job summary, removals first.
 
+`smurf selm install --dry-run` and `smurf selm upgrade --dry-run` show the same.
+
 Good to know:
 
 - A release that does not exist shows every object as added.
