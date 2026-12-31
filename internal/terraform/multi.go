@@ -125,14 +125,19 @@ func PlanDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel
 }
 
 // DriftDirs is DetectDrift for several directories.
-func DriftDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel int, asText, useAI bool) (*DirReports, error) {
+func DriftDirs(ctx context.Context, patterns []string, opts PlanOptions, parallel int, asText, useAI bool) (*DirReports, bool, error) {
 	reports, err := runDirs(ctx, patterns, opts, parallel, asText, useAI, func(r DirReport) {
 		printDrift(r.Report)
 	})
-	if reports != nil {
-		reports.publishSummary("drift")
+	if reports == nil {
+		return nil, false, err
 	}
-	return reports, err
+	reports.publishSummary("drift")
+	hasChanges, hasDestructions := reports.totals()
+	if err == nil {
+		publishPlanOutputs(hasChanges, hasDestructions)
+	}
+	return reports, hasChanges, err
 }
 
 // runDirs runs a plan in every directory. A failure does not stop the others;

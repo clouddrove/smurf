@@ -146,6 +146,7 @@ func init() {
 	planCmd.Flags().StringVar(&planOut, "out", "", "Path to save the generated execution plan")
 	planCmd.Flags().BoolVar(&planDetailedExitCode, "detailed-exitcode", false, "Return exit code 2 when changes are pending (0 = no changes, 1 = error)")
 	planCmd.Flags().BoolVar(&planComment, "comment", false, "Write the changes as a comment to the pull or merge request, and update it on the next run (GitHub Actions and GitLab CI)")
+	addLockTimeout(planCmd)
 	planCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	planCmd.Flags().StringVarP(&planOutputFormat, "output", "o", "table", "output format (table|json)")
 	_ = planCmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {

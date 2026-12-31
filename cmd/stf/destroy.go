@@ -60,6 +60,7 @@ func init() {
 	// NEW: Add var and var-file flags
 	destroyCmd.Flags().StringArrayVar(&destroyVarNameValue, "var", []string{}, "Specify a variable in 'NAME=VALUE' format")
 	destroyCmd.Flags().StringArrayVar(&destroyVarFile, "var-file", []string{}, "Specify a file containing variables")
+	addLockTimeout(destroyCmd)
 	destroyCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	stfCmd.AddCommand(destroyCmd)

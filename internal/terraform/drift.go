@@ -9,18 +9,25 @@ import (
 
 // DetectDrift refreshes state against the real infrastructure and lists every
 // resource that no longer matches the configuration.
-func DetectDrift(opts PlanOptions, useAI bool) error {
+func DetectDrift(ctx context.Context, opts PlanOptions, useAI bool) (bool, error) {
 	Info("Starting Terraform drift detection...")
 
-	report, err := PlanChanges(context.Background(), opts)
+	report, err := PlanChanges(ctx, opts)
 	if err != nil {
 		Error("Failed to check for drift.")
 		ai.AIExplainError(useAI, err.Error())
-		return err
+		return false, err
 	}
 
 	printDrift(report)
-	return nil
+	PublishDrift(opts.Dir, report)
+	return report.HasChanges, nil
+}
+
+// PublishDrift adds the drift of one directory to the CI summary and outputs.
+func PublishDrift(dir string, report *PlanReport) {
+	(&DirReports{Directories: []DirReport{{Dir: dir, Report: report}}}).publishSummary("drift")
+	publishPlanOutputs(report.HasChanges, report.destroys())
 }
 
 func printDrift(report *PlanReport) {

@@ -93,6 +93,7 @@ func Destroy(approve bool, lock bool,
 		tfexec.Destroy(true),
 		tfexec.DirOrPlan(planFile),
 		tfexec.Lock(lock),
+		lockTimeout(),
 	}
 
 	err = tf.Apply(context.Background(), applyOptions...)

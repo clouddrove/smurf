@@ -58,6 +58,7 @@ func init() {
 	provisionCmd.Flags().BoolVar(&upgrade, "upgrade", false, "Upgrade the Terraform modules and plugins to the latest versions")
 	provisionCmd.Flags().StringVar(&provisionDir, "dir", "", "Specify the directory for Terraform operations")
 	provisionCmd.Flags().StringVar(&planOut, "out", "", "Path to save the generated execution plan")
+	addLockTimeout(provisionCmd)
 	provisionCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	stfCmd.AddCommand(provisionCmd)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/clouddrove/smurf/internal/ai"
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -169,8 +170,13 @@ func initTerraform(dir string, useAI bool) (*tfexec.Terraform, error) {
 	return tf, nil
 }
 
+// LockTimeout is how long to wait for a state lock that someone else holds.
+var LockTimeout time.Duration
+
+func lockTimeout() *tfexec.LockTimeoutOption { return tfexec.LockTimeout(LockTimeout.String()) }
+
 func buildPlanOptions(dir string, vars []string, varFiles []string, targets []string, state string) ([]tfexec.PlanOption, error) {
-	opts := []tfexec.PlanOption{}
+	opts := []tfexec.PlanOption{lockTimeout()}
 
 	if state != "" {
 		opts = append(opts, tfexec.State(state)) //nolint:staticcheck // behind the --state flag, which people still use
@@ -198,6 +204,7 @@ func buildPlanOptions(dir string, vars []string, varFiles []string, targets []st
 func buildApplyOptions(lock bool, planOrDir string, state string, targets []string) []tfexec.ApplyOption {
 	opts := []tfexec.ApplyOption{
 		tfexec.Lock(lock),
+		lockTimeout(),
 		tfexec.DirOrPlan(planOrDir),
 	}
 

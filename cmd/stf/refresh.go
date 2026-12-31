@@ -43,6 +43,7 @@ func init() {
 	refreshCmd.Flags().StringArrayVar(&refreshVarFiles, "var-file", []string{}, "Path to a Terraform variable file")
 	refreshCmd.Flags().BoolVar(&refreshLock, "lock", true, "Lock the state file when running operation (defaults to true)")
 	refreshCmd.Flags().StringVar(&refreshDir, "dir", ".", "Specify the Terraform directory")
+	addLockTimeout(refreshCmd)
 	refreshCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	stfCmd.AddCommand(refreshCmd)

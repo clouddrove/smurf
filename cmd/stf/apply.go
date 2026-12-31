@@ -99,6 +99,7 @@ func init() {
 	applyCmd.Flags().StringArrayVar(&applyTarget, "target", []string{}, "Target specific resources, modules, or resources in modules")
 	applyCmd.Flags().StringVar(&applyState, "state", "", "Path to read and save the Terraform state")
 	applyCmd.Flags().StringVar(&applyPlanFile, "plan", "", "Path to a plan file to apply (skips approval prompt)")
+	addLockTimeout(applyCmd)
 	applyCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 	stfCmd.AddCommand(applyCmd)
 }

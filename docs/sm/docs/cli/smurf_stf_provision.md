@@ -21,15 +21,16 @@ smurf stf provision [flags]
 ### Options
 
 ```
-      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --auto-approve           Skip interactive approval of plan before applying
-      --dir string             Specify the directory for Terraform operations
-  -h, --help                   help for provision
-      --lock                   Hold a state lock during the operation (disable with --lock=false) (default true)
-      --out string             Path to save the generated execution plan
-      --upgrade                Upgrade the Terraform modules and plugins to the latest versions
-      --var stringArray        Specify a variable in 'NAME=VALUE' format
-      --var-file stringArray   Specify a file containing variables
+      --ai                      To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --auto-approve            Skip interactive approval of plan before applying
+      --dir string              Specify the directory for Terraform operations
+  -h, --help                    help for provision
+      --lock                    Hold a state lock during the operation (disable with --lock=false) (default true)
+      --lock-timeout duration   How long to wait for a state lock that another run holds, such as 5m (default: do not wait)
+      --out string              Path to save the generated execution plan
+      --upgrade                 Upgrade the Terraform modules and plugins to the latest versions
+      --var stringArray         Specify a variable in 'NAME=VALUE' format
+      --var-file stringArray    Specify a file containing variables
 ```
 
 ### Options inherited from parent commands

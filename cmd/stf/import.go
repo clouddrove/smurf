@@ -69,6 +69,7 @@ func init() {
 	importCmd.Flags().BoolVar(&importRefresh, "refresh", true, "Update state prior to import (handled automatically by Terraform)")
 	importCmd.Flags().StringVar(&importState, "state", "", "Path to read and save the Terraform state")
 	importCmd.Flags().StringVar(&importConfig, "config", "", "Path to a directory of Terraform configuration files to use for import")
+	addLockTimeout(importCmd)
 	importCmd.Flags().BoolVar(&useAI, "ai", false, "To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.")
 
 	stfCmd.AddCommand(importCmd)

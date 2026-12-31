@@ -37,13 +37,14 @@ smurf stf destroy [flags]
 ### Options
 
 ```
-      --ai                     To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
-      --auto-approve           Skip interactive approval of plan before destroying
-      --dir stringArray        Specify the directory containing Terraform configuration (can be repeated, or a quoted glob such as 'infra/*') (default [.])
-  -h, --help                   help for destroy
-      --lock                   Hold a state lock during the operation (disable with --lock=false) (default true)
-      --var stringArray        Specify a variable in 'NAME=VALUE' format
-      --var-file stringArray   Specify a file containing variables
+      --ai                      To enable AI help mode, export the OPENAI_API_KEY environment variable with your OpenAI API key.
+      --auto-approve            Skip interactive approval of plan before destroying
+      --dir stringArray         Specify the directory containing Terraform configuration (can be repeated, or a quoted glob such as 'infra/*') (default [.])
+  -h, --help                    help for destroy
+      --lock                    Hold a state lock during the operation (disable with --lock=false) (default true)
+      --lock-timeout duration   How long to wait for a state lock that another run holds, such as 5m (default: do not wait)
+      --var stringArray         Specify a variable in 'NAME=VALUE' format
+      --var-file stringArray    Specify a file containing variables
 ```
 
 ### Options inherited from parent commands

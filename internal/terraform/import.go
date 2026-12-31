@@ -30,7 +30,7 @@ func Import(address, id, dir string, vars, varFiles []string,
 	Info("Import address: %s", address)
 	Info("Import ID: %s", id)
 
-	importOptions := []tfexec.ImportOption{}
+	importOptions := []tfexec.ImportOption{lockTimeout()}
 
 	// Handle state file
 	if state != "" {
