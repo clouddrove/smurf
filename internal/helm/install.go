@@ -101,6 +101,7 @@ func HelmInstall(
 	if err := verifyFinalReadiness(installed, duration, nil, debug); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "\n%s\n", pterm.Red("The installation of "+releaseName+" failed."))
 		printUnreadyPods(os.Stderr, namespace, releaseName, nil)
+		err = undoIf(atomic, actionConfig, installed, duration, err)
 		ai.AIExplainError(useAI, err.Error())
 		return err
 	}
