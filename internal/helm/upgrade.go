@@ -138,7 +138,7 @@ func HelmUpgrade(
 		if err := verifyFinalReadiness(rel, timeout, oldPods, debug); err != nil {
 			fmt.Printf("\n%s\n", pterm.Red("The new version of "+releaseName+" is not healthy."))
 			printUnreadyPods(os.Stderr, namespace, releaseName, podMonitor)
-			return fail("upgrade failed", err)
+			return fail("upgrade failed", undoIf(atomic, actionConfig, rel, timeout, err))
 		}
 	}
 	announceUpgrade(rel, time.Since(startTime).Round(time.Second), skipVerify)
