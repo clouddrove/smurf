@@ -18,4 +18,4 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
-    uses: clouddrove/github-shared-workflows/.github/workflows/pr-checks.yml@6ed91c86d9acb0161d1d07e644edd7ab7011297b
+    uses: clouddrove/github-shared-workflows/.github/workflows/pr-checks.yml@8a586789b6ef22f67cdad4f710a6be0000afcba5
