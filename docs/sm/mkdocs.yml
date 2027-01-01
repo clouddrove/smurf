@@ -53,6 +53,7 @@ nav:
       - Shared GitHub workflows: shared_workflow_guide.md
       - Any CI system: ci.md
       - GitHub Actions: github-actions.md
+      - "ECR, GitLab and other registries": registries.md
   - AI agents: ai-agents.md
   - Changelog: changelog.md
 

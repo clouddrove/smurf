@@ -56,7 +56,7 @@ jobs:
         run: smurf sdkr provision-ecr
 ```
 
-With `smurf.yaml` in the repository, omit the image URL from the command — Smurf reads it from config.
+With `smurf.yaml` in the repository, leave out the image name, and Smurf reads `imageName` from it. To use a role instead of stored keys, or another registry, see [Push to your registry](registries.md).
 
 ## Helm workflow
 

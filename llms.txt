@@ -7,6 +7,7 @@ Key facts: credentials and defaults fall back to `smurf.yaml` when flags or envi
 ## Docs
 
 - [Instructions for AI agents](https://github.com/clouddrove/smurf/blob/master/AGENTS.md): how to use smurf safely and how to change it
+- [Push to your registry](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/registries.md): complete GitHub Actions and GitLab CI pipelines for ECR, GitLab, GHCR, Docker Hub, ACR and Google
 - [Use smurf in any CI system](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/ci.md): GitLab CI, CircleCI, Jenkins and GitHub Actions examples
 - [AI agents and automation](https://github.com/clouddrove/smurf/blob/master/docs/sm/docs/ai-agents.md): the read-only MCP server (`smurf mcp`), JSON output and exit codes
 - [README](https://github.com/clouddrove/smurf/blob/master/README.md): overview, installation methods, quickstart, feature summary
