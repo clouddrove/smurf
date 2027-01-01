@@ -1,0 +1,100 @@
+# Smurf
+
+> Smurf is an open source command line for Docker, Helm and Terraform, made by CloudDrove. `smurf sdkr` builds, scans and pushes images, `smurf selm` deploys and checks Helm releases, `smurf stf` plans and applies Terraform, and `smurf deploy` runs a whole pipeline from `smurf.yaml`.
+
+- Install: `brew install clouddrove/homebrew-tap/smurf`, the image `ghcr.io/clouddrove/smurf`, or the GitHub Action `clouddrove/smurf`
+- `smurf mcp` is a read-only MCP server. Agents can inspect and diff, but not deploy
+- `-o json` prints one JSON document on stdout, and logs go to stderr
+- Exit codes: 0 success, 1 failure, and with `--detailed-exitcode` 2 when changes are pending
+- Look before you change: `smurf selm diff` and `smurf stf plan`
+
+## Guides
+
+- [Home](https://smurf.clouddrove.com/index.md): Smurf is one command line for Docker, Helm and Terraform. Build and scan images, deploy charts and plan infrastructure the same way on a laptop and in CI.
+- [Advanced](https://smurf.clouddrove.com/advanced.md): AI error explanations, provision commands, verbose output and troubleshooting for Smurf.
+- [AI agents](https://smurf.clouddrove.com/ai-agents.md): Connect AI agents to Smurf through its read-only MCP server, or read its JSON output and exit codes. Agents can inspect and diff, not deploy.
+- [Changelog](https://smurf.clouddrove.com/changelog.md): What is new, changed and fixed in each release of Smurf.
+- [Any CI system](https://smurf.clouddrove.com/ci.md): Run Smurf in GitLab CI, CircleCI, Jenkins or GitHub Actions, with failure reports, step outputs and a registry build cache.
+- [Configuration](https://smurf.clouddrove.com/configuration.md): Every field of smurf.yaml, with environments for dev and prod, environment variables and credentials.
+- [Build, push and deploy](https://smurf.clouddrove.com/deploy.md): Build an image, push it and deploy it with Helm in one command, driven by smurf.yaml.
+- [GitHub Actions](https://smurf.clouddrove.com/github-actions.md): Install Smurf in GitHub Actions and use it to build images, deploy Helm charts and run Terraform. Complete workflow examples.
+- [Install](https://smurf.clouddrove.com/installation.md): Install Smurf with Homebrew, a release binary, Docker or the GitHub Action, and check the version.
+- [ECR, GitLab and other registries](https://smurf.clouddrove.com/registries.md): Complete pipelines that build an image and push it to Amazon ECR, GitLab, GHCR, Docker Hub, Azure ACR or Google Artifact Registry, from GitHub Actions and GitLab CI.
+- [Docker (sdkr)](https://smurf.clouddrove.com/sdkr.md): Build, scan, tag and push container images with Smurf. Registry build cache, vulnerability gates, and pushes to Docker Hub, GHCR, ECR, ACR and Google Cloud.
+- [Helm (selm)](https://smurf.clouddrove.com/selm.md): Deploy Helm charts with Smurf. Review a diff first, fail when pods are not ready, see the reason, and roll back. Works with Helm 3 and Helm 4 releases.
+- [Shared GitHub workflows](https://smurf.clouddrove.com/shared_workflow_guide.md): Use the shared GitHub workflows of CloudDrove to run Smurf in many repositories.
+- [Terraform (stf)](https://smurf.clouddrove.com/stf.md): Plan, review and apply Terraform with Smurf. Apply exactly the reviewed plan, detect drift, and plan many directories at once.
+- [Deploy your first app](https://smurf.clouddrove.com/tutorial.md): Build an image, scan it, deploy it with Helm, recover from a bad deploy and apply a Terraform plan, all with Smurf.
+
+## Optional
+
+- [All guides in one file](https://smurf.clouddrove.com/llms-full.txt)
+- [smurf](https://smurf.clouddrove.com/cli/smurf.md): smurf: Smurf is a tool for automating common commands across Terraform, Docker, and more
+- [smurf completion](https://smurf.clouddrove.com/cli/smurf_completion.md): smurf completion: Generate the autocompletion script for the specified shell
+- [smurf completion bash](https://smurf.clouddrove.com/cli/smurf_completion_bash.md): smurf completion bash: Generate the autocompletion script for bash
+- [smurf completion fish](https://smurf.clouddrove.com/cli/smurf_completion_fish.md): smurf completion fish: Generate the autocompletion script for fish
+- [smurf completion powershell](https://smurf.clouddrove.com/cli/smurf_completion_powershell.md): smurf completion powershell: Generate the autocompletion script for powershell
+- [smurf completion zsh](https://smurf.clouddrove.com/cli/smurf_completion_zsh.md): smurf completion zsh: Generate the autocompletion script for zsh
+- [smurf deploy](https://smurf.clouddrove.com/cli/smurf_deploy.md): smurf deploy: Deploy builds and pushes Docker image as per smurf.yaml, then optionally runs Helm deploy.
+- [smurf init](https://smurf.clouddrove.com/cli/smurf_init.md): smurf init: Generate a smurf.yaml configuration file with sdkr and selm sections
+- [smurf mcp](https://smurf.clouddrove.com/cli/smurf_mcp.md): smurf mcp: Let AI agents inspect Terraform, Helm and images through smurf (read-only)
+- [smurf sdkr](https://smurf.clouddrove.com/cli/smurf_sdkr.md): smurf sdkr: Subcommand for Docker-related actions
+- [smurf sdkr build](https://smurf.clouddrove.com/cli/smurf_sdkr_build.md): smurf sdkr build: Build a Docker image with the given name and tag.
+- [smurf sdkr cleanup](https://smurf.clouddrove.com/cli/smurf_sdkr_cleanup.md): smurf sdkr cleanup: Remove old images from a registry, except those in use.
+- [smurf sdkr init](https://smurf.clouddrove.com/cli/smurf_sdkr_init.md): smurf sdkr init: Create a default smurf.yaml file with sdkr configuration
+- [smurf sdkr provision-acr](https://smurf.clouddrove.com/cli/smurf_sdkr_provision-acr.md): smurf sdkr provision-acr: Build and push a Docker image to Azure Container Registry.
+- [smurf sdkr provision-ecr](https://smurf.clouddrove.com/cli/smurf_sdkr_provision-ecr.md): smurf sdkr provision-ecr: Build and push a Docker image to AWS ECR.
+- [smurf sdkr provision-gcp](https://smurf.clouddrove.com/cli/smurf_sdkr_provision-gcp.md): smurf sdkr provision-gcp: Build and push a Docker image to Google Container Registry or Artifact Registry.
+- [smurf sdkr provision-ghcr](https://smurf.clouddrove.com/cli/smurf_sdkr_provision-ghcr.md): smurf sdkr provision-ghcr: Build and push a Docker image to GitHub Container Registry
+- [smurf sdkr provision-hub](https://smurf.clouddrove.com/cli/smurf_sdkr_provision-hub.md): smurf sdkr provision-hub: Build and push a Docker image to Docker Hub or any other registry.
+- [smurf sdkr push](https://smurf.clouddrove.com/cli/smurf_sdkr_push.md): smurf sdkr push: Push cmd helps to push images to Docker Hub, ACR, GCR, ECR
+- [smurf sdkr push aws](https://smurf.clouddrove.com/cli/smurf_sdkr_push_aws.md): smurf sdkr push aws: Push Docker images to ECR
+- [smurf sdkr push az](https://smurf.clouddrove.com/cli/smurf_sdkr_push_az.md): smurf sdkr push az: Push a Docker image to Azure Container Registry.
+- [smurf sdkr push gcp](https://smurf.clouddrove.com/cli/smurf_sdkr_push_gcp.md): smurf sdkr push gcp: Push Docker images to Google Container Registry or Artifact Registry
+- [smurf sdkr push hub](https://smurf.clouddrove.com/cli/smurf_sdkr_push_hub.md): smurf sdkr push hub: Push Docker images to Docker Hub or any other registry
+- [smurf sdkr remove](https://smurf.clouddrove.com/cli/smurf_sdkr_remove.md): smurf sdkr remove: Remove a Docker image from the local system.
+- [smurf sdkr scan](https://smurf.clouddrove.com/cli/smurf_sdkr_scan.md): smurf sdkr scan: Scan a Docker image for known vulnerabilities.
+- [smurf sdkr tag](https://smurf.clouddrove.com/cli/smurf_sdkr_tag.md): smurf sdkr tag: Tag a Docker image for a remote repository
+- [smurf selm](https://smurf.clouddrove.com/cli/smurf_selm.md): smurf selm: Subcommand for Helm-related actions
+- [smurf selm create](https://smurf.clouddrove.com/cli/smurf_selm_create.md): smurf selm create: Create a new Helm chart in the specified directory.
+- [smurf selm diff](https://smurf.clouddrove.com/cli/smurf_selm_diff.md): smurf selm diff: Show what an upgrade would change, without changing it
+- [smurf selm history](https://smurf.clouddrove.com/cli/smurf_selm_history.md): smurf selm history: Show revision history for a release
+- [smurf selm init](https://smurf.clouddrove.com/cli/smurf_selm_init.md): smurf selm init: Create a default smurf.yaml file with selm configuration
+- [smurf selm install](https://smurf.clouddrove.com/cli/smurf_selm_install.md): smurf selm install: Install a Helm chart into a Kubernetes cluster.
+- [smurf selm lint](https://smurf.clouddrove.com/cli/smurf_selm_lint.md): smurf selm lint: Lint a Helm chart.
+- [smurf selm list](https://smurf.clouddrove.com/cli/smurf_selm_list.md): smurf selm list: List Helm releases
+- [smurf selm plugin](https://smurf.clouddrove.com/cli/smurf_selm_plugin.md): smurf selm plugin: Manage Helm plugins
+- [smurf selm plugin install](https://smurf.clouddrove.com/cli/smurf_selm_plugin_install.md): smurf selm plugin install: Install one or more Helm plugins (comma-separated).
+- [smurf selm plugin list](https://smurf.clouddrove.com/cli/smurf_selm_plugin_list.md): smurf selm plugin list: List all installed Helm plugins.
+- [smurf selm plugin uninstall](https://smurf.clouddrove.com/cli/smurf_selm_plugin_uninstall.md): smurf selm plugin uninstall: Uninstall one or multiple Helm plugins.
+- [smurf selm provision](https://smurf.clouddrove.com/cli/smurf_selm_provision.md): smurf selm provision: Lint a chart, then install or upgrade the release
+- [smurf selm pull](https://smurf.clouddrove.com/cli/smurf_selm_pull.md): smurf selm pull: Download a chart from a repository
+- [smurf selm repo](https://smurf.clouddrove.com/cli/smurf_selm_repo.md): smurf selm repo: Add, update, or manage chart repositories
+- [smurf selm repo add](https://smurf.clouddrove.com/cli/smurf_selm_repo_add.md): smurf selm repo add: Add a chart repository
+- [smurf selm repo debug](https://smurf.clouddrove.com/cli/smurf_selm_repo_debug.md): smurf selm repo debug: Debug Helm repository configuration
+- [smurf selm repo update](https://smurf.clouddrove.com/cli/smurf_selm_repo_update.md): smurf selm repo update: Update chart repositories
+- [smurf selm rollback](https://smurf.clouddrove.com/cli/smurf_selm_rollback.md): smurf selm rollback: Roll back a release to a previous revision
+- [smurf selm status](https://smurf.clouddrove.com/cli/smurf_selm_status.md): smurf selm status: Status of a Helm release.
+- [smurf selm template](https://smurf.clouddrove.com/cli/smurf_selm_template.md): smurf selm template: Render chart templates
+- [smurf selm test](https://smurf.clouddrove.com/cli/smurf_selm_test.md): smurf selm test: Run the tests of a deployed release
+- [smurf selm uninstall](https://smurf.clouddrove.com/cli/smurf_selm_uninstall.md): smurf selm uninstall: Uninstall a Helm release and all its resources
+- [smurf selm upgrade](https://smurf.clouddrove.com/cli/smurf_selm_upgrade.md): smurf selm upgrade: Upgrade a deployed Helm chart.
+- [smurf stf](https://smurf.clouddrove.com/cli/smurf_stf.md): smurf stf: Subcommand for Terraform-related actions
+- [smurf stf apply](https://smurf.clouddrove.com/cli/smurf_stf_apply.md): smurf stf apply: Apply the changes required to reach the desired state of Terraform Infrastructure
+- [smurf stf destroy](https://smurf.clouddrove.com/cli/smurf_stf_destroy.md): smurf stf destroy: Destroy the Terraform Infrastructure
+- [smurf stf drift](https://smurf.clouddrove.com/cli/smurf_stf_drift.md): smurf stf drift: Detect drift between state and infrastructure for Terraform
+- [smurf stf fmt](https://smurf.clouddrove.com/cli/smurf_stf_fmt.md): smurf stf fmt: Format the Terraform Infrastructure
+- [smurf stf graph](https://smurf.clouddrove.com/cli/smurf_stf_graph.md): smurf stf graph: Generate a visual graph of Terraform resources
+- [smurf stf import](https://smurf.clouddrove.com/cli/smurf_stf_import.md): smurf stf import: Import existing infrastructure into Terraform state
+- [smurf stf init](https://smurf.clouddrove.com/cli/smurf_stf_init.md): smurf stf init: Initialize Terraform
+- [smurf stf output](https://smurf.clouddrove.com/cli/smurf_stf_output.md): smurf stf output: Generate output for the current state of Terraform Infrastructure
+- [smurf stf plan](https://smurf.clouddrove.com/cli/smurf_stf_plan.md): smurf stf plan: Generate and show an execution plan for Terraform
+- [smurf stf provision](https://smurf.clouddrove.com/cli/smurf_stf_provision.md): smurf stf provision: Its the combination of init, plan, apply, output for Terraform
+- [smurf stf refresh](https://smurf.clouddrove.com/cli/smurf_stf_refresh.md): smurf stf refresh: Update the state file of your infrastructure
+- [smurf stf show](https://smurf.clouddrove.com/cli/smurf_stf_show.md): smurf stf show: Show Terraform state or saved plan details
+- [smurf stf state-list](https://smurf.clouddrove.com/cli/smurf_stf_state-list.md): smurf stf state-list: List resources in the Terraform state
+- [smurf stf state-pull](https://smurf.clouddrove.com/cli/smurf_stf_state-pull.md): smurf stf state-pull: Pull and display the current remote state
+- [smurf stf state-push](https://smurf.clouddrove.com/cli/smurf_stf_state-push.md): smurf stf state-push: Push local state to remote backend
+- [smurf stf state-rm](https://smurf.clouddrove.com/cli/smurf_stf_state-rm.md): smurf stf state-rm: Remove resources from the Terraform state
+- [smurf stf validate](https://smurf.clouddrove.com/cli/smurf_stf_validate.md): smurf stf validate: Validate Terraform changes
+- [smurf version](https://smurf.clouddrove.com/cli/smurf_version.md): smurf version: Print detailed version information

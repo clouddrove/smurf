@@ -1,0 +1,3485 @@
+# Smurf
+
+> Smurf is an open source command line for Docker, Helm and Terraform, made by CloudDrove. `smurf sdkr` builds, scans and pushes images, `smurf selm` deploys and checks Helm releases, `smurf stf` plans and applies Terraform, and `smurf deploy` runs a whole pipeline from `smurf.yaml`.
+
+- Install: `brew install clouddrove/homebrew-tap/smurf`, the image `ghcr.io/clouddrove/smurf`, or the GitHub Action `clouddrove/smurf`
+- `smurf mcp` is a read-only MCP server. Agents can inspect and diff, but not deploy
+- `-o json` prints one JSON document on stdout, and logs go to stderr
+- Exit codes: 0 success, 1 failure, and with `--detailed-exitcode` 2 when changes are pending
+- Look before you change: `smurf selm diff` and `smurf stf plan`
+
+
+---
+Source: https://smurf.clouddrove.com/
+
+<div class="hero" markdown>
+<div class="wrap" markdown>
+<div markdown>
+
+# One command line for Docker, Helm and Terraform
+
+Build and scan images, deploy charts and plan infrastructure. The same commands work on your laptop, in any CI system and for AI agents.
+
+```bash
+brew install clouddrove/homebrew-tap/smurf
+```
+
+<div class="actions" markdown>
+[Deploy your first app](tutorial.md){ .md-button .md-button--primary }
+[Install another way](installation.md){ .md-button }
+</div>
+
+</div>
+<div markdown>
+
+=== "Helm"
+
+    ![smurf selm upgrade installing a release and listing its running pod](img/upgrade.svg){ .term }
+
+=== "Terraform"
+
+    ![smurf stf plan showing two resources that would be updated](img/plan-update.svg){ .term }
+
+=== "Docker"
+
+    ![smurf sdkr build finishing with the image size and platform](img/build.svg){ .term }
+
+</div>
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap pair" markdown>
+<div markdown>
+
+## A deploy succeeds only when its pods are ready
+
+Smurf watches the pods after an upgrade. If one does not start, the command fails and names the pod, the image and the reason, so you do not have to search with `kubectl`.
+
+[How upgrades are checked](selm.md#upgrade)
+
+</div>
+
+![A failed smurf selm upgrade that names the pod and the missing image](img/failed.svg){ .term }
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## See what an upgrade changes before it runs
+
+`smurf selm diff` shows every object an upgrade would touch, with the values of Secrets hidden. It only reads from the cluster, so AI agents can use it too.
+
+![A diff of a Deployment where replicas goes from 1 to 3](img/diff.svg){ .term }
+
+[Review an upgrade](selm.md#diff)
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## Apply exactly the plan that was reviewed
+
+Save a plan, let someone read it, then apply that file. In CI the job summary shows what would change, with deletions first and secrets left out. `--comment` puts it in the pull request.
+
+```bash
+smurf stf plan --dir infra --out reviewed.tfplan
+smurf stf apply reviewed.tfplan --dir infra
+```
+
+[Terraform commands](stf.md)
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## One command for a whole repository
+
+Name what depends on what, and Smurf applies the directories in that order. If one fails, those that need it are skipped. Services with their own `smurf.yaml` are deployed side by side.
+
+```bash
+smurf stf apply --dir 'infra/*'
+smurf deploy --dir 'services/*' --parallel 4 --changed-since "$LAST_DEPLOYED_COMMIT"
+```
+
+[Apply in order](stf.md#apply-several-directories-in-order) and [deploy several services](deploy.md#several-services-in-one-repository)
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## Runs in the CI system you already have
+
+=== "GitHub Actions"
+
+    ```yaml
+    - uses: clouddrove/smurf@v1.5.0
+      with:
+        version: v1.5.0
+    - run: smurf stf init --dir infra
+    - run: smurf stf plan --dir infra
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    plan:
+      image:
+        name: ghcr.io/clouddrove/smurf:v1.5.0
+        entrypoint: [""]
+      script:
+        - smurf stf init --dir infra
+        - smurf stf plan --dir infra
+    ```
+
+=== "CircleCI"
+
+    ```yaml
+    jobs:
+      plan:
+        docker:
+          - image: ghcr.io/clouddrove/smurf:v1.5.0
+        steps:
+          - checkout
+          - run: smurf stf init --dir infra
+          - run: smurf stf plan --dir infra
+    ```
+
+=== "Jenkins"
+
+    ```groovy
+    agent {
+      docker {
+        image 'ghcr.io/clouddrove/smurf:v1.5.0'
+        args '--entrypoint='
+      }
+    }
+    ```
+
+[Complete examples for each system](ci.md)
+
+</div>
+</div>
+
+<div class="section" markdown>
+<div class="wrap" markdown>
+
+## AI agents can look, but not change anything
+
+`smurf mcp` gives Claude Code, Cursor, Copilot and other agents six read-only tools. Scripts get the same answers with `-o json`.
+
+| You ask | The agent uses |
+|---|---|
+| Why is the `api` release in `prod` failing? | `helm_status` |
+| What is deployed, and at which version? | `helm_list` |
+| What would this upgrade change? | `helm_diff` |
+| What would an apply change? | `terraform_plan` |
+| Does the real infrastructure still match the code? | `terraform_drift` |
+| Which vulnerabilities does this image have? | `docker_scan` |
+
+[Connect your agent](ai-agents.md)
+
+</div>
+</div>
+
+
+---
+Source: https://smurf.clouddrove.com/advanced/
+
+# Advanced
+
+Advanced topics, optional features, and troubleshooting for Smurf v1.5.0.
+
+## AI-assisted error analysis
+
+Several `stf` commands accept an `--ai` flag that sends error output to OpenAI for analysis and suggested fixes.
+
+**Setup:**
+
+```bash
+export OPENAI_API_KEY=sk-your-key-here
+```
+
+**Usage:**
+
+```bash
+smurf stf plan --ai
+smurf stf apply --ai --auto-approve
+smurf stf validate --ai
+smurf stf show --ai
+```
+
+When a command fails, Smurf can provide AI-generated context about the error. The explanation goes to stderr, so output such as `-o json` stays readable for other programs. This is optional and requires a valid OpenAI API key.
+
+## Credential management
+
+Smurf supports multiple credential sources, resolved in priority order:
+
+1. Environment variables
+2. `smurf.yaml` configuration fields
+3. Cloud provider CLI defaults (AWS CLI, `gcloud`, Azure CLI)
+
+| Provider | Environment variables |
+|----------|----------------------|
+| AWS ECR | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_DEFAULT_REGION` |
+| Docker Hub | `DOCKER_USERNAME`, `DOCKER_PASSWORD` |
+| GHCR | `GITHUB_USERNAME`, `GITHUB_TOKEN` |
+| GCP | `GOOGLE_APPLICATION_CREDENTIALS`, `GCLOUD_PROJECT` |
+| Azure ACR | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` |
+
+See [Configuration](configuration.md) for the full field reference.
+
+## Debug mode
+
+Enable verbose output for Helm operations:
+
+```bash
+smurf selm upgrade my-release ./chart --debug
+```
+
+## Common issues
+
+### Docker daemon not running
+
+```
+Cannot connect to the Docker daemon
+```
+
+Ensure Docker is installed and the daemon is running. On Linux, add your user to the `docker` group or use `sudo`.
+
+### Helm release conflicts
+
+```
+Error: release already exists
+```
+
+Use `--install` with upgrade to handle existing releases:
+
+```bash
+smurf selm upgrade my-release ./chart --install
+```
+
+### Terraform state lock
+
+```
+Error acquiring the state lock
+```
+
+Another process holds the state lock. Wait for it to finish, or use `terraform force-unlock` if the lock is stale.
+
+### Invalid version in GitHub Actions
+
+```
+Invalid version format. Expected format: vX.Y.Z
+```
+
+Pin the version with a `v` prefix:
+
+```yaml
+with:
+  version: v1.5.0
+```
+
+### smurf.yaml not found
+
+```
+unable to read the file
+```
+
+Run `smurf init` in the working directory or pass values via CLI flags instead.
+
+## Architecture notes
+
+Smurf is built with:
+
+- **[Cobra](https://github.com/spf13/cobra)** — CLI framework
+- **[pterm](https://github.com/pterm/pterm)** — terminal formatting
+- **Docker SDK** — container operations
+- **Helm v3 SDK** — Kubernetes chart management
+- **terraform-exec** — Terraform programmatic execution
+
+Each subcommand group (`sdkr`, `selm`, `stf`) maps to an internal package that wraps the underlying tool's SDK or binary.
+
+## Contributing
+
+Contributions are welcome. To get started:
+
+1. Fork the [Smurf repository](https://github.com/clouddrove/smurf)
+2. Create a feature branch
+3. Make your changes with tests where applicable
+4. Update documentation if behavior changes
+5. Open a pull request
+
+### Development setup
+
+```bash
+git clone https://github.com/clouddrove/smurf.git
+cd smurf
+go test ./...
+go build -o smurf .
+```
+
+## License
+
+Smurf is licensed under the [Apache License 2.0](https://github.com/clouddrove/smurf/blob/master/LICENSE).
+
+## Support
+
+- [GitHub Issues](https://github.com/clouddrove/smurf/issues)
+- Email: [hello@clouddrove.com](mailto:hello@clouddrove.com)
+- [CloudDrove Slack Community](https://www.launchpass.com/devops-talks)
+
+## Related projects
+
+- [CloudDrove Terraform Modules](https://registry.terraform.io/namespaces/clouddrove)
+- [CloudDrove GitHub Shared Workflows](https://github.com/clouddrove/github-shared-workflows)
+
+
+---
+Source: https://smurf.clouddrove.com/ai-agents/
+
+# AI agents and automation
+
+smurf gives scripts and AI agents the same answers it gives people, without anyone parsing terminal text.
+
+| You want | Use |
+|---|---|
+| An agent that can investigate on its own | `smurf mcp` |
+| A script or pipeline step that reads a result | `-o json` |
+| A person to read why something failed | normal output, or `--ai` |
+
+## MCP server
+
+`smurf mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. The agent starts it, so there is nothing to host.
+
+=== "Claude Code"
+
+    ```bash
+    claude mcp add smurf -- smurf mcp
+    ```
+
+=== "Cursor, VS Code and others"
+
+    ```json
+    { "mcpServers": { "smurf": { "command": "smurf", "args": ["mcp"] } } }
+    ```
+
+Then ask, for example, "why is the `api` release in `prod` failing?".
+
+| Tool | Answers |
+|---|---|
+| `helm_status` | Is this release healthy, and if not, which pods fail and why? |
+| `helm_list` | What is deployed, and at which version? |
+| `helm_diff` | What would this upgrade change? |
+| `terraform_plan` | What would an apply change? |
+| `terraform_drift` | Does the real infrastructure still match the code? |
+| `docker_scan` | Which vulnerabilities does this image have, and what fixes them? |
+
+### Safety
+
+- **Every tool is read-only.** There is no tool to apply, upgrade, push or delete.
+- **Terraform attribute values are never returned**, because they can hold secrets. Common credential formats in error text are masked.
+- **`helm_diff` masks the values of Secrets.** It still shows which keys change. A credential in another object, such as a ConfigMap, is masked only when its name or format gives it away.
+- **It uses your current access.** The server sees the kubeconfig context and cloud credentials of the shell that started it. For production, start it with read-only credentials.
+- **Planning runs code.** Terraform runs the providers and data sources in the configuration, so only point it at code you trust.
+
+## Instructions for your agent
+
+[AGENTS.md](https://github.com/clouddrove/smurf/blob/master/AGENTS.md) tells an agent to inspect first and to ask before it changes anything. Copy the first part into the instructions of your own repository. [llms.txt](https://smurf.clouddrove.com/llms.txt) lists this documentation for LLM tools.
+
+## JSON output
+
+![A failed deploy as JSON, with the pod and the reason](img/json-failure.svg)
+
+`stf plan`, `stf drift`, `selm diff`, `selm upgrade` and `deploy` accept `-o json`. Stdout holds one document and logs go to stderr:
+
+```json
+{
+  "schema_version": 1,
+  "command": "selm upgrade",
+  "status": "error",
+  "data": { "release": "api", "unhealthy_pods": [ { "name": "api-7d9f", "status": "ImagePullBackOff", "reason": "..." } ] },
+  "error": "timeout: resources not healthy after 2m0s"
+}
+```
+
+With several directories, `stf plan` and `stf drift` put a `directories` list in `data`. See [Several directories](stf.md#several-directories).
+
+Fields may be added at any time. `schema_version` changes only when a field is removed or changes meaning.
+
+```bash
+# Stop a pipeline when the plan would delete or replace anything
+smurf stf plan -o json --out=tfplan 2>/dev/null \
+  | jq -e '.status == "ok" and .data.summary.delete == 0 and .data.summary.replace == 0'
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Failed; `status` is `error` |
+| `2` | Only `stf plan` and `selm diff` with `--detailed-exitcode`: succeeded, with changes pending |
+
+
+---
+Source: https://smurf.clouddrove.com/ci/
+
+# Use smurf in any CI system
+
+smurf is one binary and one container image, so it runs the same way everywhere. Configuration comes from `smurf.yaml`, flags and environment variables, never from the CI system.
+
+| CI system | How to run smurf | Where failures show up |
+|---|---|---|
+| GitHub Actions | `clouddrove/smurf` action | Annotations and job summary |
+| GitLab CI | Container image | Log and report file |
+| CircleCI | Container image | Log and report file |
+| Jenkins | Container image | Log and report file |
+| Anything else | Container image or binary | Log and report file |
+
+The image is `ghcr.io/clouddrove/smurf`, for `linux/amd64`. It includes Terraform, Trivy, SOPS, the Docker CLI, the AWS CLI, gcloud with the GKE login plugin, Git, curl and jq. On ARM runners, install the binary instead.
+
+Pin a version, such as `ghcr.io/clouddrove/smurf:v1.5.0`, so that a pipeline does not change on its own.
+
+## Failure report
+
+Set `SMURF_SUMMARY_FILE` to an absolute path, and smurf writes a Markdown report there when a Helm release fails: each unhealthy pod, its state and the reason. The file is created only if there is something to report. On GitHub Actions this goes to the job summary and needs no setup.
+
+## Terraform plan summary
+
+`smurf stf plan` adds a table of what would change to the job summary, with deletions and replacements first. Attribute values are left out, because they can be secrets. In other systems it goes to `SMURF_SUMMARY_FILE`.
+
+This is what a reviewer sees:
+
+> **📝 Terraform plan: 0 to create, 2 to update, 0 to replace, 0 to delete**
+>
+> Directory: `infra`
+>
+> | Action | Resource |
+> |---|---|
+> | update | `terraform_data.database` |
+> | update | `terraform_data.network` |
+> | update | `output.network` |
+
+With [several directories](stf.md#several-directories), the summary starts with one table that has a row per directory, followed by the changes of each:
+
+> **⚠️ Terraform plan by directory**
+>
+> | Directory | Create | Update | Replace | Delete | Result |
+> |---|---|---|---|---|---|
+> | `infra/app` | 1 | 0 | 0 | 0 | changes |
+> | `infra/db` | 0 | 0 | 1 | 0 | changes |
+> | `infra/net` | 0 | 0 | 0 | 0 | no changes |
+
+To apply exactly the plan that was reviewed, save it and hand the file over:
+
+```bash
+smurf stf plan --dir infra --out reviewed.tfplan
+smurf stf apply reviewed.tfplan --dir infra
+```
+
+A plan file holds secrets in clear text. Store it only where the state is allowed to be.
+
+## Slack alerts
+
+Put the address of a [Slack incoming webhook](https://api.slack.com/messaging/webhooks) into the variable `SMURF_SLACK_WEBHOOK`. Smurf then sends a message when
+
+- `deploy`, or a command of `selm` or `stf` that changes something, fails
+- `stf drift` finds drift
+
+```yaml
+on:
+  schedule: [{cron: "0 6 * * *"}]
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    env:
+      SMURF_SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+    steps:
+      # check out the code, install smurf and log in to the cloud first
+      - run: smurf stf init --dir 'infra/*'
+      - run: smurf stf drift --dir 'infra/*' --detailed-exitcode
+```
+
+- The message has the command, the environment, the start of the error and a link to the job. Known kinds of secrets are removed from the error. Use a channel for people who may also read the job log.
+- `SMURF_SLACK_ON=always` announces successful changes too.
+- `deploy --dir` sends one message for all services. A `--dry-run` sends none.
+- The address is a secret: anyone who has it can write to the channel. Smurf never prints it.
+- When Slack cannot be reached, there is a warning, and the result of the command stays the same.
+
+## Comment on the pull request
+
+`--comment` writes the summary of `stf plan`, `selm diff` or `deploy --dry-run` to the pull request, or the merge request in GitLab. The next run updates that comment, so there is one per plan and per release.
+
+=== "GitHub Actions"
+
+    ```yaml
+    on: pull_request
+    permissions:
+      contents: read
+      pull-requests: write
+    jobs:
+      plan:
+        runs-on: ubuntu-latest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+          - run: smurf stf init --dir 'infra/*'
+          - run: smurf stf plan --dir 'infra/*' --comment
+          - run: smurf selm diff web ./chart -n prod --comment
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    plan:
+      image:
+        name: ghcr.io/clouddrove/smurf:v1.5.0
+        entrypoint: [""]
+      rules:
+        - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      script: # GITLAB_TOKEN is a masked CI/CD variable with a project access token, scope api
+        - smurf stf init --dir infra
+        - smurf stf plan --dir infra --comment
+    ```
+
+- The comment names resources and Kubernetes objects, and the commit. Values stay in the log.
+- When the comment cannot be written, for example because a fork has a read-only token, there is a warning and the command still succeeds.
+- When a plan of a single directory fails, the comment of the last run stays. Compare its commit.
+- Outside a pull request, `--comment` does nothing.
+
+## Run only what changed
+
+In a repository with many Terraform directories or services, `--changed-since` skips the ones that a change does not touch. It works with `stf plan`, `sdkr build` and `deploy`:
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0 # the comparison needs the history
+- run: smurf stf plan --dir 'infra/*' --changed-since "origin/$GITHUB_BASE_REF"
+- id: build
+  run: smurf sdkr build ghcr.io/acme/api:v1 --context services/api --changed-since "origin/$GITHUB_BASE_REF"
+- if: steps.build.outputs.skipped == 'false'
+  run: smurf sdkr scan ghcr.io/acme/api:v1 --fail-on high
+```
+
+`GITHUB_BASE_REF` is set for pull requests. GitLab has `CI_MERGE_REQUEST_DIFF_BASE_SHA`, and Jenkins `origin/$CHANGE_TARGET`. If the commit cannot be found, the command fails instead of skipping anything.
+
+What counts as changed: [Terraform](stf.md#only-what-changed), [images](sdkr.md#skip-a-build-when-nothing-changed), [deployments](deploy.md#several-services-in-one-repository).
+
+## Pass the plan result to later steps
+
+`smurf stf plan` hands over two values, for one or several directories:
+
+| Name | Value |
+|---|---|
+| `has_changes` | `true` if anything would change |
+| `has_destructions` | `true` if anything would be deleted or replaced |
+
+```yaml
+- id: plan
+  run: smurf stf plan --dir 'infra/*'
+- if: steps.plan.outputs.has_destructions == 'true'
+  run: echo "This plan destroys something. Review it first."
+```
+
+If the plan fails in any directory, neither value is set. Outside GitHub Actions they go to `SMURF_OUTPUT_FILE`, as described below.
+
+## Pass the pushed image to later steps
+
+Every `smurf sdkr push`, `provision-*` and `smurf deploy` hands over two values:
+
+| Name | Value |
+|---|---|
+| `digest` | `sha256:...` |
+| `image` | `repository@sha256:...`, which always means the image you just pushed |
+
+On GitHub Actions they are step outputs and need no setup. Pushing to GHCR needs `packages: write` under the job's `permissions`:
+
+```yaml
+- id: push
+  env:
+    GITHUB_USERNAME: ${{ github.actor }}
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  run: smurf sdkr provision-ghcr ghcr.io/acme/api:v1 --yes
+- run: echo "Pushed ${{ steps.push.outputs.image }}"
+```
+
+In other systems, set `SMURF_OUTPUT_FILE` to an absolute path. Smurf appends `name=value` lines there, which GitLab reads as a `dotenv` report and a shell can `source`.
+
+## GitLab CI
+
+```yaml
+plan:
+  image:
+    name: ghcr.io/clouddrove/smurf:v1.5.0
+    entrypoint: [""]
+  variables:
+    SMURF_SUMMARY_FILE: $CI_PROJECT_DIR/smurf-summary.md
+  script:
+    - smurf stf init --dir infra
+    - smurf stf plan --dir infra
+  artifacts:
+    when: always
+    paths: [smurf-summary.md]
+```
+
+## CircleCI
+
+```yaml
+version: 2.1
+jobs:
+  plan:
+    docker:
+      - image: ghcr.io/clouddrove/smurf:v1.5.0
+    environment:
+      SMURF_SUMMARY_FILE: /tmp/smurf-summary.md
+    steps:
+      - checkout
+      - run: smurf stf init --dir infra
+      - run: smurf stf plan --dir infra
+      - store_artifacts:
+          path: /tmp/smurf-summary.md
+workflows:
+  main:
+    jobs: [plan]
+```
+
+## Jenkins
+
+Needs the Docker Pipeline plugin.
+
+```groovy
+pipeline {
+  agent {
+    docker {
+      image 'ghcr.io/clouddrove/smurf:v1.5.0'
+      args '--entrypoint='
+    }
+  }
+  environment {
+    HOME = "${WORKSPACE}"
+    SMURF_SUMMARY_FILE = "${WORKSPACE}/smurf-summary.md"
+  }
+  stages {
+    stage('Plan') {
+      steps {
+        sh 'smurf stf init --dir infra'
+        sh 'smurf stf plan --dir infra'
+      }
+    }
+  }
+  post {
+    always { archiveArtifacts artifacts: 'smurf-summary.md', allowEmptyArchive: true }
+  }
+}
+```
+
+`HOME` is set because Jenkins runs the container as its own user, which has no home directory in the image.
+
+## Stop on destructive changes
+
+This works in any system, because the plan is one JSON document on stdout. It needs `jq`.
+
+```bash
+smurf stf plan --dir infra -o json > plan.json
+jq -e '.data.summary.delete == 0 and .data.summary.replace == 0' plan.json
+```
+
+See [AI agents and automation](ai-agents.md) for the format and exit codes.
+
+## Building images
+
+Ready-made pipelines for ECR, GitLab, GHCR, Docker Hub, ACR and Google: [Push to your registry](registries.md).
+
+`smurf sdkr` talks to a Docker daemon, so the job needs one: `docker:dind` as a service on GitLab, `setup_remote_docker` on CircleCI, or the host socket on Jenkins. Access to the host socket is equivalent to root on that host, so use it only on runners you trust.
+
+Runners that start empty rebuild every layer. Pass `--cache`, or set `sdkr.cache` in `smurf.yaml`, to keep the layers in your registry. This works the same on every CI system:
+
+```bash
+smurf sdkr build ghcr.io/myorg/my-app:v1.0.0 --cache ghcr.io/myorg/my-app:buildcache
+```
+
+Log in to that registry first. See [Faster builds in CI](sdkr.md#faster-builds-in-ci).
+
+
+---
+Source: https://smurf.clouddrove.com/configuration/
+
+# smurf.yaml Configuration Reference
+
+`smurf.yaml` is the shared configuration file read by `sdkr`, `selm`, `stf`, and `smurf deploy`. Its structure is defined by the `Config` struct in `configs/types.go`. If a required flag or environment variable is missing at runtime, the command falls back to the matching value in this file.
+
+Generate a starter config with:
+
+```bash
+smurf init
+```
+
+> **Security warning**
+> Never commit `smurf.yaml` to version control once it holds real credentials (Docker Hub tokens, GitHub tokens, AWS keys, Azure subscription/resource-group IDs, GCP service-account paths). Prefer environment variables, or the `${ENV_VAR}` interpolation described below, over plaintext secrets. `smurf init`, `smurf sdkr init`, and `smurf selm init` all create the file with permissions `0600` (owner read/write only) precisely because it can hold secrets, and all three refuse to run if `smurf.yaml` already exists, so they never silently overwrite your configuration.
+
+## Credential fallback order
+
+Smurf resolves credentials and defaults in this order:
+
+1. **CLI flags** passed on the command line
+2. **Environment variables** (for example `DOCKER_USERNAME`, `GITHUB_TOKEN`, `AWS_ACCESS_KEY_ID`)
+3. **`smurf.yaml`** fields (this reference): the chosen [environment](#environments) first, then the base sections
+4. **Cloud provider CLI defaults** (`~/.aws/credentials`, `gcloud auth`, Azure CLI session), where the underlying SDK supports it
+
+## `${ENV_VAR}` interpolation
+
+Every string field below is expanded against the process environment before use:
+
+- Only the braced form `${VAR_NAME}` is recognized. Bare `$VAR_NAME` is left as a literal string.
+- A referenced variable that is not set expands to an empty string.
+- When a variable in `sdkr.imageName` or `selm.namespace` is not set, the name stays as it is written, for example `${TAG}`, and the command that uses it fails. Otherwise the image would become `latest`, or the release would go to `default`. `stf.dir` is an error when nothing is left of it.
+- Any other `$` in the value (for example inside a password like `P@ss$word123`) is left untouched.
+
+```yaml
+sdkr:
+  docker_password: "${DOCKER_PASSWORD}"
+  awsAccessKey: "${AWS_ACCESS_KEY_ID}"
+```
+
+## `sdkr` section (`SdkrConfig`)
+
+| Field (YAML key) | Type | Purpose |
+|---|---|---|
+| `docker_password` | string | Docker Hub password used by `sdkr push hub` / `provision-hub` when `DOCKER_PASSWORD` is not already set in the environment. |
+| `docker_username` | string | Docker Hub username, same fallback behavior as `docker_password`. |
+| `github_username` | string | GitHub username for GHCR auth (`GITHUB_USERNAME` fallback), used by `provision-ghcr` and `smurf deploy`. |
+| `github_token` | string | GitHub personal access token with `write:packages` scope, used for GHCR auth (`GITHUB_TOKEN` fallback). |
+| `provisionAcrRegistryName` | string | Azure Container Registry name, used by `provision-acr` when `--registry-name` is not passed. |
+| `provisionAcrResourceGroup` | string | Azure resource group containing the registry, used by `provision-acr` when `--resource-group` is not passed. |
+| `provisionAcrSubscriptionID` | string | Azure subscription ID, used by `provision-acr` when `--subscription-id` is not passed. |
+| `provisionGcrProjectID` | string | GCP project ID, used as a fallback by `push gcp` when `--project-id` is not passed and no image argument is given (`provision-gcp` requires `--project-id` explicitly for short image names). |
+| `google_application_credentials` | string | Path to a GCP service-account JSON key file; exported as `GOOGLE_APPLICATION_CREDENTIALS` if that variable is not already set. |
+| `imageName` | string | Image name (optionally `name:tag`) used by `build`, `push`, and all `provision-*` commands when no image argument is given. |
+| `targetImageTag` | string | Target used by `sdkr tag` when no target argument is given. A bare tag such as `v1.0.0` is applied to the repository of the source image. A value with a `/` or `:` is a full image reference. |
+| `awsAccessKey` | string | Reserved for AWS access key ID. Currently only interpolated by `smurf init`/`sdkr init`; no command reads it back. AWS auth for ECR uses the standard AWS SDK credential chain (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION` env vars, shared config, or IAM role) instead. |
+| `awsSecretKey` | string | Reserved for AWS secret access key; same caveat as `awsAccessKey` above. |
+| `awsRegion` | string | Reserved for AWS region; same caveat as `awsAccessKey` above. |
+| `context` | string | Build context directory, used by `build`, every `provision-*` command and `smurf deploy` when `--context` is not passed. Relative to the directory smurf runs in, which is also the default. |
+| `dockerfile` | string | Path of the Dockerfile inside `context` (default `Dockerfile`), used by the same commands when neither `--file` nor `--context` is passed. |
+| `target` | string | Build stage to build, used when `--target` is not passed. |
+| `platform` | string | Platform of the image, such as `linux/arm64`, used when `--platform` is not passed. |
+| `buildArgs` | map | Build arguments, used when `--build-arg` is not passed. Docker keeps them in the image history, so do not put secrets here. |
+| `cache` | string | Image reference that keeps the build cache in a registry, used by `build`, every `provision-*` command and `smurf deploy` when `--cache` is not passed. |
+| `awsECR` | bool | When `true`, `smurf deploy` pushes to AWS ECR. |
+| `dockerHub` | bool | When `true`, `smurf deploy` pushes to Docker Hub. |
+| `registry` | bool | When `true`, `smurf deploy` pushes to the registry in `imageName`, such as GitLab or Harbor, with the login that `docker login` saved. |
+| `ghcrRepo` | bool | When `true`, `smurf deploy` pushes to GitHub Container Registry. |
+| `gcpRepo` | bool | When `true`, `smurf deploy` pushes to GCP (GCR or Artifact Registry). |
+
+Only one of `awsECR` / `dockerHub` / `registry` / `ghcrRepo` / `gcpRepo` should be `true` at a time; `smurf deploy` picks the first matching registry in that order and prints a warning.
+
+## `selm` section (`SelmConfig`)
+
+| Field (YAML key) | Type | Purpose |
+|---|---|---|
+| `deployHelm` | bool | When `true`, `smurf deploy` installs or upgrades the Helm release after the image push completes. |
+| `releaseName` | string | Helm release name used by `smurf deploy` (defaults to the chart's base name if empty). |
+| `namespace` | string | Kubernetes namespace for the release (defaults to `default` if empty). |
+| `chartName` | string | Path to the Helm chart to install/upgrade. |
+| `valuesFiles` | list | More values files, applied after `fileName` in this order, such as one [encrypted with SOPS](selm.md#encrypted-values). |
+| `kustomize` | string | Directory of a Kustomize component that [changes what the chart renders](selm.md#kustomize-patches) |
+| `imageDigest` | bool | When `true`, `smurf deploy` sets `image.tag` to `TAG@sha256:...`, so the cluster runs [exactly the image that was pushed](deploy.md#deploy-by-digest). Default `false` |
+| `updateCRDs` | bool | When `true`, also create and update the [CRDs of the chart](selm.md#custom-resource-definitions). Default `false` |
+| `fileName` | string | Path to a values file to apply; if empty, `smurf deploy` uses the `values.yaml` inside the chart, or else the one next to it. |
+| `atomic` | bool | When `true`, `smurf deploy` rolls back a Helm upgrade that fails, and removes an installation that fails. |
+| `revision` | int | Revision number used as the fallback for `smurf selm rollback` when no `[REVISION]` argument is given. Not string-interpolated (it is an integer field). |
+
+## `stf` section (`StfConfig`)
+
+Optional. The `stf` commands also work without a `smurf.yaml`.
+
+| Field (YAML key) | Type | Purpose |
+|---|---|---|
+| `dir` | string | Terraform directory, used by every `stf` command when `--dir` is not passed. Relative to the directory smurf runs in. |
+| `varFiles` | list | Variable files, used when `--var-file` is not passed. Looked up in `dir` first, then in the current directory. |
+| `vars` | map | Variables, used when neither `--var` nor `--var-file` is passed. Write lists and maps as a string: `zones: '["a", "b"]'`. |
+
+Each flag replaces its own setting completely; values are not combined. `--var-file` also replaces `vars`, because Terraform ranks variables above variable files, and a flag has to win over this file. smurf prints a warning when `vars` is set but not used.
+
+`TF_VAR_name` in the environment wins over `name` in `vars`. As always in Terraform, a variable file wins over `TF_VAR_name`.
+
+`stf apply` with a saved plan uses only `dir`, because the plan already holds its variables. A misspelled field in this section is an error.
+
+## Environments
+
+`environments` holds what differs between, for example, staging and production. Each entry can override any field of `sdkr`, `selm` and `stf`:
+
+```yaml
+sdkr:
+  ghcrRepo: true
+  imageName: "ghcr.io/acme/api:v1.0.0"
+  github_username: "acme"
+  github_token: "${GITHUB_TOKEN}"
+
+selm:
+  deployHelm: true
+  releaseName: "api"
+  chartName: "./charts/api"
+  namespace: "staging"
+  fileName: "values-staging.yaml"
+
+stf:
+  # tool: tofu                     # OpenTofu instead of Terraform
+  dir: "infra"
+  varFiles: ["staging.tfvars"]
+  vars:
+    region: "eu-west-1"
+  # dependsOn:                     # order for several directories
+  #   infra/app: ["infra/network"]
+
+environments:
+  staging:            # the base sections, unchanged
+  prod:
+    selm:
+      namespace: "prod"
+      fileName: "values-prod.yaml"
+    stf:
+      varFiles: ["prod.tfvars"]
+      vars:
+        replicas: "3"  # region still comes from the base
+```
+
+Choose one with `--env` or the `SMURF_ENV` variable. The flag wins.
+
+```bash
+smurf stf init --env prod
+smurf stf plan --env prod      # infra, prod.tfvars, region=eu-west-1, replicas=3
+smurf stf apply --env prod     # shows the environment and directory, then asks
+smurf deploy --env prod        # namespace prod, values-prod.yaml
+```
+
+- Only the fields an environment names change. An explicit `false`, `0`, `""` or `[]` counts and overrides the base.
+- `vars` is merged by name. `vars: {}` removes the variables of the base.
+- Without `--env` and `SMURF_ENV`, the base sections are used and `environments` is ignored.
+- An unknown name, or a misspelled field in the chosen environment, is an error. smurf never falls back to the base silently.
+- With an environment chosen, `selm` commands use its namespace and its `fileName` and `valuesFiles`, even if the release and chart are arguments. `--namespace` and `--values` win over them. Without an environment, they are read only by `smurf deploy`.
+- Environments do not select a Terraform workspace or a backend. Use one directory per environment, or `stf init --reconfigure --backend-config`, to keep their states apart.
+
+!!! warning
+    In the example, both environments use the directory `infra`. They need separate state. Run `smurf stf init --reconfigure --backend-config=prod.hcl --env prod` before you switch, or give each environment its own `dir`.
+
+## Complete annotated example
+
+```yaml
+sdkr:
+  docker_username: "my-docker-username"
+  docker_password: "${DOCKER_PASSWORD}"          # prefer env interpolation over plaintext
+  github_username: "my-github-username"
+  github_token: "${GITHUB_TOKEN}"
+  provisionAcrRegistryName: "myacrregistry"
+  provisionAcrResourceGroup: "my-resource-group"
+  provisionAcrSubscriptionID: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  provisionGcrProjectID: "my-gcr-project-id"
+  google_application_credentials: "/path/to/service-account-key.json"
+  imageName: "my-application"
+  targetImageTag: "v1.0.0"
+  awsAccessKey: "${AWS_ACCESS_KEY_ID}"
+  awsSecretKey: "${AWS_SECRET_ACCESS_KEY}"
+  awsRegion: "us-east-1"
+  dockerfile: "Dockerfile"
+  cache: "ghcr.io/my-org/my-application:buildcache"
+  awsECR: false
+  dockerHub: false
+  ghcrRepo: false
+  gcpRepo: false
+selm:
+  deployHelm: false
+  releaseName: "my-release"
+  namespace: "my-namespace"
+  chartName: "./charts/my-app"
+  fileName: ""
+  revision: 0
+```
+
+## Worked examples
+
+### ECR + Helm deploy
+
+```yaml
+sdkr:
+  awsECR: true
+  imageName: "123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+  dockerfile: "./Dockerfile"
+
+selm:
+  deployHelm: true
+  releaseName: "my-app"
+  namespace: "production"
+  chartName: "./charts/my-app"
+  fileName: "values.yaml"
+```
+
+```bash
+smurf deploy
+```
+
+This builds the Docker image, pushes it to ECR, updates `image.repository` and `image.tag` in the values file, and installs or upgrades the Helm release.
+
+### Docker Hub
+
+```yaml
+sdkr:
+  dockerHub: true
+  imageName: "myorg/my-app:v1.0.0"
+  docker_username: "myorg"
+  docker_password: "${DOCKER_PASSWORD}"
+```
+
+```bash
+export DOCKER_PASSWORD="${{ secrets.DOCKER_PASSWORD }}"
+smurf deploy
+```
+
+### GHCR
+
+```yaml
+sdkr:
+  ghcrRepo: true
+  imageName: "ghcr.io/myorg/my-app:v1.0.0"
+  github_username: "myorg"
+  github_token: "${GITHUB_TOKEN}"
+```
+
+## Per-subcommand init
+
+Each subcommand group can also generate a focused config, with the same `0600` permissions and overwrite protection as `smurf init`:
+
+```bash
+smurf sdkr init   # Docker-focused smurf.yaml
+smurf selm init   # Helm-focused smurf.yaml
+```
+
+Run `smurf init` to scaffold the full file (both sections at once), or `smurf sdkr init` / `smurf selm init` to scaffold only one section.
+
+
+---
+Source: https://smurf.clouddrove.com/deploy/
+
+# Deploy
+
+The `smurf deploy` command runs an end-to-end pipeline: build a Docker image, push it to a configured registry, and optionally deploy via Helm — all driven by `smurf.yaml`.
+
+## Synopsis
+
+```bash
+smurf deploy [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--timeout` | Timeout in seconds for the push, to any registry, and for the Helm operations (default `600`) |
+| `--dir` | Directory of a service with its own `smurf.yaml`. Can be repeated, or a pattern in quotes |
+| `--parallel` | How many services to deploy at the same time (default `1`) |
+| `--changed-since` | Skip what did not change since a Git branch, tag or commit |
+| `--dry-run` | Build and change nothing, and show what the deploy would change in the cluster |
+| `--comment` | With `--dry-run`, write the changes to the pull or merge request |
+| `-o json` | Print one JSON document. Logs go to stderr |
+
+## Prerequisites
+
+- A valid `smurf.yaml` in the current directory (create one with `smurf init`)
+- `imageName` set under `sdkr`
+- One registry flag enabled (`awsECR`, `dockerHub`, `registry`, `ghcrRepo`, or `gcpRepo`)
+- For Helm deployment: `deployHelm: true` with `releaseName` and `chartName` set
+
+## Workflow
+
+```mermaid
+flowchart TD
+    A[Read smurf.yaml] --> B{Registry selected?}
+    B -->|awsECR| C[Build + Push to ECR]
+    B -->|dockerHub| D[Build + Push to Docker Hub]
+    B -->|ghcrRepo| E[Build + Push to GHCR]
+    B -->|gcpRepo| F[Build + Push to GCP]
+    B -->|none| G[Skip push]
+    C --> H{deployHelm?}
+    D --> H
+    E --> H
+    F --> H
+    G --> H
+    H -->|yes| I[Update values.yaml image fields]
+    I --> J{Release exists?}
+    J -->|no| K[helm install]
+    J -->|yes| L[helm upgrade]
+    H -->|no| M[Done]
+    K --> M
+    L --> M
+```
+
+## Configuration example
+
+```yaml
+sdkr:
+  awsECR: true
+  imageName: "123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+
+selm:
+  deployHelm: true
+  releaseName: "my-app"
+  namespace: "production"
+  chartName: "./charts/my-app"
+  fileName: "values.yaml"
+```
+
+## Usage
+
+```bash
+# Ensure config exists
+smurf init
+
+# Edit smurf.yaml with your registry and Helm settings, then:
+smurf deploy
+```
+
+## Several services in one repository
+
+Give every service a directory with its own `smurf.yaml`, and deploy them together:
+
+```bash
+smurf deploy --dir 'services/*'                 # one after the other
+smurf deploy --dir 'services/*' --parallel 4    # four at a time
+smurf deploy --dir services/api --dir services/web
+```
+
+- A pattern matches the directories that hold a `smurf.yaml`. Paths in that file are relative to it.
+- One failure does not stop the others. The exit code is `1` if any service failed.
+- The other flags, such as `--env` and `--timeout`, apply to every service.
+- Each service runs on its own, so the credentials in one `smurf.yaml` are not used for another.
+- With `-o json`, `data.services` lists each service with its `status` and the `data` of its deployment. The step outputs `image`, `digest` and `skipped` are not set, because they can describe only one.
+
+When a service needs another one first, name it in its `smurf.yaml`. Paths are relative to that file:
+
+```yaml
+dependsOn: ["../database"]
+```
+
+The order holds with `--parallel` too: a service waits only for those it needs. If one of them fails, the service is skipped, and the others still run. A service that you did not choose with `--dir` is not deployed and not waited for.
+
+Add `--changed-since` to deploy only those that changed:
+
+```bash
+smurf deploy --dir 'services/*' --changed-since "$LAST_DEPLOYED_COMMIT"
+```
+
+A service is not built, pushed or deployed if its directory, the chart, the charts it takes from `file://` paths and the values file are the same as in that commit. The JSON field `skipped` says so, and without `--dir` the step output `skipped` too.
+
+Compare with the commit you deployed last, not only with the previous one. If a deployment fails and the next commit changes another service, the previous commit would hide that this one is still waiting.
+
+## See the changes first
+
+```bash
+smurf deploy --dry-run
+```
+
+This compares the release in the cluster with what the deploy would install, new image included, as [`selm diff`](selm.md#diff) does. No image is built or pushed, and neither the cluster nor your values file changes. It needs read access to the cluster, and permission for a server-side dry run.
+
+On a pull request, for each service that it changes:
+
+```bash
+smurf deploy --dir 'services/*' --changed-since origin/main --dry-run --comment
+```
+
+## Build settings
+
+By default `smurf deploy` builds the `Dockerfile` in the current directory. `smurf.yaml` can say otherwise:
+
+```yaml
+sdkr:
+  imageName: ghcr.io/acme/api:${GITHUB_SHA}
+  ghcrRepo: true
+  context: ../..                     # the root of the repository
+  dockerfile: services/api/Dockerfile # inside the context
+  target: production
+  platform: linux/arm64
+  buildArgs:
+    NODE_ENV: production
+```
+
+`smurf sdkr build` and the `provision` commands read the same settings.
+
+## Deploy by digest
+
+A tag can be moved to another image, for example when two pipelines push `latest`. A digest cannot. To deploy exactly the image that was just pushed:
+
+```yaml
+selm:
+  imageDigest: true
+```
+
+`image.tag` is then `v1.4.0@sha256:...`. An image that is pushed again under the same tag also starts new pods, which a plain tag does not do.
+
+It is off by default, because some charts copy `image.tag` into a label, and Kubernetes refuses a label with a digest in it. `smurf deploy --dry-run` shows the plain tag, as nothing is pushed yet.
+
+## Registry behavior
+
+| Flag | Registry | Image format |
+|------|----------|--------------|
+| `awsECR: true` | AWS ECR | `ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPO:TAG` |
+| `dockerHub: true` | Docker Hub | `username/image:tag` |
+| `registry: true` | The one in the image name, such as GitLab or Harbor, with your `docker login` | `registry.gitlab.com/group/project:tag` |
+| `ghcrRepo: true` | GitHub Container Registry | `ghcr.io/owner/image:tag` |
+| `gcpRepo: true` | GCP GCR / Artifact Registry | `gcr.io/project/image:tag` or `REGION-docker.pkg.dev/...` |
+
+If no registry flag is set, Smurf skips the push step and logs a warning.
+
+If more than one is `true`, `smurf deploy` prints a warning and uses the first one in the order above. An environment keeps the flags of the base section, so turn the base one off when it uses another registry:
+
+```yaml
+sdkr:
+  dockerHub: true
+  imageName: "myorg/my-app:dev"
+environments:
+  prod:
+    sdkr:
+      dockerHub: false
+      awsECR: true
+      imageName: "123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+```
+
+## Helm integration
+
+When `deployHelm: true`:
+
+1. Smurf locates the values file. `fileName` is looked up in the current directory, then inside the chart directory, then beside it. Without `fileName`, it uses the `values.yaml` inside the chart, or else the one beside it
+2. Updates `repository` and `tag` of the top-level `image` with the pushed image details. Other `image` blocks, such as those of sidecars, and comments stay as they are
+3. Runs `helm install` if the release does not exist, otherwise `helm upgrade`
+
+## GitHub Actions example
+
+```yaml
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Deploy
+        run: smurf deploy
+```
+
+## Related commands
+
+- [Configuration](configuration.md) — full `smurf.yaml` reference
+- [Docker (sdkr)](sdkr.md) — individual Docker commands
+- [Helm (selm)](selm.md) — individual Helm commands
+
+
+---
+Source: https://smurf.clouddrove.com/github-actions/
+
+# GitHub Actions
+
+Smurf provides an official [composite GitHub Action](https://github.com/clouddrove/smurf/blob/master/action.yml) that downloads and installs the CLI on `ubuntu`, `macos`, and `windows` runners.
+
+## Setup action
+
+```yaml
+- name: Setup Smurf
+  uses: clouddrove/smurf@v1.5.0
+  with:
+    version: v1.5.0   # or "latest"
+```
+
+### Inputs
+
+| Input | Description | Default |
+|-------|-------------|---------|
+| `version` | Smurf version to install (`vX.Y.Z` or `latest`) | `latest` |
+
+The action automatically detects the runner OS and architecture (`amd64` / `arm64`), downloads the matching release archive, checks its checksum, and verifies the installation with `smurf --version`.
+
+## Docker workflow
+
+Build and push an image to AWS ECR:
+
+```yaml
+name: Build and Push
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Build and push to ECR
+        run: smurf sdkr provision-ecr
+```
+
+With `smurf.yaml` in the repository, leave out the image name, and Smurf reads `imageName` from it. To use a role instead of stored keys, or another registry, see [Push to your registry](registries.md).
+
+## Helm workflow
+
+Lint, template, and deploy a Helm chart:
+
+```yaml
+name: Helm Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Lint
+        run: smurf selm lint ./charts/my-app
+
+      - name: Template
+        run: smurf selm template my-app ./charts/my-app
+
+      - name: Deploy
+        run: |
+          smurf selm upgrade my-app ./charts/my-app \
+            --install --atomic --wait \
+            -n production
+```
+
+Or use the combined provision command:
+
+```yaml
+      - name: Helm provision
+        run: smurf selm provision
+```
+
+## Terraform workflow
+
+```yaml
+name: Terraform
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Init and validate
+        run: |
+          smurf stf init --dir=./infra
+          smurf stf validate --dir=./infra
+
+      - name: Plan
+        run: smurf stf plan --dir=./infra
+
+      - name: Apply
+        if: github.ref == 'refs/heads/main'
+        run: smurf stf apply --dir=./infra --auto-approve
+```
+
+## Full deploy pipeline
+
+Combine Docker build, registry push, and Helm deploy with a single command:
+
+```yaml
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Deploy
+        run: smurf deploy
+```
+
+Ensure `smurf.yaml` is committed with the correct registry and Helm settings. See [Configuration](configuration.md).
+
+## Pinning versions
+
+Always pin the action tag and version input in production workflows:
+
+```yaml
+uses: clouddrove/smurf@v1.5.0
+with:
+  version: v1.5.0
+```
+
+Using `latest` is convenient for development but may introduce breaking changes without notice.
+
+## Required secrets
+
+| Workflow | Secrets / env vars |
+|----------|-------------------|
+| ECR | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` |
+| Docker Hub | `DOCKER_USERNAME`, `DOCKER_PASSWORD` |
+| GHCR | `GITHUB_USERNAME: ${{ github.actor }}` and `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`, both set under `env`, plus `packages: write` under `permissions` |
+| GCP | `GOOGLE_APPLICATION_CREDENTIALS` or Workload Identity |
+| ACR | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` |
+| Helm | Kubernetes credentials (e.g. `KUBECONFIG` or cloud-specific auth) |
+| Terraform | Backend credentials (e.g. S3 + DynamoDB, Terraform Cloud token) |
+
+## Shared workflows
+
+CloudDrove also maintains [github-shared-workflows](https://github.com/clouddrove/github-shared-workflows) with reusable workflow templates that integrate Smurf for Docker, Helm, and Terraform operations. Refer to that repository for organization-wide pipeline patterns.
+
+
+---
+Source: https://smurf.clouddrove.com/installation/
+
+# Installation
+
+Smurf **v1.5.0** supports macOS and Linux on `amd64` and `arm64` architectures.
+
+## Prerequisites
+
+| Tool | Required for | Minimum |
+|------|--------------|---------|
+| [Go](https://go.dev/dl/) | Building from source | 1.27+ |
+| [Docker](https://docs.docker.com/get-docker/) | `smurf sdkr` | Latest stable |
+| [Trivy](https://trivy.dev) | `smurf sdkr scan` | Latest stable |
+| [Terraform](https://developer.hashicorp.com/terraform/install) | `smurf stf` | Latest stable |
+| [Git](https://git-scm.com/) | Building from source | Any recent version |
+
+!!! note
+    You only need the tools for the commands you plan to use. Helm 4 is built in, so `smurf selm` does not need the `helm` command. Installing Smurf alone is enough to explore `--help` output.
+
+## Install with the binary installer (recommended)
+
+`install/install.sh` downloads the release archive for your OS/architecture (`.tar.gz` on Linux/macOS, `.zip` on Windows), verifies it against the release's `checksums.txt` by default, and installs the `smurf` binary to `/usr/local/bin`.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/clouddrove/smurf/master/install/install.sh | bash
+```
+
+To skip checksum verification (not recommended), set `VERIFY_CHECKSUM=false`:
+
+```bash
+VERIFY_CHECKSUM=false bash install/install.sh
+```
+
+The script prompts for `sudo` only when it needs to write to `/usr/local/bin`; nothing else in the script runs as root.
+
+Verify the installation:
+
+```bash
+smurf version
+```
+
+Expected output includes `Version: v1.5.0`.
+
+## Install with Homebrew
+
+```bash
+brew tap clouddrove/homebrew-tap
+brew install smurf
+```
+
+If Smurf is already installed, update it with:
+
+```bash
+brew update
+brew upgrade smurf
+```
+
+## Build from source
+
+Clone the repository and build with Go:
+
+```bash
+git clone https://github.com/clouddrove/smurf.git
+cd smurf
+
+go build -a \
+  -ldflags "\
+    -X 'github.com/clouddrove/smurf/cmd.version=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)' \
+    -X 'github.com/clouddrove/smurf/cmd.commit=$(git rev-parse --short HEAD)' \
+    -X 'github.com/clouddrove/smurf/cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)'" \
+  -o smurf .
+
+sudo mv smurf /usr/local/bin/
+```
+
+Only the final `mv` into `/usr/local/bin` needs elevated permissions.
+
+## Install with the repository script
+
+Clone the repository and run the bundled install script. Run it as your normal user; it calls `sudo` internally only for the final move into `/usr/local/bin`.
+
+```bash
+git clone https://github.com/clouddrove/smurf.git
+bash smurf/install_smurf.sh
+```
+
+Check that Smurf installed successfully:
+
+```bash
+which smurf
+smurf --help
+```
+
+## Install in GitHub Actions
+
+Use the official composite action to install Smurf in CI pipelines. The action accepts a single input, `version` (defaults to `latest`):
+
+```yaml
+- name: Setup Smurf
+  uses: clouddrove/smurf@v1.5.0
+  with:
+    version: v1.5.0
+```
+
+See the [GitHub Actions guide](github-actions.md) for complete workflow examples.
+
+## Verify installation
+
+```bash
+which smurf
+smurf --help
+smurf version
+```
+
+## Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| `go: command not found` | Install Go 1.27+ and ensure it is on your `PATH` |
+| `permission denied` when moving binary | Let the installer prompt for `sudo`, or run `sudo mv smurf /usr/local/bin/` yourself |
+| `smurf: command not found` after install | Confirm `/usr/local/bin` is in your `PATH` |
+| Checksum verification failed | The downloaded archive does not match `checksums.txt` for that release; re-download rather than bypassing verification |
+| Docker commands fail | Ensure the Docker daemon is running and your user has access |
+| Terraform commands fail | Install Terraform and confirm it is on your `PATH` |
+
+## Upgrade
+
+=== "Homebrew"
+
+    ```bash
+    brew update
+    brew upgrade smurf
+    ```
+
+=== "Binary installer"
+
+    Re-run the [binary installer](#install-with-the-binary-installer-recommended); it always fetches the latest release.
+
+=== "GitHub Actions"
+
+    Pin the action tag and the `version` input to `v1.5.0`:
+
+    ```yaml
+    uses: clouddrove/smurf@v1.5.0
+    with:
+      version: v1.5.0
+    ```
+
+
+---
+Source: https://smurf.clouddrove.com/registries/
+
+# Push to your registry
+
+Complete pipelines for each registry, for GitHub Actions and GitLab CI, and [for CircleCI and Jenkins](#circleci-and-jenkins). Replace the account, region and image names with yours.
+
+| Registry | Command | Login |
+|---|---|---|
+| [Amazon ECR](#amazon-ecr) | `provision-ecr` | AWS role or keys |
+| [GitLab](#gitlab-container-registry) | `provision-registry` | `docker login` |
+| [GHCR](#github-container-registry) | `provision-ghcr` | `GITHUB_USERNAME`, `GITHUB_TOKEN` |
+| [Docker Hub](#docker-hub) | `provision-hub` | `DOCKER_USERNAME`, `DOCKER_PASSWORD` |
+| [Azure ACR](#azure-container-registry) | `provision-acr` | Azure login |
+| [Google Artifact Registry](#google-artifact-registry) | `provision-gcp` | Google credentials |
+
+Each command builds the `Dockerfile` in the current directory and pushes the image. Use the commit as the tag, so that every build has its own image.
+
+## GitLab: shared setup
+
+The GitLab examples below extend this job. Put it at the top of `.gitlab-ci.yml`:
+
+```yaml
+.smurf:
+  image:
+    name: ghcr.io/clouddrove/smurf:v1.5.0
+    entrypoint: [""]
+  services:
+    - docker:29-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+  before_script:
+    - timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
+```
+
+It starts a Docker daemon next to the job and waits until it answers. This works on the hosted Linux runners of GitLab.com. Your own runner needs `privileged = true` and `"/certs/client"` in its `volumes`.
+
+## Amazon ECR
+
+Both examples use a role instead of stored keys. AWS has to trust GitHub or GitLab first: [setup for GitHub](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws), [setup for GitLab](https://docs.gitlab.com/ci/cloud_services/aws/).
+
+=== "GitHub Actions"
+
+    ```yaml
+    name: Build
+    on:
+      push:
+        branches: [main]
+    permissions:
+      contents: read
+      id-token: write # lets the job ask AWS for the role
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+            with:
+              version: v1.5.0
+          - uses: aws-actions/configure-aws-credentials@v6
+            with:
+              role-to-assume: arn:aws:iam::123456789012:role/ci-push
+              aws-region: eu-west-1
+          - id: push
+            run: smurf sdkr provision-ecr "123456789012.dkr.ecr.eu-west-1.amazonaws.com/api:$GITHUB_SHA" --yes
+          - run: echo "Pushed ${{ steps.push.outputs.image }}"
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    build:
+      extends: .smurf
+      id_tokens:
+        AWS_ID_TOKEN:
+          aud: sts.amazonaws.com # the audience of the identity provider in AWS
+      variables:
+        AWS_ROLE_ARN: arn:aws:iam::123456789012:role/ci-push
+        AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/aws-token
+      script:
+        - printf '%s' "$AWS_ID_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+        - smurf sdkr provision-ecr "123456789012.dkr.ecr.eu-west-1.amazonaws.com/api:$CI_COMMIT_SHA" --yes
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    ```
+
+The region comes from the image name. With access keys instead of a role, set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` and leave out the role.
+
+The role needs this policy. smurf creates the repository if it does not exist. Without `ecr:CreateRepository`, create it yourself first.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ecr:DescribeRepositories",
+        "ecr:CreateRepository",
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:InitiateLayerUpload",
+        "ecr:UploadLayerPart",
+        "ecr:CompleteLayerUpload",
+        "ecr:PutImage"
+      ],
+      "Resource": "arn:aws:ecr:eu-west-1:123456789012:repository/api"
+    }
+  ]
+}
+```
+
+### Build, push to ECR and deploy to EKS
+
+`smurf deploy` does all of it, with one `smurf.yaml` for both systems:
+
+```yaml
+sdkr:
+  awsECR: true
+  imageName: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/api:${TAG}
+selm:
+  deployHelm: true
+  releaseName: api
+  namespace: production
+  chartName: ./chart
+  atomic: true # roll back if the new pods do not become ready
+```
+
+=== "GitHub Actions"
+
+    ```yaml
+    name: Deploy
+    on:
+      push:
+        branches: [main]
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: deploy-production
+    jobs:
+      deploy:
+        runs-on: ubuntu-latest
+        env:
+          TAG: ${{ github.sha }}
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+            with:
+              version: v1.5.0
+          - uses: aws-actions/configure-aws-credentials@v6
+            with:
+              role-to-assume: arn:aws:iam::123456789012:role/ci-deploy
+              aws-region: eu-west-1
+          - run: aws eks update-kubeconfig --name production --region eu-west-1
+          - run: smurf deploy
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    deploy:
+      extends: .smurf
+      id_tokens:
+        AWS_ID_TOKEN:
+          aud: sts.amazonaws.com
+      variables:
+        TAG: $CI_COMMIT_SHA
+        AWS_ROLE_ARN: arn:aws:iam::123456789012:role/ci-deploy
+        AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/aws-token
+        SMURF_SUMMARY_FILE: $CI_PROJECT_DIR/smurf-summary.md
+      script:
+        - printf '%s' "$AWS_ID_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+        - aws eks update-kubeconfig --name production --region eu-west-1
+        - smurf deploy
+      resource_group: production
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      artifacts:
+        when: always
+        paths: [smurf-summary.md]
+    ```
+
+The role also needs `eks:DescribeCluster`, and an [EKS access entry](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html) that allows it to change the namespace.
+
+## GitLab container registry
+
+GitLab provides the address and the login, so there is nothing to configure:
+
+```yaml
+build:
+  extends: .smurf
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - smurf sdkr build "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - smurf sdkr scan "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" --fail-on critical --ignore-unfixed
+    - smurf sdkr push registry "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+```
+
+The image is pushed only if the scan passes. Without a scan, `smurf sdkr provision-registry` builds and pushes in one step.
+
+To give the image to a later job, let smurf write it to a `dotenv` report:
+
+```yaml
+build:
+  extends: .smurf
+  variables:
+    SMURF_OUTPUT_FILE: $CI_PROJECT_DIR/build.env
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - smurf sdkr provision-registry "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" --yes
+  artifacts:
+    reports:
+      dotenv: build.env
+
+show:
+  needs: [build]
+  script:
+    - echo "Pushed $image" # repository@sha256:...
+```
+
+## GitHub Container Registry
+
+=== "GitHub Actions"
+
+    ```yaml
+    name: Build
+    on:
+      push:
+        branches: [main]
+    permissions:
+      contents: read
+      packages: write
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        env:
+          GITHUB_USERNAME: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+            with:
+              version: v1.5.0
+          - run: smurf sdkr provision-ghcr "ghcr.io/acme/api:$GITHUB_SHA" --yes
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    # GITHUB_USERNAME and GITHUB_TOKEN are CI/CD variables. The token is a
+    # classic personal access token with the scope write:packages.
+    build:
+      extends: .smurf
+      script:
+        - smurf sdkr provision-ghcr "ghcr.io/acme/api:$CI_COMMIT_SHA" --yes
+    ```
+
+The owner in the image name must be in lower case.
+
+## Docker Hub
+
+Create an [access token](https://docs.docker.com/security/access-tokens/) and use it as the password.
+
+=== "GitHub Actions"
+
+    ```yaml
+    name: Build
+    on:
+      push:
+        branches: [main]
+    permissions:
+      contents: read
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        env:
+          DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+            with:
+              version: v1.5.0
+          - run: smurf sdkr provision-hub "acme/api:$GITHUB_SHA" --yes
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    # DOCKER_USERNAME and DOCKER_PASSWORD are masked CI/CD variables.
+    build:
+      extends: .smurf
+      script:
+        - smurf sdkr provision-hub "acme/api:$CI_COMMIT_SHA" --yes
+    ```
+
+## Azure Container Registry
+
+smurf logs in with the admin user of the registry, so turn it on once: `az acr update --name acmeregistry --admin-enabled true`. The identity in the pipeline needs permission to read the registry and list its credentials, for example the role Contributor on the registry.
+
+=== "GitHub Actions"
+
+    ```yaml
+    name: Build
+    on:
+      push:
+        branches: [main]
+    permissions:
+      contents: read
+      id-token: write
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+            with:
+              version: v1.5.0
+          - uses: azure/login@v3
+            with:
+              client-id: ${{ vars.AZURE_CLIENT_ID }}
+              tenant-id: ${{ vars.AZURE_TENANT_ID }}
+              subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          - run: |
+              smurf sdkr provision-acr "api:$GITHUB_SHA" --yes \
+                --subscription-id "${{ vars.AZURE_SUBSCRIPTION_ID }}" \
+                --resource-group acme --registry-name acmeregistry
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    # AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_CLIENT_SECRET and
+    # AZURE_SUBSCRIPTION_ID are CI/CD variables of a service principal.
+    build:
+      extends: .smurf
+      script:
+        - >
+          smurf sdkr provision-acr "api:$CI_COMMIT_SHA" --yes
+          --subscription-id "$AZURE_SUBSCRIPTION_ID"
+          --resource-group acme --registry-name acmeregistry
+    ```
+
+The image becomes `acmeregistry.azurecr.io/api:COMMIT`.
+
+## Google Artifact Registry
+
+Create the repository first. The service account needs the role Artifact Registry Writer.
+
+=== "GitHub Actions"
+
+    ```yaml
+    name: Build
+    on:
+      push:
+        branches: [main]
+    permissions:
+      contents: read
+      id-token: write
+    jobs:
+      build:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v7
+          - uses: clouddrove/smurf@v1.5.0
+            with:
+              version: v1.5.0
+          - uses: google-github-actions/auth@v3
+            with:
+              workload_identity_provider: projects/123456789/locations/global/workloadIdentityPools/github/providers/github
+              service_account: ci-push@acme-prod.iam.gserviceaccount.com
+          - run: smurf sdkr provision-gcp "europe-west1-docker.pkg.dev/acme-prod/apps/api:$GITHUB_SHA" --yes
+    ```
+
+=== "GitLab CI"
+
+    ```yaml
+    # GOOGLE_APPLICATION_CREDENTIALS is a CI/CD variable of type File that holds
+    # the JSON key of the service account.
+    build:
+      extends: .smurf
+      script:
+        - smurf sdkr provision-gcp "europe-west1-docker.pkg.dev/acme-prod/apps/api:$CI_COMMIT_SHA" --yes
+    ```
+
+## CircleCI and Jenkins
+
+Both build with the same commands. Here with Amazon ECR:
+
+=== "CircleCI"
+
+    ```yaml
+    version: 2.1
+    jobs:
+      build:
+        docker:
+          - image: ghcr.io/clouddrove/smurf:v1.5.0
+        environment:
+          AWS_ROLE_ARN: arn:aws:iam::123456789012:role/ci-push
+          AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/aws-token
+        steps:
+          - checkout
+          - setup_remote_docker
+          - run: printf '%s' "$CIRCLE_OIDC_TOKEN_V3" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+          - run: smurf sdkr provision-ecr "123456789012.dkr.ecr.eu-west-1.amazonaws.com/api:$CIRCLE_SHA1" --yes
+    workflows:
+      main:
+        jobs:
+          - build:
+              filters:
+                branches:
+                  only: main
+    ```
+
+=== "Jenkins"
+
+    ```groovy
+    pipeline {
+      agent {
+        docker {
+          image 'ghcr.io/clouddrove/smurf:v1.5.0'
+          // 999 is the ID of the docker group on the agent: getent group docker
+          args '--entrypoint= -v /var/run/docker.sock:/var/run/docker.sock --group-add 999'
+        }
+      }
+      environment {
+        HOME = "${WORKSPACE}"
+      }
+      stages {
+        stage('Build') {
+          when { branch 'main' }
+          steps {
+            withCredentials([usernamePassword(credentialsId: 'aws-ecr',
+                usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY')]) {
+              sh 'smurf sdkr provision-ecr "123456789012.dkr.ecr.eu-west-1.amazonaws.com/api:$GIT_COMMIT" --yes'
+            }
+          }
+        }
+      }
+    }
+    ```
+
+CircleCI needs a [role that trusts your organization](https://circleci.com/docs/guides/permissions-authentication/openid-connect-tokens/). Jenkins uses the Docker of the agent, and access to its socket is equivalent to root on that machine, so use it only on agents you trust. `when { branch }` works in a multibranch pipeline.
+
+## When a push fails
+
+| Message | Cause |
+|---|---|
+| `the image is for registry ..., but the AWS credentials are for ...` | The role or keys belong to another AWS account than the image name |
+| `missing required GHCR credentials` | `GITHUB_USERNAME` or `GITHUB_TOKEN` is not set under `env` |
+| `Cannot connect to the Docker daemon` on GitLab | The job does not extend `.smurf`, or the runner is not privileged |
+
+Builds are slow because every runner starts empty? See [Faster builds in CI](sdkr.md#faster-builds-in-ci). For Terraform in these systems, see [Any CI system](ci.md).
+
+
+---
+Source: https://smurf.clouddrove.com/sdkr/
+
+# Docker (sdkr)
+
+The `sdkr` subcommand group wraps Docker operations for building, scanning, tagging, and pushing container images to multiple registries.
+
+## Synopsis
+
+```bash
+smurf sdkr <command> [flags] [args]
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `build` | Build a Docker image |
+| `scan` | Scan an image for security vulnerabilities |
+| `tag` | Tag a local image |
+| `remove` | Remove a local image |
+| `cleanup` | Remove old images from a registry, except those in use |
+| `push` | Push to a registry (see subcommands) |
+| `push aws` | Push to AWS ECR |
+| `push az` | Push to Azure ACR |
+| `push gcp` | Push to Google Container Registry / Artifact Registry |
+| `push hub`, `push registry` | Push to Docker Hub or any other registry |
+| `provision-acr` | Build and push to Azure ACR |
+| `provision-ecr` | Build and push to AWS ECR |
+| `provision-gcp` | Build and push to GCP GCR / Artifact Registry |
+| `provision-hub` | Build and push to Docker Hub |
+| `provision-ghcr` | Build and push to GitHub Container Registry |
+| `init` | Generate Docker-focused `smurf.yaml` |
+
+Each `provision-*` command builds then pushes (it does not scan). When run on a TTY it prompts `Proceed with push? [y/N]` before pushing; pass `--yes` to skip the prompt, for example in CI.
+
+## build
+
+Build a Docker image from a Dockerfile.
+
+```bash
+smurf sdkr build [IMAGE[:TAG]]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--context` | Build context directory |
+| `-f, --file` | Path to Dockerfile, relative to the context directory |
+| `--no-cache` | Disable build cache |
+| `--target` | Multi-stage build target |
+| `--platform` | Target platform (e.g. `linux/amd64`) |
+| `--build-arg` | Build-time variables (`KEY=VALUE`) |
+| `--cache` | Image reference that keeps the build cache in a registry, see [Faster builds in CI](#faster-builds-in-ci) |
+| `--buildkit` | BuildKit is used when buildx is installed. `--buildkit` fails without it, `--buildkit=false` uses the classic builder |
+| `--timeout` | Build timeout in seconds (default `1500`) |
+
+**Examples:**
+
+```bash
+smurf sdkr build my-app:v1.0.0
+smurf sdkr build --file docker/Dockerfile --no-cache my-app:latest
+smurf sdkr build   # reads imageName from smurf.yaml
+```
+
+![Build output ending with BUILD SUCCESS, the platform and the size](img/build.svg){ .term }
+
+### Faster builds in CI
+
+A CI runner usually starts empty, so every build repeats every step. Keep the layers in your registry instead:
+
+```bash
+smurf sdkr build ghcr.io/myorg/my-app:v1.0.0 --cache ghcr.io/myorg/my-app:buildcache
+```
+
+The next runner that builds with the same `--cache` reuses each step whose inputs did not change, including the early stages of a multi-stage build. The end of the output shows how many steps that was:
+
+```text
+✓ Docker build completed successfully [steps from cache: 2] (9.265s)
+```
+
+Set it once in `smurf.yaml` and `build`, every `provision-*` command and `smurf deploy` use it:
+
+```yaml
+sdkr:
+  imageName: ghcr.io/myorg/my-app:v1.0.0
+  cache: ghcr.io/myorg/my-app:buildcache
+```
+
+- Without a tag, the cache is stored under `:buildcache`. It can never have the same name as the image.
+- Docker must be logged in to the registry of the cache, for example with `docker login` or `docker/login-action`. The credentials in `smurf.yaml` are for pushing the image and are not used for the cache.
+- If the cache cannot be read or saved, the build still succeeds and smurf prints a warning.
+- The first time, smurf creates a buildx builder named `smurf`, because the default one cannot always store a cache in a registry. If you already selected another builder, or set `BUILDX_BUILDER`, smurf uses that one.
+- The cache holds every stage of the build. Do not copy secrets into any stage, and keep the cache as private as the image.
+
+BuildKit also allows `RUN --mount=type=cache` and `RUN --mount=type=secret` in a Dockerfile.
+
+### Skip a build when nothing changed
+
+```bash
+smurf sdkr build my-api:v1 --context services/api --changed-since origin/main
+```
+
+If neither the build context nor the Dockerfile differs from that Git branch, tag or commit, nothing is built and the exit code is `0`. The step output `skipped` is `true` or `false`, so later steps know whether there is an image to push. See [Run only what changed](ci.md#run-only-what-changed).
+
+## scan
+
+Analyze a Docker image for known vulnerabilities before deployment.
+
+```bash
+smurf sdkr scan <IMAGE>
+```
+
+```bash
+smurf sdkr scan my-app:v1.0.0
+```
+
+### Stop a pipeline on vulnerabilities
+
+```bash
+smurf sdkr scan hello:v1.0.0 --fail-on high --ignore-unfixed
+```
+
+![Scan output with the number of vulnerabilities and an error at the end](img/scan.svg){ .term }
+
+This exits 1 if the image has HIGH or CRITICAL issues that already have a fix. It also fails when the operating system of the image is end of life, because such a scan finds nothing even if the image is unsafe.
+
+An empty value, such as `--fail-on "$LEVEL"` with `LEVEL` unset, is an error, so the check is never skipped by accident.
+
+`-o sarif` writes a report for GitHub code scanning, and `-o json` prints the full trivy report. In both cases stdout holds only the document.
+
+## tag
+
+Tag a local Docker image.
+
+```bash
+smurf sdkr tag <SOURCE> <TARGET>
+```
+
+```bash
+smurf sdkr tag my-app:v1.0.0 ghcr.io/myorg/my-app:v1.0.0
+```
+
+Without arguments the source is `imageName` and the target is `targetImageTag` from `smurf.yaml`. A target such as `v1.0.0` tags the source image with `v1.0.0`; a target with a `/` or `:` is a full image reference.
+
+## remove
+
+Delete a local Docker image.
+
+```bash
+smurf sdkr remove <IMAGE>
+```
+
+## push
+
+Push images to cloud registries. Each registry has its own subcommand:
+
+```bash
+smurf sdkr push aws <ECR_URL>
+smurf sdkr push az <ACR_URL>
+smurf sdkr push gcp <GCR_URL>
+smurf sdkr push hub <IMAGE>
+```
+
+- `push aws` pushes to the registry in the image name. The AWS credentials must belong to that account, otherwise smurf stops before it creates a repository.
+- `push az` pushes the local image with exactly the name you give, so `myregistry.azurecr.io/app:v1` and `app:v1` are two different images.
+- `push gcp` with a short name needs `--project-id`. It tags the image as `us-central1-docker.pkg.dev/PROJECT/NAME`, as `provision-gcp` does. Artifact Registry expects a repository in the name, for example `my-repo/my-app:v1.0.0`.
+- `push hub` pushes to Docker Hub, or to any other registry named in the image, such as GitLab, Harbor or `localhost`. `push registry` is the same command under a clearer name:
+
+    ```bash
+    docker login registry.gitlab.com
+    smurf sdkr push registry registry.gitlab.com/acme/app:v1
+    ```
+
+- It uses the login that `docker login` saved for that registry. For Docker Hub, `DOCKER_USERNAME` and `DOCKER_PASSWORD` come first. For another registry they are used only without a saved login.
+- Without a `docker login`, it refuses images on GHCR, ACR, ECR and Google registries, because they would receive your Docker Hub credentials, and names the command to use instead.
+
+### Deploy exactly the image you pushed
+
+After every push, smurf prints the digest and gives it to later steps as `digest` and `image` (`repository@sha256:...`). A tag can be moved to another image, a digest cannot.
+
+![Push output ending with the digest of the image](img/push.svg){ .term }
+
+ See [Use smurf in any CI system](ci.md#pass-the-pushed-image-to-later-steps).
+
+## cleanup
+
+Remove old images from a registry, except those in use.
+
+```bash
+smurf sdkr cleanup [REPOSITORY] [flags]
+```
+
+Without `--delete` it only lists what it would remove:
+
+```bash
+smurf sdkr cleanup ghcr.io/acme/api --keep 20 --older-than 30d --keep-tag 'v*'
+smurf sdkr cleanup ghcr.io/acme/api --keep 20 --older-than 30d --keep-tag 'v*' --delete
+```
+
+!!! warning
+    Deleting cannot be undone. Read the list before you add `--delete`.
+
+An image is removed only if no rule keeps it. These stay:
+
+| Kept | Option |
+|---|---|
+| Images a Kubernetes cluster uses | `--kube-context`, once for every cluster (default: the current one) |
+| The newest images | `--keep` (default `10`) |
+| Images with a matching tag | `--keep-tag`, can be repeated |
+| Younger images | `--older-than`, such as `30d` or `12h` |
+| Anything without a build date, such as a build cache, a chart, a signature or a reproducible build | always |
+
+"In use" covers running pods, and everything that can start pods: earlier revisions of a Deployment, Jobs, CronJobs and workloads scaled to zero. An image that runs is also kept when its tag points to another image by now. If a cluster cannot be read, nothing is deleted. Use `--no-cluster-check` when no cluster runs the images.
+
+Smurf compares the names of images. If your cluster pulls through a mirror with another host name, protect those images with `--keep-tag`.
+
+| Registry | What it needs |
+|---|---|
+| Amazon ECR | AWS credentials with `ecr:BatchDeleteImage` |
+| GitHub (GHCR) | `GITHUB_USERNAME`, and `GITHUB_TOKEN` with `read:packages` and `delete:packages` |
+| Azure ACR, Harbor, GitLab and others | a `docker login` that may delete. A self-hosted registry must have deletion enabled |
+| Docker Hub, Google | not supported. Docker Hub has no way to do it, and Artifact Registry has cleanup policies |
+
+GitHub does not delete a public image with more than 5000 downloads. Such an image is listed as kept, with the reason, and the others are still removed.
+
+With `-o json`, `data` holds the lists `remove` and `keep`, and `deleted` says whether it was done. The credentials need read access to pods, Deployments, ReplicaSets, StatefulSets, DaemonSets, Jobs and CronJobs in all namespaces.
+
+## Provision commands
+
+Provision commands combine build with push in a single step (no scan step). Each one prompts `Proceed with push? [y/N]` before pushing when run on a TTY; pass `--yes` to skip the prompt.
+
+### provision-ecr
+
+```bash
+smurf sdkr provision-ecr [ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPO:TAG]
+```
+
+Requires AWS credentials via environment variables or `smurf.yaml`.
+
+```bash
+export AWS_ACCESS_KEY_ID=...
+export AWS_SECRET_ACCESS_KEY=...
+export AWS_DEFAULT_REGION=us-east-1
+
+smurf sdkr provision-ecr 123456789012.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0
+```
+
+### provision-acr
+
+```bash
+smurf sdkr provision-acr [REGISTRY.azurecr.io/REPO:TAG]
+```
+
+Requires Azure credentials (`AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`) or config fields.
+
+### provision-gcp
+
+```bash
+smurf sdkr provision-gcp [gcr.io/PROJECT/REPO:TAG]
+```
+
+Supports `gcr.io/` and `*-docker.pkg.dev/` registries.
+
+### provision-hub
+
+Build and push to Docker Hub.
+
+```bash
+smurf sdkr provision-hub myorg/my-app:v1.0.0
+```
+
+### provision-ghcr
+
+Build and push to GitHub Container Registry.
+
+```bash
+smurf sdkr provision-ghcr ghcr.io/myorg/my-app:v1.0.0
+```
+
+## Supported registries
+
+Complete pipelines for each one: [Push to your registry](registries.md).
+
+| Registry | Push command | Provision command |
+|----------|-------------|-----------------|
+| AWS ECR | `push aws` | `provision-ecr` |
+| Azure ACR | `push az` | `provision-acr` |
+| Google GCR / Artifact Registry | `push gcp` | `provision-gcp` |
+| Docker Hub | `push hub` | `provision-hub` |
+| GitHub Container Registry | `push registry` after `docker login ghcr.io` | `provision-ghcr` |
+| GitLab, Harbor and any other | `push registry` | `provision-registry` |
+
+## Using smurf.yaml
+
+Generate a Docker config:
+
+```bash
+smurf sdkr init
+```
+
+```yaml
+sdkr:
+  imageName: "my-application"
+  targetImageTag: "v1.0.0"
+```
+
+Then run provision without arguments:
+
+```bash
+smurf sdkr provision-ecr
+```
+
+## GitHub Actions example
+
+```yaml
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Build and push to ECR
+        run: smurf sdkr provision-ecr
+```
+
+See [Configuration](configuration.md) for the full `smurf.yaml` reference.
+
+
+---
+Source: https://smurf.clouddrove.com/selm/
+
+# Helm (selm)
+
+The `selm` subcommand group wraps Helm operations for chart management, deployment, and release lifecycle in Kubernetes clusters.
+
+## Synopsis
+
+```bash
+smurf selm <command> [flags] [args]
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `create` | Create a new Helm chart |
+| `install` | Install a chart into a cluster |
+| `upgrade` | Upgrade (or install) a release |
+| `diff` | Show what an upgrade would change |
+| `uninstall` | Remove a release |
+| `rollback` | Roll back to a previous revision |
+| `status` | Show release status |
+| `list` | List all releases |
+| `history` | Show revision history for a release |
+| `lint` | Lint a chart |
+| `template` | Render chart templates locally |
+| `test` | Run the tests of a deployed release |
+| `pull` | Download a chart from a repository |
+| `provision` | Run install → upgrade → lint → template |
+| `repo add` | Add a chart repository |
+| `repo update` | Update chart repositories |
+| `repo debug` | Show debug information about Helm repository configuration |
+| `plugin install` | Install a Helm plugin |
+| `plugin list` | List installed plugins |
+| `plugin uninstall` | Remove a Helm plugin |
+| `init` | Generate Helm-focused `smurf.yaml` |
+
+## install
+
+Install a Helm chart into a Kubernetes cluster.
+
+```bash
+smurf selm install [RELEASE] [CHART] [flags]
+```
+
+**Common flags:**
+
+| Flag | Description |
+|------|-------------|
+| `-n, --namespace` | Target namespace |
+| `-f, --values` | Values file(s) |
+| `--set` | Set values on the command line |
+| `--atomic` | Remove the release again when it fails or its pods are not healthy |
+| `--timeout` | Operation timeout in seconds |
+| `--debug` | Enable debug output |
+
+```bash
+smurf selm install my-release ./charts/my-app -n production -f values.yaml
+```
+
+## upgrade
+
+Upgrade an existing release or install if not present.
+
+```bash
+smurf selm upgrade [RELEASE] [CHART] [flags]
+```
+
+**Common flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--install` | Install if release does not exist |
+| `--atomic` | Roll back to the last revision that worked when the upgrade fails or its pods are not healthy |
+| `--wait` | Wait for resources to be ready |
+| `--force` | Force resource updates |
+| `--history-max` | Maximum revision history to retain |
+| `-n, --namespace` | Target namespace |
+| `-f, --values` | Values file(s) |
+| `--set` | Set values on the command line |
+| `--timeout` | Operation timeout in seconds |
+| `--debug` | Enable debug output |
+
+```bash
+smurf selm upgrade my-release ./charts/my-app -n production --install --atomic --wait
+```
+
+![The release is deployed and its pod is running](img/upgrade.svg){ .term }
+
+After an upgrade, Smurf waits until the pods are ready or `--timeout` runs out. If a pod does not start, the command fails and names the pod, the image and the reason:
+
+![The upgrade fails and names the pod and the missing image](img/failed.svg){ .term }
+
+New pods have to stay ready for five seconds, because a container that crashes at once can look ready for a moment. Pods that an upgrade did not touch are not waited for, so an upgrade without changes takes about a second.
+
+An application that restarts while its database starts is given time. After three restarts, the command fails without waiting for the rest of `--timeout`.
+
+A slow application may need a longer `--timeout`. `--skip-verify` turns the check off.
+
+When two pipelines deploy the same release, the second upgrade waits for the first instead of failing. If a deploy was killed halfway, the next one says so and names the command that repairs the release.
+
+!!! warning "An upgrade without values repeats the last ones"
+    If you pass no `--values` and no `--set`, Helm reuses the values of the previous release. After a failed `--set image.tag=v9`, a plain upgrade deploys `v9` again. Pass the values you want on every upgrade, or run `smurf selm diff` first to see the result.
+
+## Chart dependencies
+
+When `Chart.yaml` names dependencies that are not in the `charts` directory, as in a fresh checkout, `install`, `upgrade`, `diff`, `template` and `smurf deploy` download them there. No `helm` binary and no `helm repo add` is needed.
+
+- With a `Chart.lock`, exactly those versions are used. Commit that file: without it, smurf takes the newest version that fits and writes the file.
+- For a private repository, add it with a login first: `smurf selm repo add`.
+- The MCP server only reads, so there a missing dependency is an error.
+
+## Encrypted values
+
+Keep secrets in Git, encrypted with [SOPS](https://getsops.io). Smurf sees that a values file is encrypted and decrypts it in memory, for `install`, `upgrade`, `diff`, `template`, `lint` and `smurf deploy`:
+
+```bash
+sops encrypt --in-place secrets.yaml
+smurf selm upgrade web ./chart -n prod -f values.yaml -f secrets.yaml
+```
+
+For `smurf deploy`, name the file in `smurf.yaml`:
+
+```yaml
+selm:
+  fileName: values.yaml
+  valuesFiles: [secrets.yaml]
+```
+
+- The `sops` program has to be installed. The Docker image of smurf has it.
+- SOPS finds the key as usual: `SOPS_AGE_KEY`, or the credentials for AWS KMS, Azure Key Vault or Google KMS.
+- `diff` masks what a chart puts in a Secret. If your chart puts a secret into something else, such as a variable of a Deployment, it is visible in `diff`, in `template` and in the cluster.
+- The MCP server does not decrypt, so an AI agent cannot read these values.
+
+## Kustomize patches
+
+When a chart has no value for what you need, or is not yours, change its output with a [Kustomize component](https://kubectl.docs.kubernetes.io/guides/config_management/components/):
+
+```yaml title="patches/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: web}
+    patch: |
+      - {op: add, path: /spec/template/spec/priorityClassName, value: high}
+```
+
+```bash
+smurf selm diff web ./chart -n prod --kustomize patches
+smurf selm upgrade web ./chart -n prod --kustomize patches
+```
+
+- `install`, `upgrade`, `diff` and `template` take `--kustomize`. For `smurf deploy`, set `selm.kustomize` in `smurf.yaml`. An [environment](configuration.md#environments) can have its own.
+- The result is still a Helm release, with its history and rollback. Nothing else has to be installed.
+- `kind` must be `Component`, not `Kustomization`. Helm hooks are not patched, as with Helm 3.
+- Pass `--kustomize` on every upgrade. One without it removes the patches.
+
+## Custom resource definitions
+
+A chart can bring its own kinds of objects in a `crds` directory, as cert-manager or Argo CD do. Helm creates them on the first install and never updates them, because the whole cluster shares them. Kubernetes then drops the fields it does not know, and the upgrade still succeeds.
+
+`install`, `upgrade` and `diff` therefore warn when the chart has other definitions than the cluster. To update them:
+
+```bash
+smurf selm diff my-release ./chart -n prod --update-crds      # shows the change
+smurf selm upgrade my-release ./chart -n prod --update-crds
+```
+
+- For `smurf deploy`, set `selm.updateCRDs: true` in `smurf.yaml`.
+- The definitions are updated before the rest. Objects of those kinds are then sent in full, so a field that was dropped earlier comes back.
+- Smurf never deletes a definition, because that deletes every object of its kind. A rollback does not restore an older one.
+- Another release may use the same definitions. Look at the diff first, and update them in one place only.
+- The account needs permission to update `customresourcedefinitions`. To compare, reading them is enough.
+
+## diff
+
+Show what an upgrade would change, without changing it. Pass the same chart and values as for the upgrade.
+
+```bash
+smurf selm diff [RELEASE] [CHART] [flags]
+```
+
+![A diff of a Deployment where replicas goes from 1 to 3](img/diff.svg){ .term }
+
+A changed Secret shows which key differs, never its value:
+
+```console
+$ smurf selm diff my-app ./charts/my-app -n production --set db.password=new
+Secret/my-app-db (namespace production) will be changed
+@@ -5,4 +5,4 @@
+ metadata:
+   name: my-app-db
+ stringData:
+-  password: REDACTED (value 1)
++  password: REDACTED (value 2)
+
+INFO: 0 to add, 1 to change, 0 to remove
+```
+
+The number only tells you that the value differs. In other objects, credentials are masked when their name or format gives them away.
+
+| Flag | Description |
+|------|-------------|
+| `-n, --namespace` | Namespace of the release |
+| `-f, --values` | Values file(s) |
+| `--set`, `--set-literal` | Set values on the command line |
+| `--repo-url`, `--version` | Chart repository and version |
+| `--detailed-exitcode` | Exit with 0 for no changes, 2 for changes and 1 for an error |
+| `-o json` | Print one JSON document |
+
+In CI, the changed objects are also listed in the job summary, removals first.
+
+`smurf selm install --dry-run` and `smurf selm upgrade --dry-run` show the same.
+
+Good to know:
+
+- A release that does not exist shows every object as added.
+- The comparison is with the manifest Helm stored. A change made with `kubectl` does not appear.
+- Helm hooks are not compared, so "no changes" does not cover them.
+- [Custom resource definitions](#custom-resource-definitions) that differ are a warning, and `outdated_crds` in the JSON output.
+- A chart that generates random values, such as a password, shows a change every time.
+- An object with the annotation `helm.sh/resource-policy: keep` is listed as removed, but Helm leaves it in the cluster.
+
+## provision
+
+Lint the chart, then install the release or upgrade it if it exists. A chart with a lint error is not deployed.
+
+```bash
+smurf selm provision [RELEASE] [CHART] [flags]
+```
+
+```bash
+smurf selm provision my-release ./charts/my-app -n production
+smurf selm provision   # reads from smurf.yaml
+```
+
+## list and status
+
+```bash
+smurf selm list -n production
+smurf selm status my-app -n production
+```
+
+![A table of releases with their revision, status and chart](img/list.svg){ .term }
+
+`list`, `status` and `history` accept `-o json`.
+
+## lint
+
+Validate a chart against best practices.
+
+```bash
+smurf selm lint <CHART_PATH>
+```
+
+Exits with code 1 when the chart has an error. Notes and warnings do not fail it.
+
+![Lint output with one note and a success message](img/lint.svg){ .term }
+
+## template
+
+Render chart templates locally without installing.
+
+```bash
+smurf selm template [RELEASE] [CHART] [flags]
+```
+
+The output is plain YAML, so you can save it or compare it:
+
+```bash
+smurf selm template my-app ./charts/my-app -f values.yaml > rendered.yaml
+```
+
+## test
+
+Run the tests that a chart brings, after a deploy. A test is an object with the annotation `helm.sh/hook: test`, usually a pod that calls the application:
+
+```yaml title="templates/tests/answers.yaml"
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ .Release.Name }}-answers"
+  annotations: {"helm.sh/hook": test}
+spec:
+  restartPolicy: Never
+  containers:
+    - {name: check, image: "busybox:1.37", command: [wget, -qO-, "http://{{ .Release.Name }}"]}
+```
+
+```bash
+smurf selm test my-release -n production
+```
+
+The log of each test is printed, and the command fails when a test does. `-o json` lists the tests with their status. A chart without tests gives a warning.
+
+## rollback
+
+Roll back a release to a previous revision.
+
+```bash
+smurf selm rollback <RELEASE> [REVISION] [flags]
+```
+
+```bash
+smurf selm rollback my-app 3 -n production
+```
+
+![Rollback output with the new revision number](img/rollback.svg){ .term }
+
+## uninstall
+
+Remove a release and the objects it installed.
+
+```bash
+smurf selm uninstall my-app -n production
+```
+
+Objects with the annotation `helm.sh/resource-policy: keep` stay in the cluster. A release that does not exist is an error. In a cleanup job, add `--ignore-not-found`.
+
+## history
+
+Show revision history for a release.
+
+```bash
+smurf selm history <RELEASE> [flags]
+```
+
+![A table of revisions with their date, status and chart](img/history.svg){ .term }
+
+Use `--history-max` on upgrade to control how many revisions are retained.
+
+## pull
+
+Download a chart from a remote repository.
+
+```bash
+smurf selm pull <CHART> [flags]
+```
+
+Supports OCI registries and traditional Helm repositories.
+
+## repo
+
+Manage Helm chart repositories.
+
+```bash
+smurf selm repo add <NAME> <URL>
+smurf selm repo update
+smurf selm repo debug
+```
+
+## plugin
+
+Manage Helm plugins.
+
+```bash
+smurf selm plugin install <PATH_OR_URL>
+smurf selm plugin list
+smurf selm plugin uninstall <PLUGIN>
+```
+
+## Helm 3 and Helm 4
+
+Smurf is built on the Helm 4 SDK. You do not need the `helm` command installed, and you do not need to migrate anything:
+
+- Releases created by Helm 3 can be listed, upgraded, rolled back and uninstalled with Smurf.
+- Releases created by Smurf can still be managed with the Helm 3 command.
+- Charts with `apiVersion: v2` work unchanged.
+
+Three choices keep existing pipelines behaving as they did:
+
+| Behaviour | What Smurf does |
+|---|---|
+| Applying changes | New releases use client-side apply, as Helm 3 does. An upgrade keeps the method the release already uses. |
+| Waiting | Smurf polls for readiness, so a CI account needs no extra `watch` permission. |
+| `--force` | Replaces the resources, using client-side apply, because Helm does not allow force with server-side apply. |
+
+## Choosing the cluster
+
+Smurf uses the current context of your kubeconfig. To pick another one, set `KUBECONTEXT` or `HELM_KUBECONTEXT`:
+
+```bash
+KUBECONTEXT=staging smurf selm status my-app -n production
+```
+
+## Using smurf.yaml
+
+Generate a Helm config:
+
+```bash
+smurf selm init
+```
+
+```yaml
+selm:
+  releaseName: "my-app"
+  namespace: "production"
+  chartName: "./charts/my-app"
+  revision: 0
+```
+
+Then run commands without positional arguments:
+
+```bash
+smurf selm upgrade --install --atomic
+smurf selm provision
+```
+
+## GitHub Actions example
+
+```yaml
+jobs:
+  helm-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Lint chart
+        run: smurf selm lint ./charts/my-app
+
+      - name: Render templates
+        run: smurf selm template my-app ./charts/my-app
+
+      - name: Deploy
+        run: |
+          smurf selm upgrade my-app ./charts/my-app \
+            --install --atomic --wait \
+            -n production \
+            -f ./charts/my-app/values.yaml
+```
+
+See [Configuration](configuration.md) for the full `smurf.yaml` reference.
+
+
+---
+Source: https://smurf.clouddrove.com/shared_workflow_guide/
+
+# Smurf Integration GitHub Actions
+Smurf has a [shared workflow](https://github.com/clouddrove/github-shared-workflows/tree/feat/smurf_shared_workflow/docs)  created to easily work with smurf in GitHub Actions.Shared workflows are a way to reuse things by defining them once and using them at different places.
+
+## Example of using shared workflow for Smurf Docker
+This workflow will build, scan and push docker images to the registry you want.
+```yaml
+jobs:
+  dev:
+    uses: clouddrove/github-shared-workflows/.github/workflows/smurf.yml@master
+    with:
+      docker_enable: true
+      docker_build_command: build <img_name>:<tag>
+      branch: <branch_name>
+      docker_tag_command: tag <img_name>:<tag>
+      docker_push: true
+      docker_push_command: push <registry> <img_name>:<tag>
+      image-name: <img_name>
+      image-tag: <tag>
+      image-tar: <img_name>.tar
+      docker_scan: true
+      docker_scan_command: scan <img_name>:<tag>
+```
+
+## Example of using shared workflow for Smurf Helm
+This workflow will lint, template and deploy helm charts to your kubernetes cluster you want.
+```yaml
+jobs: 
+  dev:
+   uses: clouddrove/github-shared-workflows/.github/workflows/smurf.yml@master
+   with:
+     aws_auth: true
+     eks-cluster: <cluster_name>
+     aws-role: <aws_role>
+     aws-region: <aws_region>
+     aws_auth_method: oidc
+     helm_enable: false
+     helm-lint-command: lint <helm_chart_path>
+     helm-template-command: template <release_name> <helm_chart_path>
+     helm_deploy_command: upgrade <release_name> --install --atomic -f <helm_chart_path>/values.yaml <helm_chart_path>
+```
+
+
+---
+Source: https://smurf.clouddrove.com/stf/
+
+# Terraform (stf)
+
+The `stf` subcommand group wraps Terraform operations for infrastructure provisioning, state management, and drift detection.
+
+## Synopsis
+
+```bash
+smurf stf <command> [flags] [args]
+```
+
+## OpenTofu
+
+Every `stf` command can run OpenTofu instead of Terraform:
+
+```yaml
+stf:
+  tool: tofu
+```
+
+`SMURF_STF_TOOL=tofu` does the same and wins over the file. Without either, smurf runs `terraform`, or `tofu` where only that is installed. The Docker image has Terraform only, so install OpenTofu in the job before you use it there.
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `init` | Initialize a Terraform working directory |
+| `validate` | Validate Terraform configuration |
+| `plan` | Generate an execution plan |
+| `apply` | Apply changes to infrastructure |
+| `destroy` | Destroy managed infrastructure |
+| `output` | Read output values from state |
+| `show` | Show state or saved plan details |
+| `refresh` | Update state to match real infrastructure |
+| `fmt` | Format Terraform files |
+| `graph` | Generate a dependency graph |
+| `drift` | Detect configuration drift |
+| `import` | Import existing resources into state |
+| `state-list` | List resources in state |
+| `state-rm` | Remove a resource from state |
+| `state-pull` | Pull remote state to stdout |
+| `state-push` | Push local state to remote backend |
+| `provision` | Run init → plan → apply → output (applying requires `--auto-approve`, default `false`) |
+
+## Defaults from smurf.yaml
+
+Every command takes its directory from `stf.dir` in `smurf.yaml` when `--dir` is not given. `plan`, `apply`, `destroy`, `drift`, `refresh`, `import`, `output` and `provision` also take `varFiles` and `vars`. With `--env prod`, they use the values of that environment:
+
+```bash
+smurf stf plan --env prod
+smurf stf destroy --env prod
+```
+
+`apply` and `destroy` name the environment and the directory right before they ask for approval. See [Environments](configuration.md#environments) for the file and the exact order. Without a `smurf.yaml`, nothing changes.
+
+## init
+
+Initialize a Terraform working directory.
+
+```bash
+smurf stf init [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--dir` | Terraform directory (default: current) |
+| `--upgrade` | Upgrade modules and providers |
+| `--reconfigure` | Reconfigure backend without copying state. Cannot be used with `--migrate-state` |
+| `--migrate-state` | Copy existing state to the new backend. Terraform asks first, so without a terminal add `--force-copy` |
+| `--force-copy` | Copy existing state to the new backend and answer yes to every question |
+| `--backend-config` | Backend configuration (`KEY=VALUE`) |
+| `--from-module` | Copy a module into the directory first. The other flags still apply |
+
+```bash
+smurf stf init --dir=./infra
+smurf stf init --upgrade
+smurf stf init --migrate-state --force-copy   # move state to a changed backend in CI
+```
+
+## validate
+
+Validate Terraform configuration files.
+
+```bash
+smurf stf validate [flags]
+```
+
+```bash
+smurf stf validate
+smurf stf validate --dir=./infra
+```
+
+## plan
+
+Generate and display an execution plan.
+
+```bash
+smurf stf plan [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--dir` | Terraform directory |
+| `--var` | Set variable (`NAME=VALUE`) |
+| `--var-file` | Variable file path |
+| `--out` | Save plan to file |
+| `--destroy` | Create a destroy plan |
+| `--target` | Target specific resource |
+| `--refresh` | Refresh state before planning |
+| `--parallel` | How many directories to plan at the same time (default 4) |
+| `--detailed-exitcode` | Exit 2 when changes are pending |
+
+```bash
+smurf stf plan --dir=./infra --var="region=us-east-1"
+smurf stf plan --out=reviewed.tfplan
+smurf stf plan -o json
+```
+
+![The plan creates two resources and is saved to a file](img/plan.svg){ .term }
+
+`--out` is relative to `--dir`. A file named with `--var-file` is looked up in `--dir` first, then in the current directory.
+
+In CI, the plan also appears as a table in the job summary. See [Terraform plan summary](ci.md#terraform-plan-summary).
+
+### Several directories
+
+`stf plan` and `stf drift` accept `--dir` more than once, or a glob in quotes. A glob matches only directories that contain `.tf` files. `stf init` accepts the same.
+
+To change several directories, see [apply in order](#apply-several-directories-in-order).
+
+```bash
+smurf stf init --dir 'infra/*'
+smurf stf plan --dir 'infra/*'
+smurf stf plan --dir network --dir database --parallel 2
+smurf stf drift --dir 'infra/*' -o json
+```
+
+- Each directory is printed as one block, in order, followed by one line per directory.
+- One failure does not stop the others. The exit code is `1` if any directory failed. With `--detailed-exitcode`, `stf plan` exits `2` if any has changes and none failed.
+- `--var`, `--var-file` and `--target` apply to every directory. A variable file is looked up in each directory first.
+- `--out tfplan` saves the plan of each directory inside it. See [apply](#apply) for how to use them.
+- `stf.dir` in `smurf.yaml` can be a glob too. Commands other than `init`, `plan`, `drift`, `apply` and `destroy` then need `--dir`.
+
+With `-o json`, `data` holds a `directories` list. This also applies when a glob matches a single directory:
+
+```json
+{
+  "schema_version": 1,
+  "command": "stf plan",
+  "status": "error",
+  "data": {
+    "directories": [
+      { "dir": "infra/app", "status": "ok", "report": { "has_changes": true, "summary": { "create": 1, "update": 0, "replace": 0, "delete": 0, "other": 0 }, "changes": [ { "address": "terraform_data.app", "type": "terraform_data", "action": "create" } ], "output_changes": [] } },
+      { "dir": "infra/db", "status": "error", "error": "No value for required variable ..." }
+    ]
+  },
+  "error": "1 of 2 directories failed: infra/db"
+}
+```
+
+### Only what changed
+
+`--changed-since` plans only the directories that differ from a Git branch, tag or commit:
+
+```bash
+smurf stf plan --dir 'infra/*' --changed-since origin/main
+```
+
+A directory counts as changed when one of these did:
+
+- a file in it, including files that are not committed yet
+- a local module it uses, also through another module
+- a file it names with `./` or `../`, such as `file("${path.module}/../policy.json")`, or that it links to
+- a file given with `--var-file`, or `smurf.yaml`
+
+When both sides moved on, smurf compares with their last common commit, as a pull request does. Skipped directories are listed, with `-o json` under `unchanged`.
+
+A directory that was deleted since then gives a warning, in the log, in the job summary and with `-o json` under `removed`. Deleting the code does not delete what it created: restore the directory, run `smurf stf destroy` in it, and only then delete it.
+
+Two directories that share data through `terraform_remote_state` are not connected here: a change in one does not plan the other. `stf drift` has no such option, because it looks for changes that are not in Git.
+
+## apply
+
+Apply Terraform changes.
+
+```bash
+smurf stf apply [plan-file] [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--auto-approve` | Skip interactive approval |
+| `--dir` | Terraform directory |
+| `--var` / `--var-file` | Input variables |
+| `--target` | Target specific resource |
+
+```bash
+smurf stf apply --dir=./infra --auto-approve
+```
+
+To apply exactly the plan that was reviewed, name the file that `stf plan --out` saved:
+
+```bash
+smurf stf apply reviewed.tfplan --dir=./infra
+```
+
+![The two resources are created](img/apply.svg){ .term }
+
+A plan file holds secrets in clear text. Delete it after the apply.
+
+### Apply reviewed plans of several directories
+
+```bash
+smurf stf plan --dir 'infra/*' --out tfplan       # one plan in each directory
+smurf stf apply --dir 'infra/*' --plan tfplan     # exactly those, in the order of stf.dependsOn
+```
+
+- `apply` does not ask, because the plans were already reviewed. Keep them as an artifact between the two jobs, with the path `infra/*/tfplan`.
+- `plan` first removes the plans of an earlier run, so an old one is never applied. A directory without a plan, such as one that `--changed-since` skipped, is passed over.
+- Terraform refuses a plan when the state has changed since.
+- All plans are made before anything is applied. If one directory reads outputs of another, its plan holds the old values. Plan it again after the first apply.
+
+### Apply several directories in order
+
+When one directory uses what another creates, name that in `smurf.yaml`. Paths are relative to where you run smurf:
+
+```yaml
+stf:
+  dependsOn:
+    infra/database: ["infra/network"]
+    infra/app: ["infra/database"]
+```
+
+```bash
+smurf stf init --dir 'infra/*'
+smurf stf apply --dir 'infra/*'      # network, database, app
+smurf stf destroy --dir 'infra/*'    # app, database, network
+```
+
+- Each directory is planned right before it is applied, so it sees the new outputs of those before it. Without `--auto-approve`, each one asks.
+- When a directory fails or is not approved, those that depend on it are skipped. The others still run, and the exit code is `1`.
+- `dependsOn` only sets the order. A directory that `--dir` does not match is not applied.
+- A circle, or a directory that does not exist, is an error before anything runs.
+- A plan file and `--state` belong to one directory, and cannot be used with several.
+
+A plan of all directories before the first apply can fail in those that need outputs which do not exist yet.
+
+## destroy
+
+Destroy managed infrastructure.
+
+```bash
+smurf stf destroy [flags]
+```
+
+```bash
+smurf stf destroy --dir=./infra --auto-approve
+```
+
+Several directories are destroyed in the reverse of the [apply order](#apply-several-directories-in-order).
+
+## output
+
+Read output values from Terraform state.
+
+```bash
+smurf stf output [flags] [NAME]
+```
+
+## show
+
+Display Terraform state or a saved plan file.
+
+```bash
+smurf stf show [plan-file] [flags]
+```
+
+**Examples:**
+
+```bash
+smurf stf show                          # current state
+smurf stf show --json                   # state as JSON
+smurf stf show reviewed.tfplan               # saved plan
+smurf stf show --resource=aws_instance.web
+smurf stf show --dir=environments/prod
+```
+
+Sensitive outputs and attributes show as `[sensitive value hidden]`. `--json` prints Terraform's own document with the values in clear text, so do not log it.
+
+## drift
+
+Detect drift between state and real infrastructure.
+
+```bash
+smurf stf drift [flags]
+```
+
+```bash
+smurf stf drift --dir=./infra
+smurf stf drift --dir=./infra -o json
+smurf stf drift --dir='infra/*'          # several directories, see plan
+```
+
+![No drift detected](img/drift.svg){ .term }
+
+A scheduled job turns red when there is drift, and lists it in the job summary:
+
+```bash
+smurf stf drift --dir='infra/*' --detailed-exitcode   # 0 = no drift, 1 = error, 2 = drift
+```
+
+Drift is everything a plan would change. Code that is merged but not applied yet counts too.
+
+## import
+
+Import existing infrastructure into Terraform state.
+
+```bash
+smurf stf import [flags] ADDRESS ID
+```
+
+**Examples:**
+
+```bash
+smurf stf import aws_instance.web i-1234567890abcdef0
+smurf stf import module.vpc.aws_vpc.main vpc-12345678
+smurf stf import --dir=./infra aws_s3_bucket.data my-bucket-name
+```
+
+## State management
+
+### state-list
+
+List all resources in the current state.
+
+```bash
+smurf stf state-list [--dir=PATH]
+```
+
+### state-rm
+
+Remove a resource from state without destroying it.
+
+```bash
+smurf stf state-rm [flags] ADDRESS
+```
+
+```bash
+smurf stf state-rm aws_instance.old
+```
+
+The state is first saved to `terraform.tfstate.backup.<time>` in the Terraform directory, also with a remote backend. If that fails, nothing is removed. Use `--backup=false` to skip it. The command exits 1 if any address could not be removed. The backup holds secrets in clear text, so do not commit it.
+
+### state-pull
+
+Pull the remote state and output to stdout.
+
+```bash
+smurf stf state-pull [flags]
+```
+
+### state-push
+
+Push a local state file to the remote backend.
+
+```bash
+smurf stf state-push [flags] [PATH]
+```
+
+!!! warning
+    State push can overwrite remote state. Use with caution and ensure no concurrent operations are running.
+
+## provision
+
+Run the full Terraform workflow in one command: init → plan → apply → output. Applying requires `--auto-approve` (default `false`); without it, `provision` stops after generating the plan and does not apply.
+
+```bash
+smurf stf provision [flags]
+```
+
+**Flags:**
+
+| Flag | Description |
+|------|-------------|
+| `--dir` | Terraform directory |
+| `--auto-approve` | Skip interactive approval and apply the plan (default `false`) |
+| `--var` / `--var-file` | Input variables |
+| `--upgrade` | Upgrade modules during init |
+| `--out` | Save plan to file |
+
+```bash
+smurf stf provision
+smurf stf provision --dir=./infra --auto-approve
+```
+
+## fmt
+
+Format Terraform configuration files.
+
+```bash
+smurf stf fmt [flags]
+```
+
+A file that cannot be read, parsed or written is reported and the command exits 1. The other files are still formatted. `--recursive` skips hidden directories such as `.terraform`.
+
+## graph
+
+Generate a visual dependency graph of resources.
+
+```bash
+smurf stf graph [flags]
+smurf stf graph | dot -Tpng -o graph.png
+```
+
+Only the graph, in DOT format, goes to stdout. Log lines go to stderr.
+
+## AI-assisted mode
+
+Many `stf` commands support an optional `--ai` flag that enables AI-powered error analysis when `OPENAI_API_KEY` is set:
+
+```bash
+export OPENAI_API_KEY=sk-...
+smurf stf plan --ai
+smurf stf apply --ai --auto-approve
+```
+
+See [Advanced](advanced.md) for details.
+
+## GitHub Actions example
+
+```yaml
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Smurf
+        uses: clouddrove/smurf@v1.5.0
+        with:
+          version: v1.5.0
+
+      - name: Terraform init
+        run: smurf stf init --dir=./infra
+
+      - name: Terraform validate
+        run: smurf stf validate --dir=./infra
+
+      - name: Terraform plan
+        run: smurf stf plan --dir=./infra
+
+      - name: Terraform apply
+        if: github.ref == 'refs/heads/main'
+        run: smurf stf apply --dir=./infra --auto-approve
+```
+
+Or use the combined provision command:
+
+```yaml
+      - name: Terraform provision
+        run: smurf stf provision --dir=./infra --auto-approve
+```
+
+
+---
+Source: https://smurf.clouddrove.com/tutorial/
+
+# Deploy your first app
+
+In about 15 minutes you build a small web server, scan it, deploy it to a local Kubernetes cluster, break it, and roll it back. The last step applies a Terraform plan. Nothing here needs a cloud account.
+
+**You need** [Smurf](installation.md), Docker, [kind](https://kind.sigs.k8s.io) for the cluster, [Trivy](https://trivy.dev) for the scan, and Terraform for the last step. You do not need the `helm` command.
+
+The pictures show the real output of these commands.
+
+## 1. Create the project
+
+```bash
+mkdir hello && cd hello
+echo '<h1>Hello from smurf</h1>' > index.html
+```
+
+Save this as `Dockerfile`:
+
+```dockerfile
+FROM nginx:stable-alpine
+COPY index.html /usr/share/nginx/html/
+```
+
+## 2. Build the image
+
+```bash
+smurf sdkr build hello:v1.0.0
+```
+
+![Build output ending with BUILD SUCCESS, the platform and the size](img/build.svg){ .term }
+
+## 3. Scan it
+
+```bash
+smurf sdkr scan hello:v1.0.0 --fail-on high
+```
+
+![Scan output with the number of vulnerabilities and an error at the end](img/scan.svg){ .term }
+
+`--fail-on high` exits with code 1 when the image has a HIGH or CRITICAL issue, which stops a pipeline. The nginx image in this example had some on the day of the picture. Yours may differ. Add `--ignore-unfixed` to skip issues that have no fix yet.
+
+## 4. Deploy it with Helm
+
+Create a cluster and load the image into it:
+
+```bash
+kind create cluster --name hello
+kind load docker-image hello:v1.0.0 --name hello
+```
+
+Check that you are on the right cluster before you deploy anything:
+
+```bash
+kubectl config current-context
+```
+
+It must print `kind-hello`. Now create a chart:
+
+```bash
+smurf selm create chart
+```
+
+In `chart/values.yaml`, set the image:
+
+```yaml
+image:
+  repository: hello
+  pullPolicy: IfNotPresent
+  tag: "v1.0.0"
+```
+
+Check the chart, then deploy it:
+
+```bash
+smurf selm lint ./chart
+smurf selm upgrade hello ./chart -n demo --install
+```
+
+![The release is deployed and its pod is running](img/upgrade.svg){ .term }
+
+`--install` creates the release the first time, so the same command works for every deploy. To see the page, run `kubectl -n demo port-forward service/hello-chart 8080:80` and open <http://localhost:8080>.
+
+Want to see what the next upgrade changes before you run it? `diff` compares it with the release in the cluster and changes nothing:
+
+```bash
+smurf selm diff hello ./chart -n demo --set replicaCount=3
+```
+
+![A diff of the Deployment where replicas goes from 1 to 3](img/diff.svg){ .term }
+
+## 5. Break it, and roll back
+
+Deploy a tag that does not exist:
+
+```bash
+smurf selm upgrade hello ./chart -n demo --set image.tag=v9.9.9 --timeout 15
+```
+
+![The upgrade fails and names the pod and the missing image](img/failed.svg){ .term }
+
+The command fails and says which pod is stuck and why. The old pod still serves traffic. Find the last good revision and return to it:
+
+```bash
+smurf selm history hello -n demo
+smurf selm rollback hello 1 -n demo
+```
+
+![The revision history of the release](img/history.svg){ .term }
+
+To roll back automatically, add `--atomic` to the upgrade.
+
+## 6. Plan and apply with Terraform
+
+This example uses `terraform_data`, which creates nothing outside the state file. Save it as `infra/main.tf`:
+
+```hcl
+variable "environment" {
+  type    = string
+  default = "staging"
+}
+
+resource "terraform_data" "network" {
+  input = "network-${var.environment}"
+}
+
+resource "terraform_data" "database" {
+  input = "database-${var.environment}"
+}
+
+output "network" {
+  value = terraform_data.network.output
+}
+```
+
+Save a plan:
+
+```bash
+smurf stf init --dir infra
+smurf stf plan --dir infra --out reviewed
+```
+
+![The plan creates two resources and is saved to a file](img/plan.svg){ .term }
+
+Apply exactly that plan:
+
+```bash
+smurf stf apply reviewed --dir infra
+```
+
+![The two resources are created](img/apply.svg){ .term }
+
+Later, check whether something changed outside Terraform:
+
+```bash
+smurf stf drift --dir infra
+```
+
+![No drift detected](img/drift.svg){ .term }
+
+## Clean up
+
+```bash
+kind delete cluster --name hello
+smurf stf destroy --dir infra
+```
+
+## Next
+
+- [Run it in your CI system](ci.md)
+- [Build, push and deploy with one command](deploy.md)
+- [Let an AI agent inspect your releases](ai-agents.md)
