@@ -269,6 +269,8 @@ See [AI agents and automation](ai-agents.md) for the format and exit codes.
 
 ## Building images
 
+Ready-made pipelines for ECR, GitLab, GHCR, Docker Hub, ACR and Google: [Push to your registry](registries.md).
+
 `smurf sdkr` talks to a Docker daemon, so the job needs one: `docker:dind` as a service on GitLab, `setup_remote_docker` on CircleCI, or the host socket on Jenkins. Access to the host socket is equivalent to root on that host, so use it only on runners you trust.
 
 Runners that start empty rebuild every layer. Pass `--cache`, or set `sdkr.cache` in `smurf.yaml`, to keep the layers in your registry. This works the same on every CI system:

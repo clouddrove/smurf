@@ -282,6 +282,8 @@ smurf sdkr provision-ghcr ghcr.io/myorg/my-app:v1.0.0
 
 ## Supported registries
 
+Complete pipelines for each one: [Push to your registry](registries.md).
+
 | Registry | Push command | Provision command |
 |----------|-------------|-----------------|
 | AWS ECR | `push aws` | `provision-ecr` |
