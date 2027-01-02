@@ -21,7 +21,7 @@ require (
 	github.com/pterm/pterm v0.12.85
 	github.com/sashabaranov/go-openai v1.44.0
 	github.com/spf13/cobra v1.10.2
-	github.com/spf13/pflag v1.0.10
+	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
